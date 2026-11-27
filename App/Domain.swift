@@ -77,6 +77,55 @@ enum ModelID: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
+enum ModelFile {
+    static let header = Data([0x47, 0x47, 0x55, 0x46, 3, 0, 0, 0])
+
+    enum Problem: LocalizedError {
+        case missing(String)
+        case notRegular(String)
+        case size(actual: Int64, expected: Int64)
+        case format
+        case unreadable(String)
+
+        var errorDescription: String? {
+            switch self {
+            case let .missing(name): "В папке моделей нет файла \(name)."
+            case let .notRegular(name): "\(name) не является обычным файлом."
+            case let .size(actual, expected): "Размер GGUF — \(actual) байт. Ожидается \(expected) байт."
+            case .format: "Файл не содержит заголовок GGUF v3."
+            case let .unreadable(reason): "Файл GGUF недоступен для чтения. \(reason)"
+            }
+        }
+    }
+
+    @discardableResult
+    static func check(_ file: URL, model: ModelID) throws -> URL {
+        // Construct a fresh URL so Foundation cannot reuse cached file attributes.
+        let local = URL(fileURLWithPath: file.path, isDirectory: false)
+        do {
+            let values = try local.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                throw Problem.notRegular(local.lastPathComponent)
+            }
+            let bytes = values.fileSize.map(Int64.init) ?? -1
+            guard bytes == model.size else { throw Problem.size(actual: bytes, expected: model.size) }
+            let reader = try FileHandle(forReadingFrom: local)
+            defer { try? reader.close() }
+            guard try reader.read(upToCount: header.count) == header else { throw Problem.format }
+            return local
+        } catch let issue as Problem {
+            throw issue
+        } catch {
+            let ns = error as NSError
+            if ns.domain == NSCocoaErrorDomain,
+               [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(ns.code) {
+                throw Problem.missing(local.lastPathComponent)
+            }
+            throw Problem.unreadable(error.localizedDescription)
+        }
+    }
+}
+
 enum Profile: String, CaseIterable, Codable, Identifiable, Sendable {
     case auto = "Auto", flick = "Flick", moss = "Moss", flint = "Flint", iris = "Iris", zenith = "Zenith"
     var id: Self { self }
@@ -250,8 +299,13 @@ struct Execution: Sendable {
     let profile: Profile
     let model: ModelID
 
-    static func select(request: String, preference: Profile, available: Set<ModelID>) -> Self? {
+    static func select(request: String, preference: Profile, available: Set<ModelID>,
+                       selectedModel: ModelID? = nil) -> Self? {
         let profile = preference == .auto ? classify(request) : preference
+        if let selectedModel {
+            guard selectedModel.isChat, available.contains(selectedModel) else { return nil }
+            return Self(profile: profile, model: selectedModel)
+        }
         let model = ([profile.preferredModel, .general, .compact, .code]).first { available.contains($0) }
         return model.map { Self(profile: profile, model: $0) }
     }

@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <memory>
 #include <new>
 #include <string>
@@ -31,9 +33,49 @@ static bool cancelled(void *state) {
     return static_cast<SalloCancellation *>(state)->requested.load(std::memory_order_relaxed);
 }
 
+namespace {
+struct LogTarget {
+    char *text;
+    size_t capacity;
+};
+thread_local LogTarget log_target{nullptr, 0};
+
+class ScopedLog {
+public:
+    ScopedLog(char *text, size_t capacity) : previous_(log_target) {
+        log_target = {text, capacity};
+        if (text && capacity) text[0] = '\0';
+    }
+    ~ScopedLog() { log_target = previous_; }
+private:
+    LogTarget previous_;
+};
+
+void record_error(const char *text) {
+    auto [out, capacity] = log_target;
+    if (!out || capacity < 2 || !text) return;
+    const auto used = std::strlen(out);
+    if (used < capacity - 1) {
+        std::snprintf(out + used, capacity - used, "%s", text);
+    }
+}
+
+void llama_log(ggml_log_level level, const char *text, void *) {
+    if (level == GGML_LOG_LEVEL_ERROR) record_error(text);
+    std::fputs(text, stderr);
+}
+} // namespace
+
 SalloModel *sallo_open(const char *path, int32_t metal, SalloCancellation *cancellation) {
+    return sallo_open_diagnostic(path, metal, cancellation, nullptr, 0);
+}
+
+SalloModel *sallo_open_diagnostic(const char *path, int32_t metal, SalloCancellation *cancellation,
+                                  char *diagnostic, size_t diagnostic_size) {
+    ScopedLog log(diagnostic, diagnostic_size);
     if (!path || (cancellation && cancelled(cancellation))) return nullptr;
     static const bool initialized = [] {
+        llama_log_set(llama_log, nullptr);
         llama_backend_init();
 #ifndef __APPLE__
         ggml_backend_load_all();
@@ -41,8 +83,13 @@ SalloModel *sallo_open(const char *path, int32_t metal, SalloCancellation *cance
         return true;
     }();
     (void)initialized;
+    if (metal && !llama_supports_gpu_offload()) {
+        record_error("GPU backend unavailable.");
+        return nullptr;
+    }
     auto params = llama_model_default_params();
     params.n_gpu_layers = metal ? 99 : 0;
+    params.load_mode = LLAMA_LOAD_MODE_MMAP;
     if (cancellation) {
         params.progress_callback = [](float, void *state) { return !cancelled(state); };
         params.progress_callback_user_data = cancellation;
@@ -50,7 +97,10 @@ SalloModel *sallo_open(const char *path, int32_t metal, SalloCancellation *cance
     auto *weights = llama_model_load_from_file(path, params);
     if (!weights) return nullptr;
     auto *model = new (std::nothrow) SalloModel{weights};
-    if (!model) llama_model_free(weights);
+    if (!model) {
+        record_error("Out of memory allocating model handle.");
+        llama_model_free(weights);
+    }
     return model;
 }
 
@@ -66,6 +116,10 @@ SalloCancellation *sallo_cancellation_new(void) {
 
 void sallo_cancel(SalloCancellation *cancellation) {
     cancellation->requested.store(true, std::memory_order_relaxed);
+}
+
+int32_t sallo_is_cancelled(SalloCancellation *cancellation) {
+    return cancellation && cancelled(cancellation);
 }
 
 void sallo_cancellation_free(SalloCancellation *cancellation) {
@@ -89,10 +143,10 @@ static SalloStatus generate(llama_context *ctx, const llama_vocab *vocab, int32_
         if (cancelled(cancellation)) return SALLO_CANCELLED;
         auto token = llama_sampler_sample(sampler.get(), ctx, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
-        auto length = llama_token_to_piece(vocab, token, piece.data(), piece.size(), 0, false);
+        auto length = llama_token_to_piece(vocab, token, piece.data(), static_cast<int32_t>(piece.size()), 0, false);
         if (length < 0) {
             piece.resize(-length);
-            length = llama_token_to_piece(vocab, token, piece.data(), piece.size(), 0, false);
+            length = llama_token_to_piece(vocab, token, piece.data(), static_cast<int32_t>(piece.size()), 0, false);
         }
         if (length < 0) return SALLO_ENGINE_ERROR;
         if (length > 0) chunk(reinterpret_cast<const uint8_t *>(piece.data()), length, user);
@@ -107,6 +161,13 @@ static SalloStatus generate(llama_context *ctx, const llama_vocab *vocab, int32_
 SalloStatus sallo_run(SalloModel *model, const char *prompt, int32_t context,
                       int32_t budget, int32_t threads, SalloCancellation *cancellation,
                       SalloChunk chunk, void *user) {
+    return sallo_run_diagnostic(model, prompt, context, budget, threads, cancellation, chunk, user, nullptr, 0);
+}
+
+SalloStatus sallo_run_diagnostic(SalloModel *model, const char *prompt, int32_t context,
+                                 int32_t budget, int32_t threads, SalloCancellation *cancellation,
+                                 SalloChunk chunk, void *user, char *diagnostic, size_t diagnostic_size) {
+    ScopedLog log(diagnostic, diagnostic_size);
     if (!model || !prompt || !chunk || !cancellation || budget <= 0 || context <= budget) {
         return SALLO_ENGINE_ERROR;
     }
@@ -118,7 +179,7 @@ SalloStatus sallo_run(SalloModel *model, const char *prompt, int32_t context,
     if (required >= 0) return SALLO_ENGINE_ERROR;
     if (required < -(context - budget)) return SALLO_CONTEXT_LIMIT;
     std::vector<llama_token> tokens(-required);
-    if (llama_tokenize(vocab, prompt, size, tokens.data(), tokens.size(), true, true) <= 0) {
+    if (llama_tokenize(vocab, prompt, size, tokens.data(), static_cast<int32_t>(tokens.size()), true, true) <= 0) {
         return SALLO_ENGINE_ERROR;
     }
 
@@ -132,11 +193,11 @@ SalloStatus sallo_run(SalloModel *model, const char *prompt, int32_t context,
     params.abort_callback_data = cancellation;
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
         llama_init_from_model(model->weights, params), llama_free);
-    if (!ctx) return SALLO_ENGINE_ERROR;
+    if (!ctx) return SALLO_CONTEXT_SETUP;
 
     std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
         llama_batch_ext_init(ctx.get()), llama_batch_ext_free);
-    if (!batch) return SALLO_ENGINE_ERROR;
+    if (!batch) return SALLO_ALLOCATION_ERROR;
 
     llama_pos position = 0;
     auto decode = [&](const llama_token *input, size_t count, bool logits) {
@@ -146,7 +207,7 @@ SalloStatus sallo_run(SalloModel *model, const char *prompt, int32_t context,
             if (row < 0 || !llama_batch_ext_set_pos(batch.get(), row, &position)) return SALLO_ENGINE_ERROR;
             ++position;
         }
-        if (logits && !llama_batch_ext_set_output_logits(batch.get(), count - 1, true)) return SALLO_ENGINE_ERROR;
+        if (logits && !llama_batch_ext_set_output_logits(batch.get(), static_cast<int32_t>(count - 1), true)) return SALLO_ENGINE_ERROR;
         if (llama_process(ctx.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) {
             return cancelled(cancellation) ? SALLO_CANCELLED : SALLO_ENGINE_ERROR;
         }

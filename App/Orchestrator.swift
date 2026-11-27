@@ -107,6 +107,7 @@ enum Tools {
 
 struct Orchestrator: Sendable {
     let provider: any ModelProvider
+    var report: (@Sendable (String) -> Void)? = nil
 
     func respond(input: String, project: Project, previous: [Message], execution: Execution,
                  weights: URL, mode: ComputeMode, allowWeb: Bool, semantic: [Retrieved] = [],
@@ -231,7 +232,7 @@ struct Orchestrator: Sendable {
                           update: (@Sendable (String) async -> Void)? = nil) async throws -> String {
         let request = InferenceRequest(model: execution.model, weights: weights,
                                        prompt: ChatPrompt.render(system: system, turns: turns, input: input),
-                                       context: context, tokens: tokens, mode: mode)
+                                       context: context, tokens: tokens, mode: mode, report: report)
         var text = ""
         var lastUpdate = DispatchTime.now().uptimeNanoseconds
         for try await chunk in provider.stream(request) {

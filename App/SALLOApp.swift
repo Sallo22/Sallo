@@ -125,14 +125,18 @@ struct Home: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
-            session.reduceResources()
+            session.reduceResources(memoryWarning: true)
         }
         .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
             if ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue {
                 session.reduceResources(thermal: true)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            models.recover()
+        }
         .onChange(of: phase) { _, next in
+            if next == .active { models.recover() }
             if next == .background { voice.stop(); session.reduceResources() }
         }
         .onChange(of: session.selection) { _, _ in
@@ -330,12 +334,26 @@ struct Home: View {
                     .accessibilityLabel("Файлы и инструменты")
 
                     Menu {
-                        ForEach(Profile.allCases) { profile in
-                            Button {
-                                session.setProfile(profile)
-                            } label: {
-                                if profile == session.project.profile { Label(profile.rawValue, systemImage: "checkmark") }
-                                else { Text(profile.rawValue) }
+                        Section("Модель чата") {
+                            Button { models.select(nil) } label: {
+                                if models.selected == nil { Label("Автовыбор", systemImage: "checkmark") }
+                                else { Text("Автовыбор") }
+                            }
+                            ForEach(ModelID.allCases.filter { $0.isChat && models.installed.contains($0) }) { model in
+                                Button { models.select(model) } label: {
+                                    if models.selected == model { Label(model.name, systemImage: "checkmark") }
+                                    else { Text(model.name) }
+                                }
+                            }
+                        }
+                        Section("Профиль ответа") {
+                            ForEach(Profile.allCases) { profile in
+                                Button {
+                                    session.setProfile(profile)
+                                } label: {
+                                    if profile == session.project.profile { Label(profile.rawValue, systemImage: "checkmark") }
+                                    else { Text(profile.rawValue) }
+                                }
                             }
                         }
                         Button("Модели и профили", systemImage: "cpu") { activeSheet = .models }
@@ -347,7 +365,8 @@ struct Home: View {
                         .padding(.horizontal, 7)
                         .frame(minHeight: 44)
                     }
-                    .accessibilityLabel("Профиль модели: \(session.project.profile.rawValue)")
+                    .accessibilityLabel("Модель и профиль ответа")
+                    .accessibilityValue("\(models.selected?.name ?? "Автовыбор") · \(session.project.profile.rawValue)")
                     Spacer(minLength: 5)
                     Button {
                         if voice.recording { voice.stop() }
@@ -385,7 +404,8 @@ struct Home: View {
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .accessibilityLabel(session.busy ? "Остановить вычисление" : "Отправить")
-                    .disabled(!session.busy && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!session.busy && (session.isComputing || session.importing ||
+                                                draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
                 .buttonStyle(.plain)
             }

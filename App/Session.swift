@@ -10,6 +10,8 @@ final class Session: ObservableObject {
     @Published private(set) var importing = false
     @Published var failure: String?
     @Published private(set) var storageProblem: String?
+    @Published private(set) var inferenceStatus: String?
+    @Published private(set) var checkingModel = false
     var compute: ComputeMode {
         UserDefaults.standard.string(forKey: "compute").flatMap(ComputeMode.init(rawValue:)) ?? .metal
     }
@@ -109,7 +111,7 @@ final class Session: ObservableObject {
     }
 
     func removeModel(_ model: ModelID) {
-        guard !isComputing else { return }
+        guard !isComputing, !importing else { return }
         provider.unload()
         do { try models.remove(model) }
         catch { failure = error.localizedDescription }
@@ -186,7 +188,9 @@ final class Session: ObservableObject {
 
     func saveResult(_ file: URL, text: String) throws {
         let id = project.id
-        guard !project.archived else { return }
+        guard !project.archived else {
+            throw CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: "Проект находится в архиве."])
+        }
         let folder = disk.attachments(id)
         let fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -197,6 +201,7 @@ final class Session: ObservableObject {
         if !persist(at: id, { $0.knowledge.append(Knowledge(source: source, text: String(text.prefix(4000)),
                                                             kind: .method, filename: name)) }) {
             try? fm.removeItem(at: copy)
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: failure ?? "Не удалось сохранить результат в проект."])
         }
     }
 
@@ -218,6 +223,7 @@ final class Session: ObservableObject {
             if temporary { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
             return
         }
+        models.recover()
         importing = true
         let id = target ?? project.id
         let directory = disk.attachments(id)
@@ -291,12 +297,54 @@ final class Session: ObservableObject {
     }
 
     private func execution(_ input: String, profile: Profile) -> Execution? {
-        guard let plan = Execution.select(request: input, preference: profile, available: models.installed) else {
-            failure = "Установите модель в центре моделей."
+        models.recover()
+        let installed = models.installed
+        let fitting = installed.filter { (try? LocalModelProvider.requireMemory($0, mode: .cpu)) != nil }
+        let candidates = models.selected == nil && !fitting.isEmpty ? fitting : installed
+        guard let plan = Execution.select(request: input, preference: profile, available: candidates,
+                                          selectedModel: models.selected) else {
+            failure = models.missingChatExplanation()
             return nil
         }
-        do { try DeviceCapacity.guardInference(plan.model); return plan }
-        catch { failure = error.localizedDescription; return nil }
+        return plan
+    }
+
+    private func reporter(for id: UUID) -> @Sendable (String) -> Void {
+        { [weak self] report in
+            Task { @MainActor in
+                guard self?.operationID == id else { return }
+                self?.inferenceStatus = report
+            }
+        }
+    }
+
+    func checkModel() {
+        guard !isComputing, !importing, let plan = execution("", profile: project.profile) else { return }
+        let id = UUID()
+        operationID = id
+        checkingModel = true
+        activity = "Проверка модели"
+        inferenceStatus = "\(plan.model.name) · чтение файла"
+        let request = InferenceRequest(model: plan.model, weights: models.path(plan.model),
+                                       prompt: ChatPrompt.render(system: "Reply in one word.", turns: [], input: "What color is snow?"),
+                                       context: 512, tokens: 12, mode: compute, report: reporter(for: id))
+        operation = Task {
+            defer { cleanup() }
+            do {
+                var answer = ""
+                for try await piece in provider.stream(request) {
+                    try Task.checkCancellation()
+                    answer += piece
+                }
+                try Task.checkCancellation()
+                guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ModelFailure.noOutput }
+                inferenceStatus = "\(plan.model.name) · пробный запрос выполнен. \(answer.trimmingCharacters(in: .whitespacesAndNewlines))"
+            } catch is CancellationError {
+                inferenceStatus = "Проверка остановлена."
+            } catch {
+                inferenceStatus = error.localizedDescription
+            }
+        }
     }
 
     private func run(input: String, project: Project, previous: [Message], execution: Execution,
@@ -304,7 +352,8 @@ final class Session: ObservableObject {
         let id = UUID()
         operationID = id
         activity = execution.profile == .zenith ? "Планирование и проверка" : "Генерация"
-        let engine = Orchestrator(provider: provider)
+        inferenceStatus = "\(execution.model.name) · чтение GGUF"
+        let engine = Orchestrator(provider: provider, report: reporter(for: id))
         let compute = compute
         let allowWeb = allowWeb
         let weights = models.path(execution.model)
@@ -342,7 +391,10 @@ final class Session: ObservableObject {
                 }
             } catch is CancellationError {
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled {
+                    inferenceStatus = error.localizedDescription
+                    failure = error.localizedDescription
+                }
             }
         }
     }
@@ -351,9 +403,11 @@ final class Session: ObservableObject {
         let current = project
         guard !isComputing, !importing, !current.archived, !current.goal.isEmpty,
               let plan = execution(current.goal, profile: .moss) else { return }
-        operationID = UUID()
+        let id = UUID()
+        operationID = id
         activity = "Подготовка правил проекта"
-        let engine = Orchestrator(provider: provider)
+        inferenceStatus = "\(plan.model.name) · чтение GGUF"
+        let engine = Orchestrator(provider: provider, report: reporter(for: id))
         let compute = compute
         let weights = models.path(plan.model)
         operation = Task {
@@ -389,8 +443,17 @@ final class Session: ObservableObject {
         if operation != nil { activity = "Остановка" }
     }
 
-    func reduceResources(thermal: Bool = false) {
-        if thermal && (busy || importing) { failure = ModelFailure.thermal.localizedDescription }
+    func reduceResources(thermal: Bool = false, memoryWarning: Bool = false) {
+        if busy || importing {
+            if thermal {
+                failure = ModelFailure.thermal.localizedDescription
+                inferenceStatus = failure
+            } else if memoryWarning {
+                let remaining = ByteCountFormatter.string(fromByteCount: Int64(DeviceCapacity.available), countStyle: .memory)
+                failure = "iOS остановила текущую операцию из-за нехватки памяти. Процессу доступно \(remaining). Выберите меньшую модель и повторите запрос."
+                inferenceStatus = failure
+            }
+        }
         imports?.cancel()
         stop()
         provider.unload()
@@ -399,6 +462,7 @@ final class Session: ObservableObject {
     private func cleanup() {
         operation = nil
         operationID = nil
+        checkingModel = false
         activity = nil
         draftAnswer = ""
     }

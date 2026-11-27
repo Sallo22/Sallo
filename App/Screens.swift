@@ -123,7 +123,7 @@ struct Settings: View {
                     Text("Запрос с фразы «Найди в интернете» отправляет поисковый текст в Википедию. Документы и память проекта остаются на устройстве.")
                 }
                 Section("О приложении") {
-                    LabeledContent("Версия", value: "1.0")
+                    LabeledContent("Версия", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                     Link("llama.cpp · MIT", destination: URL(string: "https://github.com/ggml-org/llama.cpp")!)
                 }
             }
@@ -157,15 +157,46 @@ struct ModelCenterContent: View {
                 LabeledContent("Физическая память", value: format(Int64(DeviceCapacity.ram)))
                 LabeledContent("Доступно процессу", value: format(Int64(available)))
                 LabeledContent("Свободное место", value: format(DeviceCapacity.space(at: models.folder)))
-                Button("Обновить показатели", systemImage: "arrow.clockwise") { available = DeviceCapacity.available }
+                Button("Обновить показатели", systemImage: "arrow.clockwise") {
+                    available = DeviceCapacity.available
+                    models.recover()
+                }
             }
 
-            Section {
-                ForEach(ModelID.allCases) { model in modelRow(model) }
-            } header: {
-                Text("Веса GGUF")
-            } footer: {
-                Text("Загружайте только нужные модели. Проверка SHA-256 выполняется перед первым запуском.")
+            Section("Модели для чата") {
+                Button {
+                    models.select(nil)
+                } label: {
+                    Label("Автовыбор модели", systemImage: models.selected == nil ? "checkmark.circle.fill" : "circle")
+                }
+                ForEach(ModelID.allCases.filter(\.isChat)) { model in modelRow(model) }
+            }
+
+            Section("Вспомогательные веса") {
+                ForEach(ModelID.allCases.filter { !$0.isChat }) { model in modelRow(model) }
+            }
+
+            Section("Диагностика") {
+                LabeledContent("Папка весов", value: "Application Support/SALLO/Models")
+                LabeledContent("Модель чата", value: models.selected?.name ?? "Автовыбор")
+                if let problem = models.storageIssue { Text(problem).foregroundStyle(.secondary) }
+                if !models.hasChatModel || (models.selected.map { !models.installed.contains($0) } ?? false) {
+                    Text(models.missingChatExplanation()).font(.footnote).foregroundStyle(.secondary)
+                }
+                if let summary = models.lastTransfer {
+                    Text(summary).font(.footnote).textSelection(.enabled)
+                }
+                if let engine = session.inferenceStatus {
+                    Text(engine).font(.footnote).textSelection(.enabled)
+                }
+                if session.checkingModel {
+                    ProgressView("Выполняю пробный запрос…")
+                    Button("Остановить проверку", role: .cancel) { session.stop() }
+                } else {
+                    Button("Выполнить пробный запрос", systemImage: "cpu") { session.checkModel() }
+                        .disabled(!models.hasChatModel || session.isComputing || session.importing ||
+                                  (models.selected.map { !models.installed.contains($0) } ?? false))
+                }
             }
 
             Section("Изображения") {
@@ -185,6 +216,7 @@ struct ModelCenterContent: View {
             }
         }
         .navigationTitle("Модели")
+        .onAppear { models.recover() }
         .sheet(isPresented: $images) { ImageStudio() }
         .sheet(item: $inspect) { id in
             NavigationStack {
@@ -253,6 +285,9 @@ struct ModelCenterContent: View {
                 Text("Для описания изображений установите модель и проектор SmolVLM.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+            if let issue = models.fileIssues[model], models.state?.model != model {
+                Text(issue).font(.footnote).foregroundStyle(.secondary)
+            }
             if DeviceCapacity.recommended == model && !models.hasChatModel {
                 Text("Рекомендуется этому устройству").font(.footnote).foregroundStyle(Palette.accent)
             }
@@ -260,8 +295,12 @@ struct ModelCenterContent: View {
                 HStack {
                     Label("Установлена", systemImage: "checkmark.circle")
                     Spacer()
+                    if model.isChat {
+                        Button(models.selected == model ? "Выбрана" : "Выбрать") { models.select(model) }
+                            .disabled(models.selected == model)
+                    }
                     Button("Удалить", role: .destructive) { remove = model }
-                        .disabled(session.busy)
+                        .disabled(session.isComputing || session.importing)
                 }
                 .font(.footnote)
                 .buttonStyle(.borderless)
@@ -270,10 +309,10 @@ struct ModelCenterContent: View {
             } else {
                 Button(models.canResume(model) ? "Продолжить" : "Скачать", systemImage: "arrow.down.circle") { models.start(model) }
                     .buttonStyle(.borderless)
-                    .disabled(DeviceCapacity.ram < model.minimumRAM ||
-                              models.state.map { [.downloading, .checking, .pausing].contains($0.phase) } == true)
+                    .disabled(models.state.map { [.downloading, .checking, .pausing].contains($0.phase) } == true)
                 if DeviceCapacity.ram < model.minimumRAM {
-                    Text("Недостаточно оперативной памяти").font(.footnote).foregroundStyle(.secondary)
+                    Text("Для этого устройства рекомендуется модель меньшего размера.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
@@ -304,6 +343,9 @@ struct ModelCenterContent: View {
             }
             if status.phase == .paused || status.phase == .failed {
                 Button(status.phase == .paused ? "Продолжить" : "Повторить") { models.start(status.model) }
+            }
+            if status.phase == .failed, models.canResume(status.model) {
+                Button("Начать заново") { models.cancel(); models.start(status.model) }
             }
             Button("Отмена", role: .destructive) { models.cancel() }
         }

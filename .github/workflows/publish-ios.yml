@@ -35,6 +35,9 @@ jobs:
           gh run download "$BUILD_RUN" --name SALLO-iPhone --dir ipa
           (cd ipa && sha256sum -c SALLO.ipa.sha256 && unzip -tq SALLO.ipa)
 
+          version="$(python3 -c 'import plistlib, zipfile; print(plistlib.loads(zipfile.ZipFile("ipa/SALLO.ipa").read("Payload/SALLO.app/Info.plist"))["CFBundleShortVersionString"])')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+([.][0-9]+)?$ ]]
+
           cat > ipa/release-notes.md <<EOF_NOTES
           Неподписанная сборка SALLO для iPhone (ARM64, iOS 17 или новее). Файл предназначен для последующей подписи.
 
@@ -43,5 +46,5 @@ jobs:
           Сборка GitHub Actions: https://github.com/$GH_REPO/actions/runs/$BUILD_RUN
           EOF_NOTES
           gh release create "sallo-ipa-${sha:0:7}" ipa/SALLO.ipa \
-            --target "$sha" --title 'SALLO 1.0 · iPhone ARM64' \
+            --target "$sha" --title "SALLO $version · iPhone ARM64" \
             --prerelease --notes-file ipa/release-notes.md
