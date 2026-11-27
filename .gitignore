@@ -1,0 +1,5 @@
+.DS_Store
+Vendor/
+dist/
+*.xcuserstate
+xcuserdata/

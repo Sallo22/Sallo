@@ -1,0 +1,333 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+final class Session: ObservableObject {
+    @Published private(set) var workspace = Workspace()
+    @Published private(set) var selection: UUID?
+    @Published private(set) var draftAnswer = ""
+    @Published private(set) var activity: String?
+    @Published private(set) var importing = false
+    @Published var failure: String?
+    @Published private(set) var storageProblem: String?
+    var compute: ComputeMode {
+        UserDefaults.standard.string(forKey: "compute").flatMap(ComputeMode.init(rawValue:)) ?? .metal
+    }
+    var allowWeb: Bool { UserDefaults.standard.bool(forKey: "wikipedia") }
+
+    let models: Models
+    let disk: WorkspaceDisk
+    private let provider = LocalModelProvider()
+    private var operation: Task<Void, Never>?
+    private var operationID: UUID?
+    private var imports: Task<Void, Never>?
+
+    init() {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SALLO", isDirectory: true)
+        disk = WorkspaceDisk(root: base)
+        models = Models(folder: base.appendingPathComponent("Models", isDirectory: true))
+        do { workspace = try disk.load() }
+        catch { storageProblem = "Не удалось открыть локальные проекты. \(error.localizedDescription)" }
+    }
+
+    var project: Project {
+        workspace.projects.first { $0.id == selection } ?? workspace.personal
+    }
+
+    var busy: Bool { operation != nil }
+
+    func select(_ id: UUID?) {
+        guard id != selection else { return }
+        stop()
+        selection = id
+    }
+
+    func clearConversation() {
+        let id = project.id
+        stop()
+        persist(at: id) { $0.messages.removeAll() }
+    }
+
+    func create(name: String, goal: String) {
+        guard storageProblem == nil else { return }
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let objective = goal.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, !objective.isEmpty else { return }
+        let next = Project(name: String(title.prefix(100)), goal: String(objective.prefix(2500)))
+        var copy = workspace
+        copy.projects.insert(next, at: 0)
+        if commit(copy) {
+            select(next.id)
+            if !models.installed.isEmpty && !busy { generateBrief() }
+        }
+    }
+
+    func edit(name: String, goal: String, instructions: String, criteria: String) {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        persist(at: project.id) {
+            $0.name = String(title.prefix(100))
+            $0.goal = String(goal.prefix(2500))
+            $0.instructions = String(instructions.prefix(3500))
+            $0.criteria = String(criteria.prefix(2500))
+        }
+    }
+
+    func archive() {
+        let current = project
+        guard current.id != workspace.personal.id else { return }
+        stop()
+        if persist(at: current.id, { $0.archived.toggle() }) { select(nil) }
+    }
+
+    func removeProject() {
+        let id = project.id
+        guard id != workspace.personal.id else { return }
+        stop()
+        var copy = workspace
+        copy.projects.removeAll { $0.id == id }
+        if commit(copy) {
+            select(nil)
+            discardAttachmentDirectory(id)
+        }
+    }
+
+    func removeModel(_ model: ModelID) {
+        guard !busy else { return }
+        provider.unload()
+        do { try models.remove(model) }
+        catch { failure = error.localizedDescription }
+    }
+
+    func setProfile(_ profile: Profile) {
+        persist(at: project.id) { $0.profile = profile }
+    }
+
+    func saveMemory(_ text: String, kind: Knowledge.Kind, source: String) {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return }
+        persist(at: project.id) {
+            $0.knowledge.append(Knowledge(source: source.isEmpty ? "Пользователь" : String(source.prefix(150)),
+                                          text: String(body.prefix(4000)), kind: kind))
+        }
+    }
+
+    func addTask(_ text: String) {
+        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, !project.archived else { return }
+        persist(at: project.id) {
+            if $0.tasks == nil { $0.tasks = [] }
+            $0.tasks?.append(ProjectTask(title: String(title.prefix(300))))
+        }
+    }
+
+    func toggleTask(_ id: UUID) {
+        guard !project.archived else { return }
+        persist(at: project.id) {
+            if let index = $0.tasks?.firstIndex(where: { $0.id == id }) {
+                $0.tasks?[index].completed.toggle()
+            }
+        }
+    }
+
+    func dropTasks(_ ids: Set<UUID>) {
+        guard !project.archived else { return }
+        persist(at: project.id) { $0.tasks?.removeAll { ids.contains($0.id) } }
+    }
+
+    func dropKnowledge(_ item: Knowledge) {
+        let id = project.id
+        if persist(at: id, { $0.knowledge.removeAll { $0.id == item.id } }), let filename = item.filename {
+            try? FileManager.default.removeItem(at: disk.attachments(id).appendingPathComponent(filename))
+        }
+    }
+
+    func importFile(_ file: URL) {
+        guard !importing, storageProblem == nil else { return }
+        importing = true
+        let id = project.id
+        let directory = disk.attachments(id)
+        imports = Task {
+            defer { importing = false; imports = nil }
+            do {
+                let material = try await Materials.add(file, directory: directory)
+                if !persist(at: id, { $0.knowledge.append(material) }),
+                   let filename = material.filename {
+                    try? FileManager.default.removeItem(at: directory.appendingPathComponent(filename))
+                }
+                if id != workspace.personal.id && !workspace.projects.contains(where: { $0.id == id }) {
+                    discardAttachmentDirectory(id)
+                }
+            } catch is CancellationError {
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    @discardableResult
+    func send(_ text: String) -> Bool {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard operation == nil, !input.isEmpty, !project.archived else { return false }
+        guard input.count <= 4200 else {
+            failure = "Запрос длиннее 4200 знаков. Прикрепите большой текст как материал."
+            return false
+        }
+        if Tools.webQuery(input) != nil && !allowWeb {
+            failure = "Включите поиск по Википедии в настройках, чтобы отправить этот запрос."
+            return false
+        }
+        let current = project
+        let previous = current.messages
+        if case let .calculation(result)? = Tools.calculate(input) {
+            return persist(at: current.id) {
+                $0.messages.append(Message(role: .user, text: input))
+                $0.messages.append(Message(role: .assistant, text: result, sources: ["Локальный калькулятор"]))
+            }
+        }
+        guard let choice = execution(input, profile: current.profile) else { return false }
+        guard persist(at: current.id, { $0.messages.append(Message(role: .user, text: input)) }) else { return false }
+        run(input: input, project: current, previous: previous, execution: choice)
+        return true
+    }
+
+    func retry() {
+        let current = project
+        guard !busy, !current.archived, let index = current.messages.lastIndex(where: { $0.role == .user }) else { return }
+        let input = current.messages[index].text
+        if case .calculation? = Tools.calculate(input) { return }
+        if Tools.webQuery(input) != nil && !allowWeb {
+            failure = "Включите поиск по Википедии в настройках."
+            return
+        }
+        guard let choice = execution(input, profile: current.profile) else { return }
+        run(input: input, project: current, previous: Array(current.messages.prefix(index)),
+            execution: choice, replaceAfter: index)
+    }
+
+    private func execution(_ input: String, profile: Profile) -> Execution? {
+        guard let plan = Execution.select(request: input, preference: profile, available: models.installed) else {
+            failure = "Установите модель в центре моделей."
+            return nil
+        }
+        do { try DeviceCapacity.guardInference(plan.model); return plan }
+        catch { failure = error.localizedDescription; return nil }
+    }
+
+    private func run(input: String, project: Project, previous: [Message], execution: Execution,
+                     replaceAfter: Int? = nil) {
+        let id = UUID()
+        operationID = id
+        activity = execution.profile == .zenith ? "Планирование и проверка" : "Генерация"
+        let engine = Orchestrator(provider: provider)
+        let compute = compute
+        let allowWeb = allowWeb
+        let weights = models.path(execution.model)
+        operation = Task {
+            defer { cleanup() }
+            do {
+                let response = try await engine.respond(
+                    input: input, project: project, previous: previous, execution: execution,
+                    weights: weights, mode: compute, allowWeb: allowWeb
+                ) { [weak self] text in
+                    await self?.show(text, operation: id)
+                }
+                try Task.checkCancellation()
+                persist(at: project.id) {
+                    if let replaceAfter { $0.messages = Array($0.messages.prefix(replaceAfter + 1)) }
+                    $0.messages.append(response)
+                }
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    func generateBrief() {
+        let current = project
+        guard !busy, !current.archived, !current.goal.isEmpty,
+              let plan = execution(current.goal, profile: .moss) else { return }
+        operationID = UUID()
+        activity = "Подготовка правил проекта"
+        let engine = Orchestrator(provider: provider)
+        let compute = compute
+        let weights = models.path(plan.model)
+        operation = Task {
+            defer { cleanup() }
+            do {
+                let brief = try await engine.brief(goal: current.goal, execution: plan, weights: weights, mode: compute)
+                try Task.checkCancellation()
+                persist(at: current.id) {
+                    $0.instructions = brief.instructions
+                    $0.criteria = brief.criteria
+                    if $0.tasks?.isEmpty != false, let proposed = brief.tasks {
+                        $0.tasks = proposed.prefix(4).compactMap { value in
+                            let title = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            return title.isEmpty ? nil : ProjectTask(title: String(title.prefix(300)))
+                        }
+                    }
+                }
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private func show(_ text: String, operation id: UUID) {
+        if operationID == id { draftAnswer = text }
+    }
+
+    func stop() {
+        operationID = nil
+        operation?.cancel()
+        draftAnswer = ""
+        if operation != nil { activity = "Остановка" }
+    }
+
+    func reduceResources(thermal: Bool = false) {
+        if thermal && busy { failure = ModelFailure.thermal.localizedDescription }
+        stop()
+        provider.unload()
+    }
+
+    private func cleanup() {
+        operation = nil
+        operationID = nil
+        activity = nil
+        draftAnswer = ""
+    }
+
+    @discardableResult
+    private func persist(at id: UUID, _ edit: (inout Project) -> Void) -> Bool {
+        var copy = workspace
+        if copy.personal.id == id {
+            edit(&copy.personal)
+            copy.personal.updated = .now
+        } else if let index = copy.projects.firstIndex(where: { $0.id == id }) {
+            edit(&copy.projects[index])
+            copy.projects[index].updated = .now
+        } else {
+            return false
+        }
+        return commit(copy)
+    }
+
+    private func commit(_ updated: Workspace) -> Bool {
+        guard storageProblem == nil else { return false }
+        do {
+            try disk.save(updated)
+            workspace = updated
+            return true
+        } catch {
+            failure = error.localizedDescription
+            return false
+        }
+    }
+
+    private func discardAttachmentDirectory(_ id: UUID) {
+        try? FileManager.default.removeItem(at: disk.attachments(id))
+    }
+}

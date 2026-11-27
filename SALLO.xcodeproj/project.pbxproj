@@ -1,0 +1,363 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A9D9D3F339D0C4D750699DF9 /* Source A52624889186F9954C074D0C */ = {
+			isa = "PBXBuildFile";
+			fileRef = A52624889186F9954C074D0C /* Domain.swift */;
+		};
+		B15080AAFCECF8F2489ED88A /* Source 3BBE987B9CEF13AC405C8334 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 3BBE987B9CEF13AC405C8334 /* Inference.swift */;
+		};
+		8506FD00275CA6B0B5B71767 /* Source DD242B182CD27587989EAB51 */ = {
+			isa = "PBXBuildFile";
+			fileRef = DD242B182CD27587989EAB51 /* Materials.swift */;
+		};
+		6B41612A303C7BCA025ACD5F /* Source 8BF4A28E43F6CF370D3EE1C2 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 8BF4A28E43F6CF370D3EE1C2 /* Models.swift */;
+		};
+		6B123351425A2CE4FA4631F3 /* Source D087916E8B70EA9BCFCDE305 */ = {
+			isa = "PBXBuildFile";
+			fileRef = D087916E8B70EA9BCFCDE305 /* Orchestrator.swift */;
+		};
+		EA6A2E7404CF2824659CC1CB /* Source AF162E9A3F40CFE0A05B357F */ = {
+			isa = "PBXBuildFile";
+			fileRef = AF162E9A3F40CFE0A05B357F /* SALLOApp.swift */;
+		};
+		38A846D69B426C06E421AB13 /* Source CF3385E389D71F5F12FAC57D */ = {
+			isa = "PBXBuildFile";
+			fileRef = CF3385E389D71F5F12FAC57D /* Screens.swift */;
+		};
+		F9F3B43F694F6D2124431E18 /* Source 94583473ED68E2065C55C880 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 94583473ED68E2065C55C880 /* Session.swift */;
+		};
+		B4FE268FA5A93BFDC6F547FC /* Source A4DA2F77F377620BB0BC5E4C */ = {
+			isa = "PBXBuildFile";
+			fileRef = A4DA2F77F377620BB0BC5E4C /* Studio.swift */;
+		};
+		0EC6B8BE8DE7AAF35563D474 /* Source 3ECEDE8EE1989A552A3F5328 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 3ECEDE8EE1989A552A3F5328 /* WorkspaceStore.swift */;
+		};
+		F2381B41EB44E4A8C13855DB /* Source D8104788C0FF541829A42049 */ = {
+			isa = "PBXBuildFile";
+			fileRef = D8104788C0FF541829A42049 /* SalloInference.cpp */;
+		};
+		4A88D27BBAE1DE4425C9FD8F /* Catalog */ = {
+			isa = "PBXBuildFile";
+			fileRef = 28AAD1477D5182D66D4B03B3 /* Assets.xcassets */;
+		};
+		E63E4519432A184F2C433088 /* Manifest */ = {
+			isa = "PBXBuildFile";
+			fileRef = 26B2A637F7DC4079D5AB78A5 /* PrivacyInfo.xcprivacy */;
+		};
+		3229609E15436EC51BCF0081 /* License */ = {
+			isa = "PBXBuildFile";
+			fileRef = BD10092B3D81FAF3DC9681A7 /* llama-LICENSE.txt */;
+		};
+		E709212A33605AE1E9553EC4 /* Link llama */ = {
+			isa = "PBXBuildFile";
+			fileRef = 2399FCF2EB9052E13152162A /* Vendor/llama.xcframework */;
+		};
+		D7025A41A36C54EF5B00C792 /* Embed llama */ = {
+			isa = "PBXBuildFile";
+			fileRef = 2399FCF2EB9052E13152162A /* Vendor/llama.xcframework */;
+			settings = {
+				ATTRIBUTES = ("CodeSignOnCopy", "RemoveHeadersOnCopy",);
+			};
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		99542592E9780B9225F24AA8 /* Embed Frameworks */ = {
+			isa = "PBXCopyFilesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (D7025A41A36C54EF5B00C792 /* Embed llama */,);
+			runOnlyForDeploymentPostprocessing = 0;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			name = "Embed Frameworks";
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A52624889186F9954C074D0C /* Domain.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Domain.swift";
+			sourceTree = "<group>";
+		};
+		3BBE987B9CEF13AC405C8334 /* Inference.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Inference.swift";
+			sourceTree = "<group>";
+		};
+		DD242B182CD27587989EAB51 /* Materials.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Materials.swift";
+			sourceTree = "<group>";
+		};
+		8BF4A28E43F6CF370D3EE1C2 /* Models.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Models.swift";
+			sourceTree = "<group>";
+		};
+		D087916E8B70EA9BCFCDE305 /* Orchestrator.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Orchestrator.swift";
+			sourceTree = "<group>";
+		};
+		AF162E9A3F40CFE0A05B357F /* SALLOApp.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "SALLOApp.swift";
+			sourceTree = "<group>";
+		};
+		CF3385E389D71F5F12FAC57D /* Screens.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Screens.swift";
+			sourceTree = "<group>";
+		};
+		94583473ED68E2065C55C880 /* Session.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Session.swift";
+			sourceTree = "<group>";
+		};
+		A4DA2F77F377620BB0BC5E4C /* Studio.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Studio.swift";
+			sourceTree = "<group>";
+		};
+		3ECEDE8EE1989A552A3F5328 /* WorkspaceStore.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "WorkspaceStore.swift";
+			sourceTree = "<group>";
+		};
+		28AAD1477D5182D66D4B03B3 /* Assets.xcassets */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "folder.assetcatalog";
+			path = "Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		26B2A637F7DC4079D5AB78A5 /* PrivacyInfo.xcprivacy */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text.xml";
+			path = "PrivacyInfo.xcprivacy";
+			sourceTree = "<group>";
+		};
+		BD10092B3D81FAF3DC9681A7 /* llama-LICENSE.txt */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text";
+			path = "llama-LICENSE.txt";
+			sourceTree = "<group>";
+		};
+		7B594B6DB375E1BF3F23CDD6 /* Info.plist */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text.plist.xml";
+			path = "Info.plist";
+			sourceTree = "<group>";
+		};
+		D8104788C0FF541829A42049 /* SalloInference.cpp */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.cpp.cpp";
+			path = "SalloInference.cpp";
+			sourceTree = "<group>";
+		};
+		C121D8FEC9331810049DD833 /* SalloInference.h */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.c.h";
+			path = "SalloInference.h";
+			sourceTree = "<group>";
+		};
+		2399FCF2EB9052E13152162A /* Vendor/llama.xcframework */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "wrapper.xcframework";
+			path = "Vendor/llama.xcframework";
+			sourceTree = "<group>";
+		};
+		239B4E5A433FBD85DCFE66B5 /* SALLO.app */ = {
+			isa = "PBXFileReference";
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "SALLO.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D0517071AA376E797705058B /* Link */ = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = 2147483647;
+			files = (E709212A33605AE1E9553EC4 /* Link llama */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		FC4A695F02A8A53A129DCB9A /* App */ = {
+			isa = "PBXGroup";
+			children = (A52624889186F9954C074D0C /* Domain.swift */, 3BBE987B9CEF13AC405C8334 /* Inference.swift */, DD242B182CD27587989EAB51 /* Materials.swift */, 8BF4A28E43F6CF370D3EE1C2 /* Models.swift */, D087916E8B70EA9BCFCDE305 /* Orchestrator.swift */, AF162E9A3F40CFE0A05B357F /* SALLOApp.swift */, CF3385E389D71F5F12FAC57D /* Screens.swift */, 94583473ED68E2065C55C880 /* Session.swift */, A4DA2F77F377620BB0BC5E4C /* Studio.swift */, 3ECEDE8EE1989A552A3F5328 /* WorkspaceStore.swift */, 28AAD1477D5182D66D4B03B3 /* Assets.xcassets */, 26B2A637F7DC4079D5AB78A5 /* PrivacyInfo.xcprivacy */, BD10092B3D81FAF3DC9681A7 /* llama-LICENSE.txt */, 7B594B6DB375E1BF3F23CDD6 /* Info.plist */,);
+			path = "App";
+			sourceTree = "<group>";
+		};
+		C1F65DDB75ED7D97E701168A /* Engine */ = {
+			isa = "PBXGroup";
+			children = (D8104788C0FF541829A42049 /* SalloInference.cpp */, C121D8FEC9331810049DD833 /* SalloInference.h */,);
+			path = "Engine";
+			sourceTree = "<group>";
+		};
+		FE0A091FDBFB3E9C31B7A1BD /* Products */ = {
+			isa = "PBXGroup";
+			children = (239B4E5A433FBD85DCFE66B5 /* SALLO.app */,);
+			name = "Products";
+			sourceTree = "<group>";
+		};
+		3E05930EE10B67C2EA1EF43B /* Sources group */ = {
+			isa = "PBXGroup";
+			children = (FC4A695F02A8A53A129DCB9A /* App */, C1F65DDB75ED7D97E701168A /* Engine */, 2399FCF2EB9052E13152162A /* Vendor/llama.xcframework */, FE0A091FDBFB3E9C31B7A1BD /* Products */,);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C53062BDBAE00B8FC0956B4B /* SALLO */ = {
+			isa = "PBXNativeTarget";
+			name = "SALLO";
+			productName = "SALLO";
+			productType = "com.apple.product-type.application";
+			productReference = 239B4E5A433FBD85DCFE66B5 /* SALLO.app */;
+			buildConfigurationList = 57EB91B8E17CCCB788B9B8D8 /* App configs */;
+			buildPhases = (C2F3E610EFAAD31893CA9EEA /* Compile */, D0517071AA376E797705058B /* Link */, 87DF60DE337FB58864343E39 /* Resources */, 99542592E9780B9225F24AA8 /* Embed Frameworks */,);
+			buildRules = ();
+			dependencies = ();
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F6F4DA8D93E88A08220E03B7 /* Project */ = {
+			isa = "PBXProject";
+			buildConfigurationList = AB271FF98378FD9A7626F0E2 /* Project configs */;
+			mainGroup = 3E05930EE10B67C2EA1EF43B /* Sources group */;
+			productRefGroup = FE0A091FDBFB3E9C31B7A1BD /* Products */;
+			targets = (C53062BDBAE00B8FC0956B4B /* SALLO */,);
+			attributes = {
+				LastUpgradeCheck = "2600";
+			};
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = "ru";
+			hasScannedForEncodings = 0;
+			knownRegions = ("ru", "en", "Base",);
+			projectDirPath = "";
+			projectRoot = "";
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		87DF60DE337FB58864343E39 /* Resources */ = {
+			isa = "PBXResourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (4A88D27BBAE1DE4425C9FD8F /* Catalog */, E63E4519432A184F2C433088 /* Manifest */, 3229609E15436EC51BCF0081 /* License */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C2F3E610EFAAD31893CA9EEA /* Compile */ = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (A9D9D3F339D0C4D750699DF9 /* Source A52624889186F9954C074D0C */, B15080AAFCECF8F2489ED88A /* Source 3BBE987B9CEF13AC405C8334 */, 8506FD00275CA6B0B5B71767 /* Source DD242B182CD27587989EAB51 */, 6B41612A303C7BCA025ACD5F /* Source 8BF4A28E43F6CF370D3EE1C2 */, 6B123351425A2CE4FA4631F3 /* Source D087916E8B70EA9BCFCDE305 */, EA6A2E7404CF2824659CC1CB /* Source AF162E9A3F40CFE0A05B357F */, 38A846D69B426C06E421AB13 /* Source CF3385E389D71F5F12FAC57D */, F9F3B43F694F6D2124431E18 /* Source 94583473ED68E2065C55C880 */, B4FE268FA5A93BFDC6F547FC /* Source A4DA2F77F377620BB0BC5E4C */, 0EC6B8BE8DE7AAF35563D474 /* Source 3ECEDE8EE1989A552A3F5328 */, F2381B41EB44E4A8C13855DB /* Source D8104788C0FF541829A42049 */,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		64B103492DB53C482616C58D /* Project configs Debug */ = {
+			isa = "XCBuildConfiguration";
+			name = "Debug";
+			buildSettings = {
+				CLANG_ENABLE_MODULES = "YES";
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SDKROOT = "iphoneos";
+				SUPPORTED_PLATFORMS = "iphoneos";
+				TARGETED_DEVICE_FAMILY = "1";
+				SWIFT_VERSION = "5.0";
+				CODE_SIGN_STYLE = "Manual";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+		};
+		3AC416C235282C18800672A8 /* Project configs Release */ = {
+			isa = "XCBuildConfiguration";
+			name = "Release";
+			buildSettings = {
+				CLANG_ENABLE_MODULES = "YES";
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+				SDKROOT = "iphoneos";
+				SUPPORTED_PLATFORMS = "iphoneos";
+				TARGETED_DEVICE_FAMILY = "1";
+				SWIFT_VERSION = "5.0";
+				CODE_SIGN_STYLE = "Manual";
+				SWIFT_COMPILATION_MODE = "wholemodule";
+			};
+		};
+		99D817F2AC94EE749E117CB2 /* App configs Debug */ = {
+			isa = "XCBuildConfiguration";
+			name = "Debug";
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+				PRODUCT_BUNDLE_IDENTIFIER = "app.sallo.local";
+				PRODUCT_NAME = "SALLO";
+				INFOPLIST_FILE = "App/Info.plist";
+				GENERATE_INFOPLIST_FILE = "NO";
+				SWIFT_OBJC_BRIDGING_HEADER = "Engine/SalloInference.h";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+			};
+		};
+		D80B6547DD442A25AEABBA6A /* App configs Release */ = {
+			isa = "XCBuildConfiguration";
+			name = "Release";
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+				PRODUCT_BUNDLE_IDENTIFIER = "app.sallo.local";
+				PRODUCT_NAME = "SALLO";
+				INFOPLIST_FILE = "App/Info.plist";
+				GENERATE_INFOPLIST_FILE = "NO";
+				SWIFT_OBJC_BRIDGING_HEADER = "Engine/SalloInference.h";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+			};
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AB271FF98378FD9A7626F0E2 /* Project configs */ = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (64B103492DB53C482616C58D /* Project configs Debug */, 3AC416C235282C18800672A8 /* Project configs Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		57EB91B8E17CCCB788B9B8D8 /* App configs */ = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (99D817F2AC94EE749E117CB2 /* App configs Debug */, D80B6547DD442A25AEABBA6A /* App configs Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F6F4DA8D93E88A08220E03B7;
+}
