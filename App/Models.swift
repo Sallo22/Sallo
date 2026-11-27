@@ -188,7 +188,7 @@ final class Models: ObservableObject {
         }
         let free = DeviceCapacity.space(at: folder)
         guard free > model.size + 150_000_000 else {
-            fail(model, "Хранилище. Свободно \\(free) байт, файл модели занимает \\(model.size) байт. Для загрузки нужно ещё 150 МБ запаса.")
+            fail(model, "Хранилище. Свободно \(free) байт, файл модели занимает \(model.size) байт. Для загрузки нужно ещё 150 МБ запаса.")
             return
         }
         let previous = try? Data(contentsOf: resumePath(model))
@@ -359,12 +359,19 @@ final class Models: ObservableObject {
                 }
                 try Task.checkCancellation()
                 verified = true
-                try Self.move(candidate, to: path(model))
-                try ModelFile.check(path(model), model: model)
+                if !inPlace { try Self.move(candidate, to: destination) }
+                try ModelFile.check(destination, model: model)
+                let receipt = try Receipt(file: destination, model: model)
+                try JSONEncoder().encode(receipt).write(to: receiptPath(model), options: .atomic)
+                rejected.removeValue(forKey: model)
                 try? FileManager.default.removeItem(at: resumePath(model))
                 refresh()
-                lastTransfer = "\(model.name) · сохранено \\(model.size) байт · SHA-256 совпадает"
+                guard installed.contains(model) else {
+                    throw ModelFile.Problem.unreadable(fileIssues[model] ?? "Не удалось подтвердить сохранение модели.")
+                }
+                lastTransfer = "\(model.name) · сохранено \(model.size) байт · SHA-256 совпадает"
                 state = nil
+                completed = true
             } catch is CancellationError {
                 if !inPlace { try? FileManager.default.removeItem(at: candidate) }
             } catch {
