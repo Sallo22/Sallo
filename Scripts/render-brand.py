@@ -7,7 +7,9 @@ import sys
 import bpy
 from mathutils import Vector
 
-out = sys.argv[sys.argv.index("--") + 1]
+arguments = sys.argv[sys.argv.index("--") + 1:]
+out = arguments[0]
+only_marks = "--marks" in arguments
 os.makedirs(out, exist_ok=True)
 random.seed(420)
 
@@ -121,12 +123,15 @@ def render(name, x, y, transparent=False):
 reset()
 emblem(0)
 studio()
-camera((3.4, -6.1, 3.9), (0, 0, .34), 75)
+camera((3.4, -6.1, 3.9), (0, 0, .34), 86)
+bpy.context.scene.cycles.samples = 112
 render("Mark", 512, 512, True)
 
 block("Charcoal studio floor", (0, 0, -.18), (200, 200, .26), .1,
       material("Charcoal olive", (.018, .026, .017), .43))
 render("Icon", 1024, 1024)
+if only_marks:
+    sys.exit(0)
 
 scene = reset()
 studio()

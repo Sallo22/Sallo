@@ -8,29 +8,31 @@ import UIKit
 import Vision
 
 enum MaterialFailure: LocalizedError {
-    case size, unsupported, empty, speech, permission, duration
+    case size, unsupported, empty, speech, permission, duration, videoLength
     var errorDescription: String? {
         switch self {
-        case .size: "Файл превышает лимит в 25 МБ."
+        case .size: "Лимит видео — 180 МБ. Для остальных форматов — 25 МБ."
         case .unsupported: "Этот формат материала пока не поддерживается."
         case .empty: "В файле не удалось найти доступный текст."
         case .speech: "Для выбранного языка недоступно локальное распознавание речи."
         case .permission: "Разрешите доступ к распознаванию речи и микрофону в настройках iOS."
         case .duration: "Распознавание звука поддерживает записи до одной минуты."
+        case .videoLength: "Для анализа выберите видео длиной до 15 минут."
         }
     }
 }
 
 enum Materials {
-    static func add(_ source: URL, directory: URL) async throws -> Knowledge {
+    static func add(_ source: URL, directory: URL, vision: VisionWeights? = nil) async throws -> Knowledge {
         let access = source.startAccessingSecurityScopedResource()
         defer { if access { source.stopAccessingSecurityScopedResource() } }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let info = try source.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isRegularFileKey])
-        guard info.isRegularFile == true, let size = info.fileSize, size <= 25_000_000 else {
+        let type = info.contentType ?? UTType(filenameExtension: source.pathExtension)
+        let limit = type?.conforms(to: .movie) == true ? 180_000_000 : 25_000_000
+        guard info.isRegularFile == true, let size = info.fileSize, size <= limit else {
             throw MaterialFailure.size
         }
-        let type = info.contentType ?? UTType(filenameExtension: source.pathExtension)
         let original = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(source.pathExtension)
         try FileManager.default.copyItem(at: source, to: original)
         do {
@@ -38,9 +40,17 @@ enum Materials {
             if type?.conforms(to: .pdf) == true {
                 text = try extractPDF(original)
             } else if type?.conforms(to: .image) == true {
-                text = try ocr(VNImageRequestHandler(url: original))
+                let image = try VisualAnalysis.thumbnail(original)
+                let details = try VisualAnalysis.describe(image)
+                text = try await withVision(vision) { model in
+                    guard let model else { return details }
+                    let summary = try caption(image, using: model)
+                    return details + "\n" + summary
+                }
             } else if type?.conforms(to: .movie) == true {
-                text = try await extractVideo(original)
+                text = try await withVision(vision) { model in
+                    try await extractVideo(original, model: model)
+                }
             } else if type?.conforms(to: .audio) == true {
                 text = try await LocalSpeech.transcribe(original)
             } else if type?.conforms(to: .text) == true ||
@@ -91,26 +101,58 @@ enum Materials {
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
-    private static func extractVideo(_ url: URL) async throws -> String {
+    private static func withVision<T>(_ weights: VisionWeights?, perform: (LocalVision?) async throws -> T) async throws -> T {
+        guard let weights, let stop = Cancellation() else { return try await perform(nil) }
+        return try await withTaskCancellationHandler {
+            let model = try? LocalVision(weights: weights, stop: stop)
+            try Task.checkCancellation()
+            return try await perform(model)
+        } onCancel: {
+            stop.stop()
+        }
+    }
+
+    private static func caption(_ image: CGImage, using model: LocalVision) throws -> String {
+        do {
+            return "Описание SmolVLM: " + (try model.caption(image))
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return "SmolVLM не завершила анализ кадра. Доступны результаты Vision."
+        }
+    }
+
+    private static func extractVideo(_ url: URL, model: LocalVision?) async throws -> String {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
         guard duration.isFinite, duration > 0 else { throw MaterialFailure.empty }
+        guard duration <= 900 else { throw MaterialFailure.videoLength }
         let frames = AVAssetImageGenerator(asset: asset)
         frames.appliesPreferredTrackTransform = true
         frames.maximumSize = CGSize(width: 1280, height: 1280)
-        var segments: [String] = []
-        for fraction in [0.08, 0.27, 0.50, 0.73, 0.91] {
+        frames.requestedTimeToleranceBefore = CMTime(seconds: 0.4, preferredTimescale: 600)
+        frames.requestedTimeToleranceAfter = CMTime(seconds: 0.4, preferredTimescale: 600)
+        var segments = ["[Видео: \(Int(duration.rounded())) с] Результаты выборочного анализа кадров."]
+        let count = min(12, max(3, Int(duration / 6) + 2))
+        var lastTimestamp: Int64?
+        for index in 0..<count {
             try Task.checkCancellation()
-            let time = CMTime(seconds: duration * fraction, preferredTimescale: 600)
+            let target = duration * (Double(index) + 0.5) / Double(count)
+            let time = CMTime(seconds: target, preferredTimescale: 600)
             let (frame, actualTime) = try await frames.image(at: time)
-            let latest = try ocr(VNImageRequestHandler(cgImage: frame))
-            if !latest.isEmpty {
-                segments.append("[Кадр \(Int(max(0, actualTime.seconds))) с]\n\(latest)")
+            let timestamp = CMTimeConvertScale(actualTime, timescale: 100, method: .default).value
+            if lastTimestamp == timestamp { continue }
+            lastTimestamp = timestamp
+            var latest = try VisualAnalysis.describe(frame)
+            if let model, [0, count / 2, count - 1].contains(index) {
+                latest += "\n" + (try caption(frame, using: model))
             }
+            segments.append("[Кадр \(String(format: "%.2f", Double(timestamp) / 100)) с]\n\(latest)")
         }
         if duration <= 60, let spoken = try? await LocalSpeech.transcribe(url), !spoken.isEmpty {
             segments.append("[Расшифровка]\n\(spoken)")
         }
+        guard segments.count > 1 else { throw MaterialFailure.empty }
         return segments.joined(separator: "\n\n")
     }
 }

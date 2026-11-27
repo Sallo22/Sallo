@@ -26,6 +26,12 @@ struct WorkspaceDisk {
             .appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
+    func semanticCache(_ id: UUID) -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SALLO-E5-b6cac961", isDirectory: true)
+            .appendingPathComponent(id.uuidString + ".plist")
+    }
+
     func export(_ project: Project) throws -> Data {
         var files: [String: Data] = [:]
         var total: Int64 = 0

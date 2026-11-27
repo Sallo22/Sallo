@@ -78,18 +78,27 @@ private struct TitleComposition: Sendable {
     }
 }
 
-private enum StudioExport {
+enum StudioExport {
     enum Failure: LocalizedError {
         case output
         var errorDescription: String? { "Не удалось записать медиафайл." }
     }
 
-    static func video(_ composition: TitleComposition, to output: URL) async throws {
-        let width = 720
-        let height = 1280
+    fileprivate static func video(_ composition: TitleComposition, to output: URL) async throws {
+        try await video(width: 720, height: 1280, fps: 24, duration: Double(composition.duration),
+                        output: output, update: { _ in }) { context, size, fraction in
+            composition.draw(in: context, size: size, progress: fraction)
+        }
+    }
+
+    static func video(width: Int, height: Int, fps: Int, duration: Double, output: URL,
+                      update: @Sendable (Double) -> Void,
+                      draw: @escaping (CGContext, CGSize, CGFloat) throws -> Void) async throws {
         let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: width * height * 5,
+                                              AVVideoExpectedSourceFrameRateKey: fps]
         ])
         let attributes: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -103,7 +112,7 @@ private enum StudioExport {
         guard writer.startWriting() else { throw writer.error ?? Failure.output }
         writer.startSession(atSourceTime: .zero)
         do {
-            let frames = composition.duration * 24
+            let frames = max(2, Int((duration * Double(fps)).rounded()))
             for index in 0..<frames {
                 try Task.checkCancellation()
                 let until = DispatchTime.now().uptimeNanoseconds + 5_000_000_000
@@ -115,15 +124,19 @@ private enum StudioExport {
                 }
                 let fraction = CGFloat(index) / CGFloat(frames - 1)
                 guard let pool = adaptor.pixelBufferPool else { throw Failure.output }
-                let buffer = try drawFrame(composition, pool: pool, width: width, height: height, fraction: fraction)
-                guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: 24)) else {
+                let buffer = try autoreleasepool {
+                    try drawFrame(pool: pool, width: width, height: height, fraction: fraction, draw: draw)
+                }
+                guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: Int32(fps))) else {
                     throw writer.error ?? Failure.output
                 }
+                if index % max(1, fps / 6) == 0 { update(Double(index + 1) / Double(frames)) }
             }
-            writer.endSession(atSourceTime: CMTime(value: Int64(frames), timescale: 24))
+            writer.endSession(atSourceTime: CMTime(value: Int64(frames), timescale: Int32(fps)))
             input.markAsFinished()
             await writer.finishWriting()
             guard writer.status == .completed else { throw writer.error ?? Failure.output }
+            update(1)
         } catch {
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: output)
@@ -131,8 +144,8 @@ private enum StudioExport {
         }
     }
 
-    private static func drawFrame(_ composition: TitleComposition, pool: CVPixelBufferPool,
-                                  width: Int, height: Int, fraction: CGFloat) throws -> CVPixelBuffer {
+    private static func drawFrame(pool: CVPixelBufferPool, width: Int, height: Int, fraction: CGFloat,
+                                  draw: (CGContext, CGSize, CGFloat) throws -> Void) throws -> CVPixelBuffer {
         var frame: CVPixelBuffer?
         guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &frame) == kCVReturnSuccess,
               let frame else { throw Failure.output }
@@ -144,7 +157,7 @@ private enum StudioExport {
                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { throw Failure.output }
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
-        composition.draw(in: context, size: CGSize(width: width, height: height), progress: fraction)
+        try draw(context, CGSize(width: width, height: height), fraction)
         return frame
     }
 }

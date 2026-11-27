@@ -149,6 +149,7 @@ struct ModelCenterContent: View {
     @State private var inspect: ModelID?
     @State private var remove: ModelID?
     @State private var available = DeviceCapacity.available
+    @State private var images = false
 
     var body: some View {
         List {
@@ -167,6 +168,10 @@ struct ModelCenterContent: View {
                 Text("Загружайте только нужные модели. Проверка SHA-256 выполняется перед первым запуском.")
             }
 
+            Section("Изображения") {
+                Button("Stable Diffusion 1.5 · Core ML", systemImage: "wand.and.stars") { images = true }
+            }
+
             Section("Профили") {
                 ForEach(Profile.allCases) { item in
                     VStack(alignment: .leading, spacing: 5) {
@@ -180,20 +185,36 @@ struct ModelCenterContent: View {
             }
         }
         .navigationTitle("Модели")
+        .sheet(isPresented: $images) { ImageStudio() }
         .sheet(item: $inspect) { id in
             NavigationStack {
                 List {
-                    LabeledContent("Параметры", value: id == .compact ? "0,49 млрд" : "1,54 млрд")
-                    LabeledContent("Квантизация", value: "Q4_K_M")
+                    switch id {
+                    case .semantic: LabeledContent("Параметры", value: "117,5 млн")
+                    case .compact: LabeledContent("Параметры", value: "0,49 млрд")
+                    case .general, .code: LabeledContent("Параметры", value: "1,54 млрд")
+                    case .vision: LabeledContent("Параметры", value: "0,5 млрд вместе с проектором")
+                    case .visionProjector: LabeledContent("Подмодель", value: "Энкодер изображений")
+                    }
+                    LabeledContent("Квантизация", value: id.quantization)
                     LabeledContent("Размер", value: format(id.size))
-                    LabeledContent("Лицензия", value: "Apache 2.0")
-                    LabeledContent("Вход", value: "Текст")
-                    LabeledContent("Выход", value: "Текст")
-                    LabeledContent("Профили", value: Profile.allCases.filter { $0 != .auto && $0.preferredModel == id }.map(\.rawValue).joined(separator: ", "))
+                    LabeledContent("Лицензия", value: id.license)
+                    LabeledContent("Вход", value: id == .vision || id == .visionProjector ? "Кадр" : "Текст")
+                    LabeledContent("Выход", value: id == .semantic ? "384 компоненты"
+                                   : (id == .visionProjector ? "Визуальные признаки" : "Текст"))
+                    if id.isChat {
+                        LabeledContent("Профили", value: Profile.allCases.filter { $0 != .auto && $0.preferredModel == id }.map(\.rawValue).joined(separator: ", "))
+                    }
                     Link("Карточка модели и лицензия", destination: id.repository)
                     Text(id.checksum).font(.caption.monospaced()).textSelection(.enabled)
                     Section("Проверка движка · CPU Linux") {
-                        Label("Потоковый ответ, отмена и отклонение запроса сверх окна контекста", systemImage: "checkmark.circle")
+                        if id == .semantic {
+                            Label("Межъязыковой поиск на русском и английском", systemImage: "checkmark.circle")
+                        } else if id.isChat {
+                            Label("Потоковый ответ, отмена и ограничение контекста", systemImage: "checkmark.circle")
+                        } else {
+                            Label("Создание описания изображения с моделью и проектором", systemImage: "checkmark.circle")
+                        }
                         Text("Скорость и использование памяти на iPhone ещё не измерены.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
@@ -217,7 +238,7 @@ struct ModelCenterContent: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.name).font(.headline)
-                        Text("\(format(model.size)) · Apache 2.0 · Q4_K_M")
+                        Text("\(format(model.size)) · \(model.license) · \(model.quantization)")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -225,7 +246,14 @@ struct ModelCenterContent: View {
                 }
             }
             .buttonStyle(.borderless)
-            if DeviceCapacity.recommended == model && models.installed.isEmpty {
+            if model == .semantic {
+                Text("Поиск по смыслу в материалах проекта").font(.footnote).foregroundStyle(.secondary)
+            }
+            if model == .vision || model == .visionProjector {
+                Text("Для описания изображений установите модель и проектор SmolVLM.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if DeviceCapacity.recommended == model && !models.hasChatModel {
                 Text("Рекомендуется этому устройству").font(.footnote).foregroundStyle(Palette.accent)
             }
             if models.installed.contains(model) {
@@ -300,7 +328,7 @@ struct ProjectDetails: View {
     @State private var memory = ""
     @State private var source = ""
     @State private var type: Knowledge.Kind = .verified
-    @State private var export: ExportDocument?
+    @State private var exportedProject: URL?
     @State private var exporting = false
     @State private var viewItem: Knowledge?
     @State private var localError: String?
@@ -378,16 +406,26 @@ struct ProjectDetails: View {
                         .disabled(session.project.archived)
                 }
                 Section {
+                    NavigationLink("Установленные навыки", destination: SkillLibrary())
                     if session.selection != nil {
-                        Button("Экспортировать проект", systemImage: "square.and.arrow.up") {
+                        Button("Подготовить экспорт проекта", systemImage: "archivebox") {
                             let item = session.project
                             let disk = session.disk
+                            exporting = true
+                            exportedProject = nil
                             Task {
+                                defer { exporting = false }
                                 do {
-                                    let data = try await Task.detached(priority: .utility) { try disk.export(item) }.value
-                                    export = ExportDocument(data: data)
-                                    exporting = true
+                                    exportedProject = try await Task.detached(priority: .utility) {
+                                        try ProjectArchive.share(item, disk: disk)
+                                    }.value
                                 } catch { localError = error.localizedDescription }
+                            }
+                        }.disabled(exporting)
+                        if exporting { ProgressView("Пакую проект…") }
+                        if let exportedProject {
+                            ShareLink(item: exportedProject) {
+                                Label("Сохранить ZIP проекта", systemImage: "square.and.arrow.up")
                             }
                         }
                         Button(session.project.archived ? "Вернуть из архива" : "Архивировать") {
@@ -450,10 +488,6 @@ struct ProjectDetails: View {
                     }
                 }
             }
-            .fileExporter(isPresented: $exporting, document: export, contentType: .json, defaultFilename: "SALLO-Project") {
-                if case let .failure(error) = $0 { localError = error.localizedDescription }
-                export = nil
-            }
             .alert("Удалить данные?", isPresented: $destructive) {
                 Button("Отмена", role: .cancel) {}
                 Button("Удалить", role: .destructive) {
@@ -481,15 +515,4 @@ struct ProjectDetails: View {
         instructions = session.project.instructions
         criteria = session.project.criteria
     }
-}
-
-private struct ExportDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
-    let data: Data
-    init(data: Data) { self.data = data }
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
-        self.data = data
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }

@@ -36,7 +36,7 @@ struct DeviceCapacity {
         guard ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue else {
             throw ModelFailure.thermal
         }
-        guard ram >= model.minimumRAM, available > (model == .compact ? 185_000_000 : 350_000_000) else {
+        guard ram >= model.minimumRAM, available > (model == .compact || model == .semantic ? 185_000_000 : 350_000_000) else {
             throw ModelFailure.memory
         }
     }
@@ -46,6 +46,7 @@ struct DeviceCapacity {
 final class Models: ObservableObject {
     @Published private(set) var installed: Set<ModelID> = []
     @Published private(set) var state: Status?
+    var hasChatModel: Bool { installed.contains(where: \.isChat) }
     let folder: URL
     private var download: URLSessionDownloadTask?
     private var verification: Task<Void, Never>?

@@ -19,6 +19,7 @@ final class Session: ObservableObject {
     let disk: WorkspaceDisk
     private let provider = LocalModelProvider()
     private var operation: Task<Void, Never>?
+    @Published private var mediaCompute = false
     private var operationID: UUID?
     private var imports: Task<Void, Never>?
 
@@ -36,6 +37,20 @@ final class Session: ObservableObject {
     }
 
     var busy: Bool { operation != nil }
+    var isComputing: Bool { busy || mediaCompute }
+
+    func beginMediaCompute() async -> Bool {
+        guard !isComputing, !importing else { return false }
+        mediaCompute = true
+        await provider.unloadAndWait()
+        if Task.isCancelled {
+            mediaCompute = false
+            return false
+        }
+        return true
+    }
+
+    func endMediaCompute() { mediaCompute = false }
 
     func select(_ id: UUID?) {
         guard id != selection else { return }
@@ -59,7 +74,7 @@ final class Session: ObservableObject {
         copy.projects.insert(next, at: 0)
         if commit(copy) {
             select(next.id)
-            if !models.installed.isEmpty && !busy { generateBrief() }
+            if models.hasChatModel && !busy { generateBrief() }
         }
     }
 
@@ -94,7 +109,7 @@ final class Session: ObservableObject {
     }
 
     func removeModel(_ model: ModelID) {
-        guard !busy else { return }
+        guard !isComputing else { return }
         provider.unload()
         do { try models.remove(model) }
         catch { failure = error.localizedDescription }
@@ -138,20 +153,89 @@ final class Session: ObservableObject {
 
     func dropKnowledge(_ item: Knowledge) {
         let id = project.id
-        if persist(at: id, { $0.knowledge.removeAll { $0.id == item.id } }), let filename = item.filename {
-            try? FileManager.default.removeItem(at: disk.attachments(id).appendingPathComponent(filename))
+        if persist(at: id, { $0.knowledge.removeAll { $0.id == item.id } }) {
+            try? FileManager.default.removeItem(at: disk.semanticCache(id))
+            if let filename = item.filename {
+                try? FileManager.default.removeItem(at: disk.attachments(id).appendingPathComponent(filename))
+            }
         }
     }
 
-    func importFile(_ file: URL) {
-        guard !importing, storageProblem == nil else { return }
-        importing = true
+    func installSkill(_ manifest: SkillManifest) throws {
+        guard !project.archived else { return }
+        let skills = project.skills ?? []
+        guard skills.count < 12 || skills.contains(where: { $0.id == manifest.id }) else {
+            throw SkillManifest.Failure.capacity
+        }
+        persist(at: project.id) {
+            $0.skills = skills.filter { $0.id != manifest.id } + [InstalledSkill(manifest: manifest, enabled: false)]
+        }
+    }
+
+    func enableSkill(_ id: String, enabled: Bool) {
+        guard !project.archived else { return }
+        persist(at: project.id) {
+            if let index = $0.skills?.firstIndex(where: { $0.id == id }) { $0.skills?[index].enabled = enabled }
+        }
+    }
+
+    func removeSkill(_ id: String) {
+        guard !project.archived else { return }
+        persist(at: project.id) { $0.skills?.removeAll { $0.id == id } }
+    }
+
+    func saveResult(_ file: URL, text: String) throws {
         let id = project.id
+        guard !project.archived else { return }
+        let folder = disk.attachments(id)
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = UUID().uuidString + "." + file.pathExtension
+        let copy = folder.appendingPathComponent(name)
+        try fm.copyItem(at: file, to: copy)
+        let source = file.pathExtension.lowercased() == "mp4" ? "Ролик SALLO" : "Изображение SALLO"
+        if !persist(at: id, { $0.knowledge.append(Knowledge(source: source, text: String(text.prefix(4000)),
+                                                            kind: .method, filename: name)) }) {
+            try? fm.removeItem(at: copy)
+        }
+    }
+
+    func rememberAnswer(_ message: Message, correction: String? = nil) {
+        let history = project.messages
+        guard let i = history.firstIndex(where: { $0.id == message.id }) else { return }
+        let request = history.prefix(i).last { $0.role == .user }?.text ?? ""
+        if let correction, !correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            saveMemory("Запрос: \(request.prefix(650))\nОшибка в ответе: \(message.text.prefix(500))\nИсправление пользователя: \(correction)",
+                       kind: .mistake, source: "Исправление в чате")
+        } else {
+            saveMemory("Запрос: \(request.prefix(650))\nУдачный ответ: \(message.text)",
+                       kind: .method, source: "Подтверждённый ответ")
+        }
+    }
+
+    func importFile(_ file: URL, target: UUID? = nil, temporary: Bool = false) {
+        guard !importing, !mediaCompute, storageProblem == nil else {
+            if temporary { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            return
+        }
+        importing = true
+        let id = target ?? project.id
         let directory = disk.attachments(id)
+        let vision: VisionWeights?
+        if !busy, models.installed.contains(.vision), models.installed.contains(.visionProjector) {
+            vision = VisionWeights(model: models.path(.vision), projector: models.path(.visionProjector), compute: compute)
+        } else {
+            vision = nil
+        }
         imports = Task {
-            defer { importing = false; imports = nil }
+            defer {
+                importing = false
+                imports = nil
+                if temporary { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            }
             do {
-                let material = try await Materials.add(file, directory: directory)
+                if vision != nil { await provider.unloadAndWait() }
+                let material = try await Materials.add(file, directory: directory, vision: vision)
                 if !persist(at: id, { $0.knowledge.append(material) }),
                    let filename = material.filename {
                     try? FileManager.default.removeItem(at: directory.appendingPathComponent(filename))
@@ -169,7 +253,7 @@ final class Session: ObservableObject {
     @discardableResult
     func send(_ text: String) -> Bool {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard operation == nil, !input.isEmpty, !project.archived else { return false }
+        guard !isComputing, !importing, !input.isEmpty, !project.archived else { return false }
         guard input.count <= 4200 else {
             failure = "Запрос длиннее 4200 знаков. Прикрепите большой текст как материал."
             return false
@@ -194,7 +278,7 @@ final class Session: ObservableObject {
 
     func retry() {
         let current = project
-        guard !busy, !current.archived, let index = current.messages.lastIndex(where: { $0.role == .user }) else { return }
+        guard !isComputing, !importing, !current.archived, let index = current.messages.lastIndex(where: { $0.role == .user }) else { return }
         let input = current.messages[index].text
         if case .calculation? = Tools.calculate(input) { return }
         if Tools.webQuery(input) != nil && !allowWeb {
@@ -224,12 +308,30 @@ final class Session: ObservableObject {
         let compute = compute
         let allowWeb = allowWeb
         let weights = models.path(execution.model)
+        let embeddingWeights = models.installed.contains(.semantic) ? models.path(.semantic) : nil
+        let cache = disk.semanticCache(project.id)
         operation = Task {
             defer { cleanup() }
             do {
+                var passages: [Retrieved] = []
+                if let embeddingWeights, !project.knowledge.isEmpty {
+                    let generationActivity = activity
+                    activity = "Семантический поиск"
+                    await provider.unloadAndWait()
+                    do {
+                        passages = try await SemanticIndex.search(input, in: project.knowledge,
+                                                                  weights: embeddingWeights, cache: cache)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        activity = "Лексический поиск"
+                    }
+                    try Task.checkCancellation()
+                    if activity != "Лексический поиск" { activity = generationActivity }
+                }
                 let response = try await engine.respond(
                     input: input, project: project, previous: previous, execution: execution,
-                    weights: weights, mode: compute, allowWeb: allowWeb
+                    weights: weights, mode: compute, allowWeb: allowWeb, semantic: passages
                 ) { [weak self] text in
                     await self?.show(text, operation: id)
                 }
@@ -247,7 +349,7 @@ final class Session: ObservableObject {
 
     func generateBrief() {
         let current = project
-        guard !busy, !current.archived, !current.goal.isEmpty,
+        guard !isComputing, !importing, !current.archived, !current.goal.isEmpty,
               let plan = execution(current.goal, profile: .moss) else { return }
         operationID = UUID()
         activity = "Подготовка правил проекта"
@@ -288,7 +390,8 @@ final class Session: ObservableObject {
     }
 
     func reduceResources(thermal: Bool = false) {
-        if thermal && busy { failure = ModelFailure.thermal.localizedDescription }
+        if thermal && (busy || importing) { failure = ModelFailure.thermal.localizedDescription }
+        imports?.cancel()
         stop()
         provider.unload()
     }
@@ -329,5 +432,6 @@ final class Session: ObservableObject {
 
     private func discardAttachmentDirectory(_ id: UUID) {
         try? FileManager.default.removeItem(at: disk.attachments(id))
+        try? FileManager.default.removeItem(at: disk.semanticCache(id))
     }
 }

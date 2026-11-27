@@ -6,9 +6,21 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FDA41BEDFE81EB2B6B849DE9 /* Link 542BA4910890944BDA0398B5 */ = {
+			isa = "PBXBuildFile";
+			productRef = 542BA4910890944BDA0398B5 /* StableDiffusion */;
+		};
+		B43E7EE96CB3A2D4E9092650 /* Link 2813C5FE7D7CD5012D308F53 */ = {
+			isa = "PBXBuildFile";
+			productRef = 2813C5FE7D7CD5012D308F53 /* ZIPFoundation */;
+		};
 		A9D9D3F339D0C4D750699DF9 /* Source A52624889186F9954C074D0C */ = {
 			isa = "PBXBuildFile";
 			fileRef = A52624889186F9954C074D0C /* Domain.swift */;
+		};
+		8F3E2AF0E071467B80089650 /* Source FFCC316531C33CDE024A71C9 */ = {
+			isa = "PBXBuildFile";
+			fileRef = FFCC316531C33CDE024A71C9 /* ImageStudio.swift */;
 		};
 		B15080AAFCECF8F2489ED88A /* Source 3BBE987B9CEF13AC405C8334 */ = {
 			isa = "PBXBuildFile";
@@ -22,9 +34,25 @@
 			isa = "PBXBuildFile";
 			fileRef = 8BF4A28E43F6CF370D3EE1C2 /* Models.swift */;
 		};
+		0883CF637891479312BEA034 /* Source 92D0D4B9B92C9BD2816C0C13 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 92D0D4B9B92C9BD2816C0C13 /* MotionRecipe.swift */;
+		};
+		550723665AB8453A1314D190 /* Source EC1819CC6D8F6723CA8817F9 */ = {
+			isa = "PBXBuildFile";
+			fileRef = EC1819CC6D8F6723CA8817F9 /* MotionStudio.swift */;
+		};
 		6B123351425A2CE4FA4631F3 /* Source D087916E8B70EA9BCFCDE305 */ = {
 			isa = "PBXBuildFile";
 			fileRef = D087916E8B70EA9BCFCDE305 /* Orchestrator.swift */;
+		};
+		D9A75992AE73A8AAE19C49F9 /* Source 719AFDF08D638186C7461F27 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 719AFDF08D638186C7461F27 /* PhotoMaterial.swift */;
+		};
+		203C220016EF2F5A9B69D482 /* Source 6EC72838A14D276EDCD5CB01 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 6EC72838A14D276EDCD5CB01 /* ProjectArchive.swift */;
 		};
 		EA6A2E7404CF2824659CC1CB /* Source AF162E9A3F40CFE0A05B357F */ = {
 			isa = "PBXBuildFile";
@@ -34,13 +62,29 @@
 			isa = "PBXBuildFile";
 			fileRef = CF3385E389D71F5F12FAC57D /* Screens.swift */;
 		};
+		52B9C6EBD2A4E8E7CF0ECCF5 /* Source 26700C530DB6CDDA3E03DE70 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 26700C530DB6CDDA3E03DE70 /* SemanticIndex.swift */;
+		};
 		F9F3B43F694F6D2124431E18 /* Source 94583473ED68E2065C55C880 */ = {
 			isa = "PBXBuildFile";
 			fileRef = 94583473ED68E2065C55C880 /* Session.swift */;
 		};
+		0B40BAB712C64F91AA4089EC /* Source 82974809FE8223818492194A */ = {
+			isa = "PBXBuildFile";
+			fileRef = 82974809FE8223818492194A /* SkillLibrary.swift */;
+		};
+		BC36F5C2C23C8E70E86860E5 /* Source BFAC7F146D1CB8412894BAC7 */ = {
+			isa = "PBXBuildFile";
+			fileRef = BFAC7F146D1CB8412894BAC7 /* Skills.swift */;
+		};
 		B4FE268FA5A93BFDC6F547FC /* Source A4DA2F77F377620BB0BC5E4C */ = {
 			isa = "PBXBuildFile";
 			fileRef = A4DA2F77F377620BB0BC5E4C /* Studio.swift */;
+		};
+		E83A063DC8836DF629C2B595 /* Source B25490B2B868823E5885C28A */ = {
+			isa = "PBXBuildFile";
+			fileRef = B25490B2B868823E5885C28A /* VisualAnalysis.swift */;
 		};
 		0EC6B8BE8DE7AAF35563D474 /* Source 3ECEDE8EE1989A552A3F5328 */ = {
 			isa = "PBXBuildFile";
@@ -61,6 +105,22 @@
 		3229609E15436EC51BCF0081 /* License */ = {
 			isa = "PBXBuildFile";
 			fileRef = BD10092B3D81FAF3DC9681A7 /* llama-LICENSE.txt */;
+		};
+		74C6A3A6968717F2AB65FE9D /* Resource 5DD98158B366AEDD92C2ADE3 */ = {
+			isa = "PBXBuildFile";
+			fileRef = 5DD98158B366AEDD92C2ADE3 /* Editorial.sallo-skill.json */;
+		};
+		2834A5B140A9A84C1D28B6B0 /* Resource BEC63D7E55D8DD5B1BB5862F */ = {
+			isa = "PBXBuildFile";
+			fileRef = BEC63D7E55D8DD5B1BB5862F /* ForestMotion.sallo-motion.json */;
+		};
+		889D97C5CB36DA064B4795F9 /* Resource 44AE88A6D0C1AEA095303CAA */ = {
+			isa = "PBXBuildFile";
+			fileRef = 44AE88A6D0C1AEA095303CAA /* StableDiffusion-LICENSE.txt */;
+		};
+		C66D2A718347E00005D9F141 /* Resource AB73756E4AAB8532D9A52983 */ = {
+			isa = "PBXBuildFile";
+			fileRef = AB73756E4AAB8532D9A52983 /* ZIPFoundation-LICENSE.txt */;
 		};
 		E709212A33605AE1E9553EC4 /* Link llama */ = {
 			isa = "PBXBuildFile";
@@ -94,6 +154,12 @@
 			path = "Domain.swift";
 			sourceTree = "<group>";
 		};
+		FFCC316531C33CDE024A71C9 /* ImageStudio.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "ImageStudio.swift";
+			sourceTree = "<group>";
+		};
 		3BBE987B9CEF13AC405C8334 /* Inference.swift */ = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.swift";
@@ -112,10 +178,34 @@
 			path = "Models.swift";
 			sourceTree = "<group>";
 		};
+		92D0D4B9B92C9BD2816C0C13 /* MotionRecipe.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "MotionRecipe.swift";
+			sourceTree = "<group>";
+		};
+		EC1819CC6D8F6723CA8817F9 /* MotionStudio.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "MotionStudio.swift";
+			sourceTree = "<group>";
+		};
 		D087916E8B70EA9BCFCDE305 /* Orchestrator.swift */ = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.swift";
 			path = "Orchestrator.swift";
+			sourceTree = "<group>";
+		};
+		719AFDF08D638186C7461F27 /* PhotoMaterial.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "PhotoMaterial.swift";
+			sourceTree = "<group>";
+		};
+		6EC72838A14D276EDCD5CB01 /* ProjectArchive.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "ProjectArchive.swift";
 			sourceTree = "<group>";
 		};
 		AF162E9A3F40CFE0A05B357F /* SALLOApp.swift */ = {
@@ -130,16 +220,40 @@
 			path = "Screens.swift";
 			sourceTree = "<group>";
 		};
+		26700C530DB6CDDA3E03DE70 /* SemanticIndex.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "SemanticIndex.swift";
+			sourceTree = "<group>";
+		};
 		94583473ED68E2065C55C880 /* Session.swift */ = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.swift";
 			path = "Session.swift";
 			sourceTree = "<group>";
 		};
+		82974809FE8223818492194A /* SkillLibrary.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "SkillLibrary.swift";
+			sourceTree = "<group>";
+		};
+		BFAC7F146D1CB8412894BAC7 /* Skills.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "Skills.swift";
+			sourceTree = "<group>";
+		};
 		A4DA2F77F377620BB0BC5E4C /* Studio.swift */ = {
 			isa = "PBXFileReference";
 			lastKnownFileType = "sourcecode.swift";
 			path = "Studio.swift";
+			sourceTree = "<group>";
+		};
+		B25490B2B868823E5885C28A /* VisualAnalysis.swift */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "VisualAnalysis.swift";
 			sourceTree = "<group>";
 		};
 		3ECEDE8EE1989A552A3F5328 /* WorkspaceStore.swift */ = {
@@ -170,6 +284,30 @@
 			isa = "PBXFileReference";
 			lastKnownFileType = "text.plist.xml";
 			path = "Info.plist";
+			sourceTree = "<group>";
+		};
+		5DD98158B366AEDD92C2ADE3 /* Editorial.sallo-skill.json */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text.json";
+			path = "Editorial.sallo-skill.json";
+			sourceTree = "<group>";
+		};
+		BEC63D7E55D8DD5B1BB5862F /* ForestMotion.sallo-motion.json */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text.json";
+			path = "ForestMotion.sallo-motion.json";
+			sourceTree = "<group>";
+		};
+		44AE88A6D0C1AEA095303CAA /* StableDiffusion-LICENSE.txt */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text";
+			path = "StableDiffusion-LICENSE.txt";
+			sourceTree = "<group>";
+		};
+		AB73756E4AAB8532D9A52983 /* ZIPFoundation-LICENSE.txt */ = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text";
+			path = "ZIPFoundation-LICENSE.txt";
 			sourceTree = "<group>";
 		};
 		D8104788C0FF541829A42049 /* SalloInference.cpp */ = {
@@ -203,7 +341,7 @@
 		D0517071AA376E797705058B /* Link */ = {
 			isa = "PBXFrameworksBuildPhase";
 			buildActionMask = 2147483647;
-			files = (E709212A33605AE1E9553EC4 /* Link llama */,);
+			files = (E709212A33605AE1E9553EC4 /* Link llama */, FDA41BEDFE81EB2B6B849DE9 /* Link 542BA4910890944BDA0398B5 */, B43E7EE96CB3A2D4E9092650 /* Link 2813C5FE7D7CD5012D308F53 */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -211,7 +349,7 @@
 /* Begin PBXGroup section */
 		FC4A695F02A8A53A129DCB9A /* App */ = {
 			isa = "PBXGroup";
-			children = (A52624889186F9954C074D0C /* Domain.swift */, 3BBE987B9CEF13AC405C8334 /* Inference.swift */, DD242B182CD27587989EAB51 /* Materials.swift */, 8BF4A28E43F6CF370D3EE1C2 /* Models.swift */, D087916E8B70EA9BCFCDE305 /* Orchestrator.swift */, AF162E9A3F40CFE0A05B357F /* SALLOApp.swift */, CF3385E389D71F5F12FAC57D /* Screens.swift */, 94583473ED68E2065C55C880 /* Session.swift */, A4DA2F77F377620BB0BC5E4C /* Studio.swift */, 3ECEDE8EE1989A552A3F5328 /* WorkspaceStore.swift */, 28AAD1477D5182D66D4B03B3 /* Assets.xcassets */, 26B2A637F7DC4079D5AB78A5 /* PrivacyInfo.xcprivacy */, BD10092B3D81FAF3DC9681A7 /* llama-LICENSE.txt */, 7B594B6DB375E1BF3F23CDD6 /* Info.plist */,);
+			children = (A52624889186F9954C074D0C /* Domain.swift */, FFCC316531C33CDE024A71C9 /* ImageStudio.swift */, 3BBE987B9CEF13AC405C8334 /* Inference.swift */, DD242B182CD27587989EAB51 /* Materials.swift */, 8BF4A28E43F6CF370D3EE1C2 /* Models.swift */, 92D0D4B9B92C9BD2816C0C13 /* MotionRecipe.swift */, EC1819CC6D8F6723CA8817F9 /* MotionStudio.swift */, D087916E8B70EA9BCFCDE305 /* Orchestrator.swift */, 719AFDF08D638186C7461F27 /* PhotoMaterial.swift */, 6EC72838A14D276EDCD5CB01 /* ProjectArchive.swift */, AF162E9A3F40CFE0A05B357F /* SALLOApp.swift */, CF3385E389D71F5F12FAC57D /* Screens.swift */, 26700C530DB6CDDA3E03DE70 /* SemanticIndex.swift */, 94583473ED68E2065C55C880 /* Session.swift */, 82974809FE8223818492194A /* SkillLibrary.swift */, BFAC7F146D1CB8412894BAC7 /* Skills.swift */, A4DA2F77F377620BB0BC5E4C /* Studio.swift */, B25490B2B868823E5885C28A /* VisualAnalysis.swift */, 3ECEDE8EE1989A552A3F5328 /* WorkspaceStore.swift */, 28AAD1477D5182D66D4B03B3 /* Assets.xcassets */, 26B2A637F7DC4079D5AB78A5 /* PrivacyInfo.xcprivacy */, BD10092B3D81FAF3DC9681A7 /* llama-LICENSE.txt */, 7B594B6DB375E1BF3F23CDD6 /* Info.plist */, 5DD98158B366AEDD92C2ADE3 /* Editorial.sallo-skill.json */, BEC63D7E55D8DD5B1BB5862F /* ForestMotion.sallo-motion.json */, 44AE88A6D0C1AEA095303CAA /* StableDiffusion-LICENSE.txt */, AB73756E4AAB8532D9A52983 /* ZIPFoundation-LICENSE.txt */,);
 			path = "App";
 			sourceTree = "<group>";
 		};
@@ -245,6 +383,7 @@
 			buildPhases = (C2F3E610EFAAD31893CA9EEA /* Compile */, D0517071AA376E797705058B /* Link */, 87DF60DE337FB58864343E39 /* Resources */, 99542592E9780B9225F24AA8 /* Embed Frameworks */,);
 			buildRules = ();
 			dependencies = ();
+			packageProductDependencies = (542BA4910890944BDA0398B5 /* StableDiffusion */, 2813C5FE7D7CD5012D308F53 /* ZIPFoundation */,);
 		};
 /* End PBXNativeTarget section */
 
@@ -255,6 +394,7 @@
 			mainGroup = 3E05930EE10B67C2EA1EF43B /* Sources group */;
 			productRefGroup = FE0A091FDBFB3E9C31B7A1BD /* Products */;
 			targets = (C53062BDBAE00B8FC0956B4B /* SALLO */,);
+			packageReferences = (7133F8B15489066B9476EAF2 /* Apple Stable Diffusion */, EF37499BCA66701BD29B78FF /* ZIPFoundation package */,);
 			attributes = {
 				LastUpgradeCheck = "2600";
 			};
@@ -271,7 +411,7 @@
 		87DF60DE337FB58864343E39 /* Resources */ = {
 			isa = "PBXResourcesBuildPhase";
 			buildActionMask = 2147483647;
-			files = (4A88D27BBAE1DE4425C9FD8F /* Catalog */, E63E4519432A184F2C433088 /* Manifest */, 3229609E15436EC51BCF0081 /* License */,);
+			files = (4A88D27BBAE1DE4425C9FD8F /* Catalog */, E63E4519432A184F2C433088 /* Manifest */, 3229609E15436EC51BCF0081 /* License */, 74C6A3A6968717F2AB65FE9D /* Resource 5DD98158B366AEDD92C2ADE3 */, 2834A5B140A9A84C1D28B6B0 /* Resource BEC63D7E55D8DD5B1BB5862F */, 889D97C5CB36DA064B4795F9 /* Resource 44AE88A6D0C1AEA095303CAA */, C66D2A718347E00005D9F141 /* Resource AB73756E4AAB8532D9A52983 */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -280,7 +420,7 @@
 		C2F3E610EFAAD31893CA9EEA /* Compile */ = {
 			isa = "PBXSourcesBuildPhase";
 			buildActionMask = 2147483647;
-			files = (A9D9D3F339D0C4D750699DF9 /* Source A52624889186F9954C074D0C */, B15080AAFCECF8F2489ED88A /* Source 3BBE987B9CEF13AC405C8334 */, 8506FD00275CA6B0B5B71767 /* Source DD242B182CD27587989EAB51 */, 6B41612A303C7BCA025ACD5F /* Source 8BF4A28E43F6CF370D3EE1C2 */, 6B123351425A2CE4FA4631F3 /* Source D087916E8B70EA9BCFCDE305 */, EA6A2E7404CF2824659CC1CB /* Source AF162E9A3F40CFE0A05B357F */, 38A846D69B426C06E421AB13 /* Source CF3385E389D71F5F12FAC57D */, F9F3B43F694F6D2124431E18 /* Source 94583473ED68E2065C55C880 */, B4FE268FA5A93BFDC6F547FC /* Source A4DA2F77F377620BB0BC5E4C */, 0EC6B8BE8DE7AAF35563D474 /* Source 3ECEDE8EE1989A552A3F5328 */, F2381B41EB44E4A8C13855DB /* Source D8104788C0FF541829A42049 */,);
+			files = (A9D9D3F339D0C4D750699DF9 /* Source A52624889186F9954C074D0C */, 8F3E2AF0E071467B80089650 /* Source FFCC316531C33CDE024A71C9 */, B15080AAFCECF8F2489ED88A /* Source 3BBE987B9CEF13AC405C8334 */, 8506FD00275CA6B0B5B71767 /* Source DD242B182CD27587989EAB51 */, 6B41612A303C7BCA025ACD5F /* Source 8BF4A28E43F6CF370D3EE1C2 */, 0883CF637891479312BEA034 /* Source 92D0D4B9B92C9BD2816C0C13 */, 550723665AB8453A1314D190 /* Source EC1819CC6D8F6723CA8817F9 */, 6B123351425A2CE4FA4631F3 /* Source D087916E8B70EA9BCFCDE305 */, D9A75992AE73A8AAE19C49F9 /* Source 719AFDF08D638186C7461F27 */, 203C220016EF2F5A9B69D482 /* Source 6EC72838A14D276EDCD5CB01 */, EA6A2E7404CF2824659CC1CB /* Source AF162E9A3F40CFE0A05B357F */, 38A846D69B426C06E421AB13 /* Source CF3385E389D71F5F12FAC57D */, 52B9C6EBD2A4E8E7CF0ECCF5 /* Source 26700C530DB6CDDA3E03DE70 */, F9F3B43F694F6D2124431E18 /* Source 94583473ED68E2065C55C880 */, 0B40BAB712C64F91AA4089EC /* Source 82974809FE8223818492194A */, BC36F5C2C23C8E70E86860E5 /* Source BFAC7F146D1CB8412894BAC7 */, B4FE268FA5A93BFDC6F547FC /* Source A4DA2F77F377620BB0BC5E4C */, E83A063DC8836DF629C2B595 /* Source B25490B2B868823E5885C28A */, 0EC6B8BE8DE7AAF35563D474 /* Source 3ECEDE8EE1989A552A3F5328 */, F2381B41EB44E4A8C13855DB /* Source D8104788C0FF541829A42049 */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -358,6 +498,38 @@
 			defaultConfigurationName = "Release";
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		7133F8B15489066B9476EAF2 /* Apple Stable Diffusion */ = {
+			isa = "XCRemoteSwiftPackageReference";
+			repositoryURL = "https://github.com/apple/ml-stable-diffusion.git";
+			requirement = {
+				kind = "revision";
+				revision = "5a170d29cf38e674b80541d7ce22929c6a11cdde";
+			};
+		};
+		EF37499BCA66701BD29B78FF /* ZIPFoundation package */ = {
+			isa = "XCRemoteSwiftPackageReference";
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
+			requirement = {
+				kind = "exactVersion";
+				version = "0.9.20";
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		542BA4910890944BDA0398B5 /* StableDiffusion */ = {
+			isa = "XCSwiftPackageProductDependency";
+			package = 7133F8B15489066B9476EAF2 /* Apple Stable Diffusion */;
+			productName = "StableDiffusion";
+		};
+		2813C5FE7D7CD5012D308F53 /* ZIPFoundation */ = {
+			isa = "XCSwiftPackageProductDependency";
+			package = EF37499BCA66701BD29B78FF /* ZIPFoundation package */;
+			productName = "ZIPFoundation";
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = F6F4DA8D93E88A08220E03B7;
 }

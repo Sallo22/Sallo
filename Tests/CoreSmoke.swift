@@ -20,7 +20,20 @@ enum CoreSmoke {
         precondition(Tools.calculate("1 / 0")?.passages.first?.text == "Деление на ноль не определено.")
         precondition(Tools.calculate("1 + 2 + 3") == nil)
         precondition(Tools.webQuery("Найди в интернете SwiftUI") == "SwiftUI")
-        let project = Project(name: "Проверка", goal: "Тест", knowledge: materials)
+        let manifest = try SkillManifest.read(Data(contentsOf: URL(fileURLWithPath: "App/Editorial.sallo-skill.json")))
+        precondition(manifest.matches("Отредактируй моё письмо"))
+        precondition(!manifest.matches("Как приготовить хлеб?"))
+        var project = Project(name: "Проверка", goal: "Тест", knowledge: materials)
+        project.skills = [InstalledSkill(manifest: manifest, enabled: false)]
+        precondition(project.skillInstructions(for: "Отредактируй письмо").isEmpty)
+        project.skills?[0].enabled = true
+        precondition(project.skillInstructions(for: "Отредактируй письмо").contains("Редактура"))
+        let recipe = try MotionRecipe.read(Data(contentsOf: URL(fileURLWithPath: "App/ForestMotion.sallo-motion.json")))
+        precondition(recipe.width == 1080 && recipe.height == 1920 && recipe.layers.count >= 5)
+        let line = recipe.layers.first { $0.type == .line }!
+        precondition(line.frame(at: 0.8).scale > line.frame(at: 0).scale)
+        precondition(line.frame(at: 7).opacity == 0)
+        precondition(Tools.imagePrompt("Создай изображение: горный лес") == "горный лес")
         let encoded = try JSONEncoder().encode(project)
         let decoded = try JSONDecoder().decode(Project.self, from: encoded)
         precondition(decoded.id == project.id && decoded.knowledge.count == 2)
@@ -49,6 +62,22 @@ enum CoreSmoke {
             precondition(answer.lowercased().contains("paris") && chunks > 1)
             print("Swift streaming integration passed")
             provider.unload()
+        }
+        if let path = ProcessInfo.processInfo.environment["SALLO_E5_TEST_MODEL"] {
+            let passages = [
+                Knowledge(source: "Orbit", text: "Yuri Gagarin launched on Vostok 1 on April 12, 1961.", kind: .document),
+                Knowledge(source: "Хлеб", text: "Чтобы испечь хлеб, смешайте муку, воду и дрожжи.", kind: .document)
+            ]
+            let cache = directory.appendingPathComponent("semantic.plist")
+            let weights = URL(fileURLWithPath: path)
+            let match = try await SemanticIndex.search("Когда начался космический полёт Гагарина?",
+                                                       in: passages, weights: weights, cache: cache)
+            precondition(match.first?.source.hasPrefix("Orbit") == true)
+            precondition(FileManager.default.fileExists(atPath: cache.path))
+            let updated = try await SemanticIndex.search("Когда начался космический полёт Гагарина?",
+                                                         in: [passages[1]], weights: weights, cache: cache)
+            precondition(!updated.contains { $0.source.hasPrefix("Orbit") })
+            print("Semantic retrieval, cache, and deletion passed")
         }
         print("Core smoke tests passed")
     }

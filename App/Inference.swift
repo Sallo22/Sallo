@@ -26,7 +26,7 @@ struct RemoteModelProvider: ModelProvider {
     func unload() {}
 }
 
-private final class Cancellation: @unchecked Sendable {
+final class Cancellation: @unchecked Sendable {
     let pointer: OpaquePointer
     init?() {
         guard let pointer = sallo_cancellation_new() else { return nil }
@@ -129,6 +129,15 @@ final class LocalModelProvider: ModelProvider, @unchecked Sendable {
     }
 
     func unload() { queue.async { self.clear() } }
+
+    func unloadAndWait() async {
+        await withCheckedContinuation { done in
+            queue.async {
+                self.clear()
+                done.resume()
+            }
+        }
+    }
 
     deinit {
         if let cached { sallo_close(cached.2) }

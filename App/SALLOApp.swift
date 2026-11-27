@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -47,12 +48,17 @@ struct Home: View {
     @StateObject private var voice = VoiceInput()
     @FocusState private var composing: Bool
     @State private var draft = ""
+    @State private var imagePrompt = ""
     @State private var showingImporter = false
+    @State private var showingPhotos = false
+    @State private var pickedMedia: PhotosPickerItem?
     @State private var activeSheet: Sheet?
+    @State private var correctionTarget: Message?
+    @State private var correctionText = ""
     @AppStorage("onboardingShown") private var onboardingShown = false
 
     private enum Sheet: String, Identifiable {
-        case projects, settings, models, materials, studio
+        case projects, settings, models, materials, studio, image
         var id: Self { self }
     }
 
@@ -77,7 +83,22 @@ struct Home: View {
             case .settings: Settings()
             case .models: ModelCenter()
             case .materials: ProjectDetails()
-            case .studio: Studio()
+            case .studio: MotionStudio()
+            case .image: ImageStudio(initialPrompt: imagePrompt)
+            }
+        }
+        .photosPicker(isPresented: $showingPhotos, selection: $pickedMedia, matching: .any(of: [.images, .videos]))
+        .onChange(of: pickedMedia) { _, selected in
+            guard let selected else { return }
+            let target = session.project.id
+            Task {
+                defer { pickedMedia = nil }
+                do {
+                    guard let item = try await selected.loadTransferable(type: PhotoMaterial.self) else {
+                        throw MaterialFailure.unsupported
+                    }
+                    session.importFile(item.copy, target: target, temporary: true)
+                } catch { session.failure = error.localizedDescription }
             }
         }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.item]) { result in
@@ -90,6 +111,18 @@ struct Home: View {
             Button("OK", role: .cancel) { session.failure = nil }
         } message: {
             Text(session.failure ?? "")
+        }
+        .alert("Чему научиться из этого ответа?", isPresented: Binding(
+            get: { correctionTarget != nil }, set: { if !$0 { correctionTarget = nil } }
+        )) {
+            TextField("Ваше исправление", text: $correctionText)
+            Button("Отмена", role: .cancel) { correctionTarget = nil }
+            Button("Запомнить") {
+                if let correctionTarget, !correctionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    session.rememberAnswer(correctionTarget, correction: correctionText)
+                }
+                correctionTarget = nil
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             session.reduceResources()
@@ -109,7 +142,7 @@ struct Home: View {
         .task {
             if !onboardingShown {
                 onboardingShown = true
-                if models.installed.isEmpty && session.storageProblem == nil { activeSheet = .models }
+                if !models.hasChatModel && session.storageProblem == nil { activeSheet = .models }
             }
         }
     }
@@ -123,6 +156,7 @@ struct Home: View {
             Spacer(minLength: 7)
             HStack(spacing: 1) {
                 Text("SALLO").font(.system(.title2, design: .serif, weight: .semibold)).tracking(2.9)
+                    .lineLimit(1).minimumScaleFactor(0.65)
                 Image("Mark").resizable().scaledToFit().frame(width: 43, height: 43)
                     .accessibilityHidden(true)
             }
@@ -167,7 +201,7 @@ struct Home: View {
                     Text("Что создадим сегодня?")
                         .font(.system(.largeTitle, design: .serif, weight: .regular))
                         .accessibilityAddTraits(.isHeader)
-                    if models.installed.isEmpty {
+                    if !models.hasChatModel {
                         Button { activeSheet = .models } label: {
                             Label("Установить локальную модель", systemImage: "arrow.down.circle")
                                 .font(.subheadline.weight(.medium))
@@ -221,9 +255,12 @@ struct Home: View {
                         .accessibilityHint("Открывает материалы и правила проекта")
                     }
                     ForEach(session.project.messages) { message in
-                        MessageView(message: message) {
-                            session.saveMemory(message.text, kind: .method, source: "Ответ из чата")
-                        }
+                        MessageView(message: message, save: {
+                            session.rememberAnswer(message)
+                        }, correct: {
+                            correctionText = ""
+                            correctionTarget = message
+                        })
                     }
                     if !session.draftAnswer.isEmpty {
                         MessageView(message: Message(role: .assistant, text: session.draftAnswer))
@@ -276,8 +313,16 @@ struct Home: View {
                             composing = false
                             showingImporter = true
                         }.disabled(session.importing)
+                        Button("Фото или видео", systemImage: "photo.on.rectangle") {
+                            composing = false
+                            showingPhotos = true
+                        }.disabled(session.importing || pickedMedia != nil)
                         Button("Материалы и память", systemImage: "folder") { activeSheet = .materials }
-                        Button("Студия титров", systemImage: "film") { activeSheet = .studio }
+                        Button("Видеостудия", systemImage: "film") { activeSheet = .studio }
+                        Button("Генерация изображений", systemImage: "wand.and.stars") {
+                            imagePrompt = ""
+                            activeSheet = .image
+                        }
                         Button("Центр моделей", systemImage: "cpu") { activeSheet = .models }
                     } label: {
                         Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
@@ -320,7 +365,13 @@ struct Home: View {
                     .accessibilityLabel(voice.recording ? "Остановить диктовку" : "Диктовка")
                     Button {
                         if session.busy { session.stop() }
-                        else if session.send(draft) {
+                        else if let prompt = Tools.imagePrompt(draft), !session.isComputing {
+                            imagePrompt = prompt
+                            voice.stop()
+                            draft = ""
+                            composing = false
+                            activeSheet = .image
+                        } else if session.send(draft) {
                             voice.stop()
                             draft = ""
                             composing = false
@@ -351,6 +402,7 @@ struct Home: View {
 private struct MessageView: View {
     let message: Message
     var save: (() -> Void)? = nil
+    var correct: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -389,6 +441,9 @@ private struct MessageView: View {
             Button("Скопировать", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
             if let save, message.role == .assistant {
                 Button("Сохранить как удачный метод", systemImage: "bookmark", action: save)
+            }
+            if let correct, message.role == .assistant {
+                Button("Запомнить исправление", systemImage: "pencil.line", action: correct)
             }
         }
         .accessibilityElement(children: .contain)

@@ -1,7 +1,7 @@
 import Foundation
 
 enum ModelID: String, CaseIterable, Codable, Identifiable, Sendable {
-    case compact, general, code
+    case compact, general, code, semantic, vision, visionProjector
     var id: Self { self }
 
     var name: String {
@@ -9,6 +9,9 @@ enum ModelID: String, CaseIterable, Codable, Identifiable, Sendable {
         case .compact: "Qwen2.5-0.5B-Instruct"
         case .general: "Qwen2.5-1.5B-Instruct"
         case .code: "Qwen2.5-Coder-1.5B-Instruct"
+        case .semantic: "multilingual-e5-small"
+        case .vision: "SmolVLM-500M-Instruct"
+        case .visionProjector: "Проектор SmolVLM"
         }
     }
 
@@ -17,6 +20,9 @@ enum ModelID: String, CaseIterable, Codable, Identifiable, Sendable {
         case .compact: 491_400_032
         case .general: 1_117_320_736
         case .code: 1_117_320_768
+        case .semantic: 132_439_008
+        case .vision: 436_806_912
+        case .visionProjector: 108_783_360
         }
     }
 
@@ -25,6 +31,9 @@ enum ModelID: String, CaseIterable, Codable, Identifiable, Sendable {
         case .compact: "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
         case .general: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
         case .code: "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046"
+        case .semantic: "e011debc1208e31bf7b6aebee2d9fc8bd2ca11694a77ed66ac9d0c9d0a877c93"
+        case .vision: "9d4612de6a42214499e301494a3ecc2be0abdd9de44e663bda63f1152fad1bf4"
+        case .visionProjector: "d1eb8b6b23979205fdf63703ed10f788131a3f812c7b1f72e0119d5d81295150"
         }
     }
 
@@ -33,17 +42,38 @@ enum ModelID: String, CaseIterable, Codable, Identifiable, Sendable {
         case .compact: "9217f5db79a29953eb74d5343926648285ec7e67"
         case .general: "91cad51170dc346986eccefdc2dd33a9da36ead9"
         case .code: "f86cb2c1fa58255f8052cc32aeede1b7482d4361"
+        case .semantic: "b6cac9615d4ecce28d7f22539b7322d695fc2886"
+        case .vision, .visionProjector: "72e986006ef53e37cdd3f6d4241c90b0f01df376"
         }
     }
 
-    var filename: String { name.lowercased() + "-q4_k_m.gguf" }
-    var repository: URL { URL(string: "https://huggingface.co/Qwen/\(name)-GGUF")! }
+    var isChat: Bool { [Self.compact, .general, .code].contains(self) }
+    var quantization: String { isChat ? "Q4_K_M" : "Q8_0" }
+    var license: String { self == .semantic ? "MIT" : "Apache 2.0" }
+    var filename: String {
+        if self == .vision { return "SmolVLM-500M-Instruct-Q8_0.gguf" }
+        if self == .visionProjector { return "mmproj-SmolVLM-500M-Instruct-Q8_0.gguf" }
+        return name.lowercased() + "-" + quantization.lowercased() + ".gguf"
+    }
+    var repository: URL {
+        if self == .semantic {
+            return URL(string: "https://huggingface.co/TwinSunsLLC/multilingual-e5-small-gguf")!
+        }
+        if self == .vision || self == .visionProjector {
+            return URL(string: "https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF")!
+        }
+        return URL(string: "https://huggingface.co/Qwen/\(name)-GGUF")!
+    }
     var url: URL {
         repository.appendingPathComponent("resolve/\(revision)/\(filename)")
     }
 
     var minimumRAM: UInt64 {
-        self == .compact ? 2_750_000_000 : 5_500_000_000
+        switch self {
+        case .compact, .semantic: 2_750_000_000
+        case .vision, .visionProjector: 3_700_000_000
+        case .general, .code: 5_500_000_000
+        }
     }
 }
 
@@ -124,6 +154,7 @@ struct Project: Codable, Identifiable, Sendable {
     var messages: [Message] = []
     var knowledge: [Knowledge] = []
     var tasks: [ProjectTask]?
+    var skills: [InstalledSkill]?
 }
 
 struct Workspace: Codable, Sendable {

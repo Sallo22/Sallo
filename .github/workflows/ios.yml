@@ -1,20 +1,49 @@
 name: Build SALLO for iPhone
 
 on:
+  push:
+    branches: [main]
+    paths: ['App/**', 'Engine/**', 'SALLO.xcodeproj/**', 'Scripts/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: sallo-ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ipa:
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.SALLO_AUTO_BUILD == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - run: Scripts/build-ipa.sh
-      - uses: actions/upload-artifact@v4
+      - name: Build unsigned ARM64 IPA
+        run: |
+          set -o pipefail
+          mkdir -p dist
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          Scripts/build-ipa.sh 2>&1 | tee dist/xcodebuild.log
+      - name: Verify archive and write checksum
+        run: |
+          Scripts/verify-ipa.sh dist/SALLO.ipa
+          cd dist
+          shasum -a 256 SALLO.ipa > SALLO.ipa.sha256
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
         with:
           name: SALLO-iPhone
-          path: dist/SALLO.ipa
+          path: |
+            dist/SALLO.ipa
+            dist/SALLO.ipa.sha256
           if-no-files-found: error
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SALLO-build-log
+          path: dist/xcodebuild.log
+          if-no-files-found: ignore
