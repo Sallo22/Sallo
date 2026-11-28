@@ -1,0 +1,81 @@
+{
+  "trials_per_mode_and_scene": 15,
+  "scenes": {
+    "2": {
+      "solo": {
+        "cold_ms": 8.88,
+        "warm_ms": 3.21,
+        "cold_range_ms": [
+          7.94,
+          21.45
+        ],
+        "load_ms": 1.66,
+        "peak_rss_mib": 42.28,
+        "peak_model_mib": 1.47,
+        "quality": 3
+      },
+      "serial": {
+        "cold_ms": 17.93,
+        "warm_ms": 4.36,
+        "cold_range_ms": [
+          14.59,
+          23.46
+        ],
+        "load_ms": 8.71,
+        "peak_rss_mib": 46.98,
+        "peak_model_mib": 3.13,
+        "quality": 4
+      },
+      "parallel": {
+        "cold_ms": 17.43,
+        "warm_ms": 4.2,
+        "cold_range_ms": [
+          14.26,
+          27.97
+        ],
+        "load_ms": 10.55,
+        "peak_rss_mib": 46.99,
+        "peak_model_mib": 3.13,
+        "quality": 4
+      }
+    },
+    "3": {
+      "solo": {
+        "cold_ms": 9.1,
+        "warm_ms": 3.14,
+        "cold_range_ms": [
+          7.85,
+          9.87
+        ],
+        "load_ms": 1.64,
+        "peak_rss_mib": 41.91,
+        "peak_model_mib": 1.47,
+        "quality": 4
+      },
+      "serial": {
+        "cold_ms": 17.48,
+        "warm_ms": 4.05,
+        "cold_range_ms": [
+          13.32,
+          25.38
+        ],
+        "load_ms": 8.53,
+        "peak_rss_mib": 46.95,
+        "peak_model_mib": 3.13,
+        "quality": 4
+      },
+      "parallel": {
+        "cold_ms": 17.46,
+        "warm_ms": 4.09,
+        "cold_range_ms": [
+          13.94,
+          21.19
+        ],
+        "load_ms": 11.0,
+        "peak_rss_mib": 46.94,
+        "peak_model_mib": 3.13,
+        "quality": 4
+      }
+    }
+  }
+}

@@ -2,8 +2,8 @@ name: Build SALLO for iPhone
 
 on:
   push:
-    branches: [main]
-    paths: ['App/**', 'Engine/**', 'Tests/**', 'SALLO.xcodeproj/**', 'Scripts/**', '.github/workflows/ios.yml']
+    branches: [main, core-ios]
+    paths: ['App/**', 'Training/**', 'Tests/**', 'SALLO.xcodeproj/**', 'Scripts/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   ipa:
-    if: github.event_name == 'workflow_dispatch' || github.event.repository.private == false || vars.SALLO_AUTO_BUILD == 'true'
     runs-on: macos-26
     timeout-minutes: 35
     steps:
@@ -27,8 +26,8 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           Scripts/build-ipa.sh 2>&1 | tee dist/xcodebuild.log
-      - name: Test model download and inference on Apple silicon
-        run: Scripts/test-models-apple.sh
+      - name: Verify the bundled inference and training
+        run: node Tests/LocalRuntime.cjs
       - name: Verify archive and write checksum
         run: |
           Scripts/verify-ipa.sh dist/SALLO.ipa
@@ -48,4 +47,13 @@ jobs:
         with:
           name: SALLO-build-log
           path: dist/xcodebuild.log
+          if-no-files-found: ignore
+      - name: Run clean-install iOS Simulator smoke test
+        run: Scripts/test-simulator.sh
+      - name: Upload simulator results and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SALLO-simulator
+          path: dist/simulator/
           if-no-files-found: ignore

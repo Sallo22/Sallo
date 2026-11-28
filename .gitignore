@@ -3,3 +3,7 @@ Vendor/
 dist/
 *.xcuserstate
 xcuserdata/
+
+__pycache__/
+*.py[cod]
+Training/app/models/

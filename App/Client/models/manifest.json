@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "models": {
+    "text": {
+      "parameters": 75423,
+      "sha256": "76f145b4d78fe3fa16a52b6741a2ecdc0e7249b7c2cf539b5ae18dbbc6744cc2",
+      "checks": [
+        48,
+        51
+      ]
+    },
+    "materials": {
+      "parameters": 84827,
+      "sha256": "176408723e499a057224baa57d0af86565ef3f4281a829dc9c627a491c6f7a5d",
+      "checks": [
+        4,
+        4
+      ]
+    },
+    "code": {
+      "parameters": 139395,
+      "sha256": "1c82b1b61d5c1a13472edebd6cd085423bd116130ae68eefc5f064ea6ef72d86",
+      "checks": [
+        4,
+        4
+      ]
+    },
+    "executor": {
+      "parameters": 209847,
+      "sha256": "fd67d45df78adc5511fc34e7056a7ea4e86a23c7b42c26eaeb39acd013770655",
+      "checks": [
+        4,
+        4
+      ]
+    },
+    "architect": {
+      "parameters": 309888,
+      "sha256": "c5cd2979da50abcc943cbf7984601993a198828516d1a43375888879e4c6dc24",
+      "checks": [
+        4,
+        4
+      ]
+    }
+  }
+}

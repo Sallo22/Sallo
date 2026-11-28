@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+mkdir -p dist/simulator
+runtime="$(xcrun simctl list runtimes --json | python3 -c 'import json,sys; print(next((r["identifier"] for r in reversed(json.load(sys.stdin)["runtimes"]) if r["isAvailable"] and ".iOS-" in r["identifier"]), ""))')"
+if [[ -z "$runtime" ]]; then
+    echo 'No iOS Simulator runtime is installed on this runner.' | tee dist/simulator/status.txt
+    exit 0
+fi
+device_type="$(xcrun simctl list devicetypes --json | python3 -c 'import json,sys; print(next((d["identifier"] for d in reversed(json.load(sys.stdin)["devicetypes"]) if d["name"].startswith("iPhone")), ""))')"
+device="$(xcrun simctl create SALLO-Smoke "$device_type" "$runtime")"
+work="$(mktemp -d)"
+fixture_pid=
+cleanup() {
+    if [[ -n "$fixture_pid" ]]; then kill "$fixture_pid" 2>/dev/null || true; fi
+    xcrun simctl shutdown "$device" >/dev/null 2>&1 || true
+    xcrun simctl delete "$device" >/dev/null 2>&1 || true
+    rm -rf "$work"
+}
+trap cleanup EXIT
+python3 Scripts/wiki-fixture.py >dist/simulator/server.log 2>&1 &
+fixture_pid=$!
+xcrun simctl boot "$device"
+xcrun simctl bootstatus "$device" -b
+xcodebuild -project SALLO.xcodeproj -scheme SALLO -configuration Debug \
+    -destination "id=$device" -derivedDataPath "$work/build" CODE_SIGNING_ALLOWED=NO build \
+    >dist/simulator/xcodebuild.log 2>&1 || { tail -n 100 dist/simulator/xcodebuild.log >&2; exit 1; }
+app="$work/build/Build/Products/Debug-iphonesimulator/SALLO.app"
+bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+xcrun simctl install "$device" "$app"
+xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active \
+    --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100 || true
+xcrun simctl launch "$device" "$bundle" -core-smoke
+container="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+marker="$container/core-capture.txt"
+report="$container/core-smoke.json"
+wait_marker() {
+    local marker_name="$1"
+    for i in $(seq 1 200); do
+        if [[ -f "$marker" ]] && [[ "$(cat "$marker")" == "$marker_name" ]]; then return; fi
+        if [[ -f "$report" ]] && grep -q '"passed":false' "$report"; then cat "$report" >&2; return 1; fi
+        sleep .2
+    done
+    echo "Simulator did not report $marker_name" >&2
+    return 1
+}
+wait_marker projects
+xcrun simctl io "$device" screenshot dist/simulator/projects.png
+wait_marker working
+xcrun simctl io "$device" screenshot dist/simulator/working.png
+for i in $(seq 1 120); do
+    if [[ -f "$report" ]]; then break; fi
+    sleep .25
+done
+cp "$report" dist/simulator/smoke.json
+python3 - <<'PY'
+from pathlib import Path
+import json
+f = Path("dist/simulator/smoke.json")
+report = json.loads(f.read_text())
+assert report["passed"], report
+f.with_name("scene-2.srt").write_text(report["file"]["body"], encoding="utf-8")
+PY
+xcrun simctl terminate "$device" "$bundle"
+rm -f "$marker"
+xcrun simctl launch "$device" "$bundle" -core-smoke
+wait_marker restored
+echo "iOS Simulator passed: clean install, models, text, project rule, SRT, JS page and restored project." | tee dist/simulator/status.txt
