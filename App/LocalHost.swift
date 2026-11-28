@@ -49,7 +49,7 @@ private final class ClientScheme: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         do {
-            guard let url = task.request.url, url.scheme == "sallo", url.host == "client" else {
+            guard let url = task.request.url, url.scheme == "ladnostudio", url.host == "client" else {
                 throw HostError("Адрес интерфейса не найден.")
             }
             let file = try Self.resource(url.path)
@@ -86,18 +86,18 @@ final class ClientController: UIViewController, WKScriptMessageHandlerWithReply,
 
     override func loadView() {
         view = UIView()
-        view.backgroundColor = .black
+        view.backgroundColor = UIColor(red: 0.08, green: 0.05, blue: 0.13, alpha: 1)
         let settings = WKWebViewConfiguration()
-        settings.setURLSchemeHandler(schemeHandler, forURLScheme: "sallo")
-        settings.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "sallo")
+        settings.setURLSchemeHandler(schemeHandler, forURLScheme: "ladnostudio")
+        settings.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "ladnostudio")
         if smoke {
             settings.userContentController.addUserScript(WKUserScript(
-                source: "window.salloSmoke = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+                source: "window.ladnoStudioSmoke = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         client = WKWebView(frame: .zero, configuration: settings)
         client.translatesAutoresizingMaskIntoConstraints = false
-        client.backgroundColor = .black
-        client.scrollView.backgroundColor = .black
+        client.backgroundColor = view.backgroundColor
+        client.scrollView.backgroundColor = view.backgroundColor
         client.isOpaque = false
         client.scrollView.contentInsetAdjustmentBehavior = .never
         client.scrollView.bounces = false
@@ -109,13 +109,13 @@ final class ClientController: UIViewController, WKScriptMessageHandlerWithReply,
             client.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             client.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
         ])
-        client.load(URLRequest(url: URL(string: "sallo://client/index.html")!))
+        client.load(URLRequest(url: URL(string: "ladnostudio://client/index.html")!))
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
-        if url.scheme == "sallo" && url.host == "client" {
+        if url.scheme == "ladnostudio" && url.host == "client" {
             decisionHandler(.allow)
             return
         }
@@ -127,7 +127,7 @@ final class ClientController: UIViewController, WKScriptMessageHandlerWithReply,
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
-        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.scheme == "sallo",
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.scheme == "ladnostudio",
               let input = message.body as? [String: Any], let operation = input["op"] as? String else {
             replyHandler(nil, "Недопустимый запрос интерфейса.")
             return
@@ -178,7 +178,7 @@ final class ClientController: UIViewController, WKScriptMessageHandlerWithReply,
             reader.view.frame = CGRect(x: 0, y: 0, width: max(390, port.bounds.width), height: 600)
             port.addSubview(reader.view)
             let cover = UIView(frame: port.bounds)
-            cover.backgroundColor = .black
+            cover.backgroundColor = view.backgroundColor
             cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             port.addSubview(cover)
             defer { readers.removeValue(forKey: job); port.removeFromSuperview() }

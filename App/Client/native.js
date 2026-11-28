@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const handler = window.webkit?.messageHandlers?.sallo;
+  const handler = window.webkit?.messageHandlers?.ladnostudio;
   if (!handler) return;
   const bridge = (op, data = {}) => handler.postMessage({op, ...data});
   const loader = async name => {
@@ -18,7 +18,7 @@
     export: (program, cues) => bridge("export", {program, cues}),
   });
   const ready = runtime.start();
-  window.sallo = {
+  window.ladnostudio = {
     bridge,
     ready,
     api: async (path, data) => {

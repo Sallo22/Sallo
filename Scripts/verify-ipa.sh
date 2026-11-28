@@ -5,9 +5,9 @@ unzip -tq "$ipa"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 ditto -x -k "$ipa" "$work"
-app="$work/Payload/SALLO.app"
-[[ "$(xcrun lipo -archs "$app/SALLO")" == arm64 ]]
-xcrun vtool -show-build "$app/SALLO" | grep -Eiq 'platform[[:space:]]+IOS[[:space:]]*$'
+app="$work/Payload/Ladno.app"
+[[ "$(xcrun lipo -archs "$app/Ladno")" == arm64 ]]
+xcrun vtool -show-build "$app/Ladno" | grep -Eiq 'platform[[:space:]]+IOS[[:space:]]*$'
 test -f "$app/Assets.car"
 test -f "$app/PrivacyInfo.xcprivacy"
 test ! -f "$app/embedded.mobileprovision"

@@ -1,16 +1,16 @@
-name: Build SALLO for iPhone
+name: Build Ladno for iPhone
 
 on:
   push:
-    branches: [main, core-ios]
-    paths: ['App/**', 'Training/**', 'Tests/**', 'SALLO.xcodeproj/**', 'Scripts/**', '.github/workflows/ios.yml']
+    branches: [main, core-ios, ladno-ios]
+    paths: ['App/**', 'Core/**', 'Training/**', 'Tests/**', 'Ladno.xcodeproj/**', 'Scripts/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: sallo-ios-${{ github.ref }}
+  group: ladno-ios-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,25 +27,27 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           Scripts/build-ipa.sh 2>&1 | tee dist/xcodebuild.log
       - name: Verify the bundled inference and training
-        run: node Tests/LocalRuntime.cjs
+        run: |
+          node Tests/LocalRuntime.cjs
+          swift test --package-path Core
       - name: Verify archive and write checksum
         run: |
-          Scripts/verify-ipa.sh dist/SALLO.ipa
+          Scripts/verify-ipa.sh dist/Ladno.ipa
           cd dist
-          shasum -a 256 SALLO.ipa > SALLO.ipa.sha256
+          shasum -a 256 Ladno.ipa > Ladno.ipa.sha256
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: SALLO-iPhone
+          name: Ladno-iPhone
           path: |
-            dist/SALLO.ipa
-            dist/SALLO.ipa.sha256
+            dist/Ladno.ipa
+            dist/Ladno.ipa.sha256
           if-no-files-found: error
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SALLO-build-log
+          name: Ladno-build-log
           path: dist/xcodebuild.log
           if-no-files-found: ignore
 
@@ -60,6 +62,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SALLO-simulator
+          name: Ladno-simulator
           path: dist/simulator/
           if-no-files-found: ignore

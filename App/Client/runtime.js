@@ -126,7 +126,7 @@
             {id: 2, name: "Заметки", rule: "", files: []}
           ], chats: [{id: 3, project: 1, name: "Новый чат", messages: [], job: null},
             {id: 4, project: 2, name: "Новый чат", messages: [], job: null}],
-          settings: {tint: .87, color: "#000000", image: ""}, lessons: [], versions: [], active: {},
+          settings: {tint: .87, color: "#150d22", image: ""}, lessons: [], versions: [], active: {},
         };
       }
       if (this.state.schema !== 1) fail("Формат сохранённого проекта не поддерживается.");

@@ -15,7 +15,7 @@ print(next((d["udid"] for d in devices if d["name"].startswith("iPhone")), ""))
 ' "$runtime")"
 created=false
 if [[ -z "$device" ]]; then
-    device="$(xcrun simctl create SALLO-Smoke "iPhone 17 Pro" "$runtime")"
+    device="$(xcrun simctl create Ladno-Smoke "iPhone 17 Pro" "$runtime")"
     created=true
 fi
 printf 'Simulator runtime: %s, device: %s\n' "$runtime" "$device" | tee dist/simulator/device.txt
@@ -39,10 +39,10 @@ except subprocess.TimeoutExpired:
     raise SystemExit(1)
 PY_BOOT
 echo 'Building simulator application'
-xcodebuild -project SALLO.xcodeproj -scheme SALLO -configuration Debug \
+xcodebuild -project Ladno.xcodeproj -scheme Ladno -configuration Debug \
     -destination "id=$device" -derivedDataPath "$work/build" CODE_SIGNING_ALLOWED=NO build \
     >dist/simulator/xcodebuild.log 2>&1 || { tail -n 100 dist/simulator/xcodebuild.log >&2; exit 1; }
-app="$work/build/Build/Products/Debug-iphonesimulator/SALLO.app"
+app="$work/build/Build/Products/Debug-iphonesimulator/Ladno.app"
 bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
 xcrun simctl uninstall "$device" "$bundle" >/dev/null 2>&1 || true
 echo 'Installing simulator application'
@@ -87,4 +87,8 @@ xcrun simctl terminate "$device" "$bundle"
 rm -f "$marker"
 xcrun simctl launch "$device" "$bundle" -core-smoke
 wait_marker restored
+xcrun simctl terminate "$device" "$bundle"
+xcrun simctl launch "$device" "$bundle"
+sleep 3
+xcrun simctl io "$device" screenshot dist/simulator/ladno-home.png
 echo "iOS Simulator passed: clean install, models, text, project rule, SRT, JS page and restored project." | tee dist/simulator/status.txt

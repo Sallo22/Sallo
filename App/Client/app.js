@@ -26,8 +26,8 @@ function el(tag, props = {}, ...children) {
 }
 
 async function api(path, data) {
-  if (!window.sallo) throw new Error("Локальная среда приложения недоступна.");
-  return window.sallo.api(path, data);
+  if (!window.ladnostudio) throw new Error("Локальная среда приложения недоступна.");
+  return window.ladnostudio.api(path, data);
 }
 
 function bottom(behavior = "instant") {
@@ -90,7 +90,7 @@ function appendMessage(message, animate) {
     link.href = "#";
     link.addEventListener("click", event => {
       event.preventDefault();
-      run(() => window.sallo.share({name, body}));
+      run(() => window.ladnostudio.share({name, body}));
     });
     item.append(link);
   }
@@ -350,7 +350,7 @@ async function personalization() {
   const file = el("input", {type: "file", accept: "image/*"});
   let image = data.image;
   const reset = el("button", {type: "button", class: "toolbar", text: "Чёрный фон", click: () => {
-    image = ""; color.value = "#000000"; file.value = "";
+    image = ""; color.value = "#150d22"; file.value = "";
   }});
   file.addEventListener("change", () => run(async () => {
     if (!file.files[0]) return;

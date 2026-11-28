@@ -1,7 +1,7 @@
 "use strict";
 (() => {
-  if (!window.salloSmoke || !window.sallo) return;
-  const {api, bridge} = window.sallo;
+  if (!window.ladnoStudioSmoke || !window.ladnostudio) return;
+  const {api, bridge} = window.ladnostudio;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   async function waitReply(chat) {
@@ -13,7 +13,7 @@
     throw new Error("Запрос не завершился.");
   }
   async function run() {
-    await window.sallo.ready;
+    await window.ladnostudio.ready;
     const index = await api("index");
     const initial = index.chats.find(({project}) => project === 1).id;
     if (index.projects.some(p => p.name === "Проверка правила")) {
