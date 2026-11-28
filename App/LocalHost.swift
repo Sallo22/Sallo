@@ -163,10 +163,25 @@ final class ClientController: UIViewController, WKScriptMessageHandlerWithReply,
             }
             let reader = PageReader()
             readers[job] = reader
-            reader.view.frame = CGRect(x: 0, y: 0, width: max(390, view.bounds.width), height: 600)
-            reader.view.isUserInteractionEnabled = false
-            view.insertSubview(reader.view, belowSubview: client)
-            defer { readers.removeValue(forKey: job); reader.view.removeFromSuperview() }
+            let port = UIView()
+            port.translatesAutoresizingMaskIntoConstraints = false
+            port.clipsToBounds = true
+            port.isUserInteractionEnabled = false
+            view.insertSubview(port, belowSubview: client)
+            NSLayoutConstraint.activate([
+                port.topAnchor.constraint(equalTo: client.topAnchor),
+                port.leadingAnchor.constraint(equalTo: client.leadingAnchor),
+                port.trailingAnchor.constraint(equalTo: client.trailingAnchor),
+                port.bottomAnchor.constraint(equalTo: client.bottomAnchor)
+            ])
+            view.layoutIfNeeded()
+            reader.view.frame = CGRect(x: 0, y: 0, width: max(390, port.bounds.width), height: 600)
+            port.addSubview(reader.view)
+            let cover = UIView(frame: port.bounds)
+            cover.backgroundColor = .black
+            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            port.addSubview(cover)
+            defer { readers.removeValue(forKey: job); port.removeFromSuperview() }
             return await reader.read(url, topic: input["topic"] as? String ?? "")
         case "cancel":
             if let job = input["job"] as? Int { readers[job]?.cancel() }

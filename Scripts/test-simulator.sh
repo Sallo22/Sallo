@@ -69,6 +69,7 @@ wait_marker projects
 xcrun simctl io "$device" screenshot dist/simulator/projects.png
 wait_marker working
 xcrun simctl io "$device" screenshot dist/simulator/working.png
+xcrun swift Scripts/verify-simulator-screens.swift dist/simulator/projects.png dist/simulator/working.png
 for i in $(seq 1 120); do
     if [[ -f "$report" ]]; then break; fi
     sleep .25
