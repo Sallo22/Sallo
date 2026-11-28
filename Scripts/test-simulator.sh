@@ -8,7 +8,11 @@ if [[ -z "$runtime" ]]; then
     echo 'No iOS Simulator runtime is installed on this runner.' | tee dist/simulator/status.txt
     exit 0
 fi
-device_type="$(xcrun simctl list devicetypes --json | python3 -c 'import json,sys; print(next((d["identifier"] for d in reversed(json.load(sys.stdin)["devicetypes"]) if d["name"].startswith("iPhone")), ""))')"
+device_type="$(xcrun simctl list devices available --json | python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"].get(sys.argv[1], [])
+print(next((d.get("deviceTypeIdentifier", d["name"]) for d in devices if d["name"].startswith("iPhone")), "iPhone 17 Pro"))
+' "$runtime")"
 device="$(xcrun simctl create SALLO-Smoke "$device_type" "$runtime")"
 work="$(mktemp -d)"
 fixture_pid=
