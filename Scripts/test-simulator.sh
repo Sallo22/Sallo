@@ -8,30 +8,44 @@ if [[ -z "$runtime" ]]; then
     echo 'No iOS Simulator runtime is installed on this runner.' | tee dist/simulator/status.txt
     exit 0
 fi
-device_type="$(xcrun simctl list devices available --json | python3 -c '
+device="$(xcrun simctl list devices available --json | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"].get(sys.argv[1], [])
-print(next((d.get("deviceTypeIdentifier", d["name"]) for d in devices if d["name"].startswith("iPhone")), "iPhone 17 Pro"))
+print(next((d["udid"] for d in devices if d["name"].startswith("iPhone")), ""))
 ' "$runtime")"
-device="$(xcrun simctl create SALLO-Smoke "$device_type" "$runtime")"
+created=false
+if [[ -z "$device" ]]; then
+    device="$(xcrun simctl create SALLO-Smoke "iPhone 17 Pro" "$runtime")"
+    created=true
+fi
+printf 'Simulator runtime: %s, device: %s\n' "$runtime" "$device" | tee dist/simulator/device.txt
 work="$(mktemp -d)"
 fixture_pid=
 cleanup() {
     if [[ -n "$fixture_pid" ]]; then kill "$fixture_pid" 2>/dev/null || true; fi
     xcrun simctl shutdown "$device" >/dev/null 2>&1 || true
-    xcrun simctl delete "$device" >/dev/null 2>&1 || true
+    if [[ "$created" == true ]]; then xcrun simctl delete "$device" >/dev/null 2>&1 || true; fi
     rm -rf "$work"
 }
 trap cleanup EXIT
 python3 Scripts/wiki-fixture.py >dist/simulator/server.log 2>&1 &
 fixture_pid=$!
-xcrun simctl boot "$device"
-xcrun simctl bootstatus "$device" -b
+python3 - "$device" <<'PY_BOOT' | tee dist/simulator/boot.log
+import subprocess, sys
+try:
+    subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"], check=True, timeout=135)
+except subprocess.TimeoutExpired:
+    print("CoreSimulator did not finish booting within 135 seconds.", file=sys.stderr)
+    raise SystemExit(1)
+PY_BOOT
+echo 'Building simulator application'
 xcodebuild -project SALLO.xcodeproj -scheme SALLO -configuration Debug \
     -destination "id=$device" -derivedDataPath "$work/build" CODE_SIGNING_ALLOWED=NO build \
     >dist/simulator/xcodebuild.log 2>&1 || { tail -n 100 dist/simulator/xcodebuild.log >&2; exit 1; }
 app="$work/build/Build/Products/Debug-iphonesimulator/SALLO.app"
 bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+xcrun simctl uninstall "$device" "$bundle" >/dev/null 2>&1 || true
+echo 'Installing simulator application'
 xcrun simctl install "$device" "$app"
 xcrun simctl status_bar "$device" override --time '9:41' --dataNetwork wifi --wifiMode active \
     --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100 || true
@@ -47,6 +61,8 @@ wait_marker() {
         sleep .2
     done
     echo "Simulator did not report $marker_name" >&2
+    xcrun simctl io "$device" screenshot dist/simulator/diagnostic.png || true
+    if [[ -f "$report" ]]; then cp "$report" dist/simulator/smoke.json; fi
     return 1
 }
 wait_marker projects

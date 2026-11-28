@@ -48,6 +48,12 @@ jobs:
           name: SALLO-build-log
           path: dist/xcodebuild.log
           if-no-files-found: ignore
+
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
       - name: Run clean-install iOS Simulator smoke test
         run: Scripts/test-simulator.sh
       - name: Upload simulator results and screenshots
