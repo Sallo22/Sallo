@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.event.repository.private == false
+    if: github.event.repository.private == false || github.repository == 'Sallo22/Sallo'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
