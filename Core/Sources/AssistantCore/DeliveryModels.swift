@@ -14,6 +14,24 @@ public struct PizzaRequest: Codable, Equatable, Sendable {
     public init(address: String) { self.address = address }
 }
 
+public struct PizzaSearch: Codable, Equatable, Sendable {
+    public let address: String
+    public let maximumTotal: Int?
+    public let maximumMinutes: Int?
+    public let sizeCM: Int?
+    public let dough: String?
+    public let name: String?
+
+    public init(_ request: PizzaRequest) {
+        address = request.address
+        maximumTotal = request.maximumTotal
+        maximumMinutes = request.maximumMinutes
+        sizeCM = request.sizeCM
+        dough = request.dough
+        name = request.name
+    }
+}
+
 public struct PizzaOffer: Codable, Equatable, Sendable {
     public let id: String
     public let restaurant: String
@@ -146,7 +164,7 @@ public enum OrderLookup: Sendable {
 @MainActor public protocol PizzaService: AnyObject {
     var identity: String { get }
     var testMode: Bool { get }
-    func offers(address: String) async throws -> [PizzaOffer]
+    func offers(_ search: PizzaSearch) async throws -> [PizzaOffer]
     func cart(offer: PizzaOffer, address: String, courierNote: String?) async throws -> PizzaCart
     func refresh(cart: PizzaCart) async throws -> PizzaCart
     func checkout(cart: PizzaCart, idempotencyKey: UUID) async throws -> CheckoutResult

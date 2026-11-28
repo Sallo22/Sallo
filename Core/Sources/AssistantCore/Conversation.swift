@@ -62,13 +62,13 @@ import Foundation
 
     public init(tools: AssistantTools, model: IntentModel? = nil, defaults: UserDefaults = .standard,
                 loadRoutine: ((String) -> Intent?)? = nil, saveRoutine: ((String, Intent) throws -> Void)? = nil,
-                pizza: PizzaService? = nil, personal: PersonalTaskTools? = nil,
+                pizza: PizzaService? = nil, pizzaModel: PizzaInterpreting? = nil, personal: PersonalTaskTools? = nil,
                 loadPrivate: @escaping (String) -> Data? = { _ in nil },
                 savePrivate: @escaping (String, Data) throws -> Void = { _, _ in }) {
         self.tools = tools
         self.model = model
         self.personal = personal
-        household = pizza.map { DeliveryConversation(service: $0, load: loadPrivate, save: savePrivate) }
+        household = pizza.map { DeliveryConversation(service: $0, model: pizzaModel, load: loadPrivate, save: savePrivate) }
         self.loadRoutine = loadRoutine ?? { name in
             guard let data = defaults.data(forKey: "conversation.routine.\(name)") else { return nil }
             return try? JSONDecoder().decode(Intent.self, from: data)

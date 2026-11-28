@@ -92,3 +92,40 @@ xcrun simctl launch "$device" "$bundle"
 sleep 3
 xcrun simctl io "$device" screenshot dist/simulator/ladno-home.png
 echo "iOS Simulator passed: clean install, models, text, project rule, SRT, JS page and restored project." | tee dist/simulator/status.txt
+
+echo "Downloading Qwen3-1.7B for native simulator inference"
+model_url="$(sed -n 's/.*static let url = URL(string: "\([^"]*\)").*/\1/p' App/LocalQwen.swift)"
+test -n "$model_url"
+support="$(dirname "$container")/Library/Application Support/AssistantModels"
+mkdir -p "$support"
+curl -fLsS --retry 2 --max-time 420 "$model_url" -o "$support/Qwen3-1.7B-Q4_K_M.gguf"
+
+qwen_output="$container/qwen-smoke.json"
+run_qwen() {
+    local expected="$1"
+    shift
+    xcrun simctl terminate "$device" "$bundle"
+    rm -f "$qwen_output"
+    xcrun simctl launch "$device" "$bundle" -qwen-smoke "$@"
+    for i in $(seq 1 360); do
+        if [[ -f "$qwen_output" ]]; then
+            cp "$qwen_output" "dist/simulator/qwen-$expected.json"
+            python3 - "$qwen_output" "$expected" <<'PY_QWEN'
+import json, sys
+with open(sys.argv[1]) as f:
+    result = json.load(f)
+assert result.get("passed"), result
+assert result.get("restored") == (sys.argv[2] == "restored"), result
+print(result)
+PY_QWEN
+            return
+        fi
+        sleep .5
+    done
+    echo "Qwen did not return a smoke-test result ($expected)." >&2
+    xcrun simctl io "$device" screenshot "dist/simulator/qwen-$expected.png" || true
+    return 1
+}
+run_qwen first
+run_qwen restored -qwen-restored
+echo "Qwen3-1.7B passed both Russian turns using the native runtime and restored the model and search after relaunch."     | tee dist/simulator/qwen-status.txt

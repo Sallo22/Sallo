@@ -11,3 +11,5 @@ Training/app/models/
 Core/.build/
 DerivedData/
 *.xcarchive/
+
+LocalInference/.build/

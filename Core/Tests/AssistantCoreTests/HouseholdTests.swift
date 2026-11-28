@@ -168,6 +168,47 @@ final class HouseholdTests: XCTestCase {
         XCTAssertTrue(provider.calls.isEmpty)
     }
 
+    @MainActor func testFindPizzaThenThinDoughAfterRestart() async throws {
+        let storage = TestStore()
+        let provider = RecordingPizza()
+        let model = RecordingPizzaInterpreter()
+        let first = make(provider, storage, model: model)
+        try await first.send("Мой адрес: \(home)")
+        try await first.send("Найди пиццу домой до 900 рублей")
+        XCTAssertEqual(provider.searches.count, 1)
+        XCTAssertEqual(provider.searches.first?.address, home)
+        XCTAssertEqual(provider.searches.first?.maximumTotal, 90_000)
+        XCTAssertNil(provider.searches.first?.dough)
+
+        let restored = make(provider, storage, model: model)
+        try await restored.send("Только на тонком тесте")
+        XCTAssertEqual(model.turns, [.search, .refine])
+        XCTAssertEqual(provider.searches.last?.address, home)
+        XCTAssertEqual(provider.searches.last?.maximumTotal, 90_000)
+        XCTAssertEqual(provider.searches.last?.dough, "тонкое")
+        let review = try XCTUnwrap(restored.review())
+        XCTAssertEqual(review.cart.offer.total, 78_900)
+        XCTAssertEqual(review.cart.offer.minimumMinutes, 35)
+        XCTAssertEqual(review.cart.offer.maximumMinutes, 45)
+        XCTAssertTrue(provider.calls.isEmpty)
+    }
+
+    @MainActor func testDisconnectedDeliveryReportsBothSavedConstraints() async throws {
+        let service = RecordingPizza()
+        service.connected = false
+        let storage = TestStore()
+        let chat = make(service, storage)
+        try await chat.send("Найди пиццу домой до 900 рублей")
+        XCTAssertTrue(chat.lastText.contains("Доставка не подключена"))
+        XCTAssertTrue(chat.lastText.contains("Мой адрес"))
+        try await chat.send("Только на тонком тесте")
+        XCTAssertTrue(chat.lastText.contains("Доставка не подключена"))
+        XCTAssertTrue(chat.lastText.contains("900 ₽"))
+        XCTAssertTrue(chat.lastText.contains("тонкое тесто"))
+        XCTAssertTrue(service.searches.isEmpty)
+        XCTAssertTrue(service.calls.isEmpty)
+    }
+
     func testPaymentSecretsAreRecognizedWithoutTreatingBudgetAsSecret() {
         XCTAssertTrue(Commands.sensitiveEntry("Моя карта 4111 1111 1111 1111"))
         XCTAssertTrue(Commands.sensitiveEntry("CVC 123"))
@@ -190,8 +231,9 @@ final class HouseholdTests: XCTestCase {
                                            source: "Мама", now: anchor, calendar: calendar).count, 2)
     }
 
-    @MainActor private func make(_ service: PizzaService, _ store: TestStore) -> Captured {
-        Captured(DeliveryConversation(service: service, load: { store.values[$0] }, save: { store.values[$0] = $1 }))
+    @MainActor private func make(_ service: PizzaService, _ store: TestStore, model: PizzaInterpreting? = nil) -> Captured {
+        Captured(DeliveryConversation(service: service, model: model,
+                                      load: { store.values[$0] }, save: { store.values[$0] = $1 }))
     }
 }
 
@@ -230,9 +272,23 @@ final class HouseholdTests: XCTestCase {
     }
 }
 
+@MainActor private final class RecordingPizzaInterpreter: PizzaInterpreting {
+    var turns: [PizzaEdit.Kind] = []
+
+    func pizzaEdit(_ text: String, expected: PizzaEdit.Kind) async throws -> PizzaEdit? {
+        turns.append(expected)
+        switch expected {
+        case .search: return .init(kind: .search, maxRub: 900, dough: nil)
+        case .refine: return .init(kind: .refine, maxRub: nil, dough: .thin)
+        }
+    }
+}
+
 @MainActor private final class RecordingPizza: PizzaService {
     let testMode = false
-    let identity = "fixture"
+    var connected = true
+    var identity: String { connected ? "fixture" : "" }
+    var searches: [PizzaSearch] = []
     private let sandbox = PizzaSandbox()
     private var queryCount = 0
     var cartNotes: [String?] = []
@@ -241,9 +297,10 @@ final class HouseholdTests: XCTestCase {
     var needsRegistration = false
     var registrationData: [String: String] = [:]
 
-    func offers(address: String) async throws -> [PizzaOffer] {
+    func offers(_ search: PizzaSearch) async throws -> [PizzaOffer] {
+        searches.append(search)
         queryCount += 1
-        let offers = try await sandbox.offers(address: address)
+        let offers = try await sandbox.offers(search)
         let better = PizzaOffer(id: "lower", restaurant: "Другая пиццерия", name: "Пепперони", sizeCM: 30,
                                 dough: "тонкое", food: 70_100, delivery: 9_900, fees: 3_000, total: 83_000,
                                 minimumMinutes: 40, maximumMinutes: 50,

@@ -24,7 +24,7 @@ import Foundation
         if let data = load(), let decoded = try? JSONDecoder().decode([String: TestOrder].self, from: data) { orders = decoded }
     }
 
-    public func offers(address: String) async throws -> [PizzaOffer] {
+    public func offers(_ search: PizzaSearch) async throws -> [PizzaOffer] {
         let expires = now().addingTimeInterval(900)
         return [
             PizzaOffer(id: "pepperoni", restaurant: "Тестовая пиццерия", name: "Пепперони", sizeCM: 30,

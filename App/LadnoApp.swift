@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MapKit
 import QuickLook
 import SafariServices
@@ -17,13 +18,25 @@ enum Palette {
 @main struct LadnoApp: App {
     var body: some Scene {
         WindowGroup {
-            if ProcessInfo.processInfo.arguments.contains("-core-smoke") {
-                StudioView().ignoresSafeArea().preferredColorScheme(.dark)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-qwen-smoke") {
+                QwenSmokeView(restored: ProcessInfo.processInfo.arguments.contains("-qwen-restored"))
             } else {
-                ChatScreen()
-                    .preferredColorScheme(.light)
-                    .tint(Palette.accent)
+                appScreen
             }
+            #else
+            appScreen
+            #endif
+        }
+    }
+
+    @ViewBuilder private var appScreen: some View {
+        if ProcessInfo.processInfo.arguments.contains("-core-smoke") {
+            StudioView().ignoresSafeArea().preferredColorScheme(.dark)
+        } else {
+            ChatScreen()
+                .preferredColorScheme(.light)
+                .tint(Palette.accent)
         }
     }
 }
@@ -39,6 +52,7 @@ enum Palette {
     let configuration = Configuration()
     let tools = LiveTools()
     let voice = Voice()
+    let qwen = LocalQwen()
     private let conversation: Conversation
     private var work: Task<Void, Never>?
     private var openingCheckout = false
@@ -57,12 +71,12 @@ enum Palette {
     @Published private(set) var started = Date()
 
     init() {
-        conversation = Conversation(tools: tools, model: LanguageModel(), loadRoutine: { name in
+        conversation = Conversation(tools: tools, model: LanguageModel(local: qwen), loadRoutine: { name in
             guard let data = Data(base64Encoded: Vault.get("routine.\(name)")) else { return nil }
             return try? JSONDecoder().decode(Intent.self, from: data)
         }, saveRoutine: { name, intent in
             try Vault.save("routine.\(name)", JSONEncoder().encode(intent).base64EncodedString())
-        }, pizza: PizzaGateway(), personal: PersonalTools(telegram: tools.telegram),
+        }, pizza: PizzaGateway(), pizzaModel: qwen, personal: PersonalTools(telegram: tools.telegram),
            loadPrivate: { Vault.readData("household.\($0)") },
            savePrivate: { try Vault.writeData("household.\($0)", $1) })
         conversation.emit = { [weak self] event in self?.receive(event) }
@@ -161,6 +175,7 @@ enum Palette {
 }
 
 @MainActor struct ChatScreen: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = ChatModel()
     @State private var showConnections = false
     @State private var showStudio = false
@@ -197,7 +212,7 @@ enum Palette {
         .background(Palette.base.ignoresSafeArea())
         .sheet(isPresented: $showStudio) { StudioSheet() }
         .sheet(isPresented: $showConnections) {
-            Connections(configuration: model.configuration, telegram: model.tools.telegram)
+            Connections(configuration: model.configuration, telegram: model.tools.telegram, qwen: model.qwen)
         }
         .sheet(item: $browser) { session in
             BrowserView(session: session, onSaved: { model.browserSaved($0, from: session.url) }) { model.send("Продолжи") }
@@ -222,6 +237,12 @@ enum Palette {
             }.presentationDetents([.medium, .large])
         }
         .quickLookPreview($filePreview)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.qwen.releaseMemory() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            model.qwen.releaseMemory()
+        }
     }
 
     private var header: some View {

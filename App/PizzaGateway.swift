@@ -38,9 +38,9 @@ import AssistantCore
         return base?.absoluteString ?? ""
     }
 
-    func offers(address: String) async throws -> [PizzaOffer] {
-        if testMode { return try await sandbox.offers(address: address) }
-        return try await post("offers", body: ["address": address])
+    func offers(_ search: PizzaSearch) async throws -> [PizzaOffer] {
+        if testMode { return try await sandbox.offers(search) }
+        return try await post("offers", body: search)
     }
 
     func cart(offer: PizzaOffer, address: String, courierNote: String?) async throws -> PizzaCart {

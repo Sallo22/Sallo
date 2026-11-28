@@ -2,8 +2,8 @@ name: Build Ladno for iPhone
 
 on:
   push:
-    branches: [main, core-ios, ladno-ios]
-    paths: ['App/**', 'Core/**', 'Training/**', 'Tests/**', 'Ladno.xcodeproj/**', 'Scripts/**', '.github/workflows/ios.yml']
+    branches: [main, core-ios, ladno-ios, ladno-qwen]
+    paths: ['App/**', 'Core/**', 'LocalInference/**', 'Training/**', 'Tests/**', 'Ladno.xcodeproj/**', 'Scripts/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
@@ -53,10 +53,10 @@ jobs:
 
   simulator:
     runs-on: macos-15
-    timeout-minutes: 12
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
-      - name: Run clean-install iOS Simulator smoke test
+      - name: Run iOS Simulator smoke tests including native Qwen
         run: Scripts/test-simulator.sh
       - name: Upload simulator results and screenshots
         if: always()

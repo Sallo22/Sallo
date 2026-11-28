@@ -9,7 +9,7 @@ import Foundation
             let name: String
             let size: Int
             let replacement: String?
-            }
+        }
 
         struct Confirmed: Codable {
             let id: UUID
@@ -22,7 +22,13 @@ import Foundation
         var last: [String: Confirmed] = [:]
     }
 
+    private struct SavedSearch: Codable {
+        let request: PizzaRequest
+        let changedAt: Date
+    }
+
     private let service: PizzaService
+    private let model: PizzaInterpreting?
     private let store: (String, Data) throws -> Void
     private let now: () -> Date
     private var profile: PersonalProfile
@@ -42,9 +48,10 @@ import Foundation
     private var pendingReplacement: String?
     var emit: (Conversation.Event) -> Void = { _ in }
 
-    init(service: PizzaService, load: (String) -> Data?, save: @escaping (String, Data) throws -> Void,
-         now: @escaping () -> Date = Date.init) {
+    init(service: PizzaService, model: PizzaInterpreting? = nil, load: (String) -> Data?,
+         save: @escaping (String, Data) throws -> Void, now: @escaping () -> Date = Date.init) {
         self.service = service
+        self.model = model
         store = save
         self.now = now
         profile = load("profile").flatMap { try? JSONDecoder().decode(PersonalProfile.self, from: $0) } ?? PersonalProfile()
@@ -52,6 +59,11 @@ import Foundation
         let decodedJournal = storedJournal.flatMap { try? JSONDecoder().decode(Journal.self, from: $0) }
         journal = decodedJournal ?? Journal()
         readableJournal = storedJournal == nil || decodedJournal != nil
+        if let data = load("pizza.search"), let saved = try? JSONDecoder().decode(SavedSearch.self, from: data),
+           (0...21_600).contains(now().timeIntervalSince(saved.changedAt)) {
+            request = saved.request
+            waitingForDeliveryAddress = saved.request.address.isEmpty
+        }
     }
 
     var scooter: String? { profile.scooter }
@@ -70,22 +82,22 @@ import Foundation
         } else if command.hasPrefix("забудь") {
             try forget(command, afterListing: showingProfile)
         } else if waitingToForget, let field = PersonalProfile.field(in: command) {
-            try update { $0.remove(field) }
+            try forgetField(field)
             waitingToForget = false
             say("Удалено: \(field.rawValue.lowercased()).")
-        } else if ["отмена", "отмени заказ", "отмени"].contains(command), waitingForAddress || waitingForDeliveryAddress || review != nil {
+        } else if ["отмена", "отмени заказ", "отмени"].contains(command), waitingForAddress || request != nil {
             waitingForAddress = false
             waitingForDeliveryAddress = false
             review = nil
             authentication = nil
-            request = nil
+            try setRequest(nil)
             say("Подготовка заказа остановлена.")
         } else if ["измени адрес", "поменяй адрес", "я переехал", "я переехала"].contains(command) ||
                     (command.hasPrefix("запомни") && command.contains("по этому адресу") && lastAddress == nil) {
             waitingForAddress = true
             say("Какой адрес сохранить как домашний? Укажи город, улицу и номер дома.")
         } else if let address = homeAddress(in: text, lastAddress: lastAddress) {
-            try rememberAddress(address)
+            try await saveHomeAndContinue(address)
         } else if let preference = preferencePrompt, ["да", "да, запомни", "да запомни"].contains(command) {
             preferencePrompt = nil
             try remember(.pizza) { $0.pizza = preference }
@@ -96,13 +108,13 @@ import Foundation
             return true
         } else if waitingForAddress, isAddress(text) {
             waitingForAddress = false
-            try rememberAddress(text)
+            try await saveHomeAndContinue(text)
         } else if waitingForDeliveryAddress, isAddress(text) {
             waitingForDeliveryAddress = false
             guard var request else { return true }
             request.address = text
             request.courierNote = text == profile.address ? profile.courier : nil
-            self.request = request
+            try setRequest(request)
             try await find()
         } else if command.contains("где пицца") || command.contains("статус заказа") || command.contains("проверь заказ") ||
                     command.contains("где заказ") || command.contains("проверь оплату") {
@@ -130,12 +142,17 @@ import Foundation
 
     private func isPizzaOrder(_ command: String) -> Bool {
         let food = command.contains("пицц") || command.contains("маргарит") || command.contains("пепперони") || command.contains("как обычно")
-        return food && ["закаж", "привези", "хочу", "подбери", "заказ"].contains(where: { command.contains($0) })
+        return food && (
+            ["закаж", "привези", "хочу", "подбери", "заказ"].contains(where: { command.contains($0) }) ||
+            command.hasPrefix("найди пиццу") || command.hasPrefix("поищи пиццу") ||
+            (["найди", "поищи"].contains(where: { command.hasPrefix($0) }) &&
+             ["домой", "доставк"].contains(where: { command.contains($0) }))
+        )
     }
 
     private func isRevision(_ command: String) -> Bool {
         ["дешевле", "дороговато", "подешевле", "побыстрее", "быстрее", "полчаса", "маргарит", "пепперони",
-         "тонкое тесто", "пышное тесто", "не домой", "к другу", "по адресу"].contains(where: { command.contains($0) }) ||
+         "не домой", "к другу", "по адресу"].contains(where: { command.contains($0) }) || dough(in: command) != nil ||
             Commands.captures(#"^(?:до|не дороже|в пределах)\s+([0-9]+)"#, in: command) != nil ||
             Commands.captures(#"(?:за|до)\s+([1-9][0-9]?)\s*(?:минут|мин\b)"#, in: command) != nil
     }
@@ -185,15 +202,40 @@ import Foundation
     private func forget(_ command: String, afterListing: Bool) throws {
         if command == "забудь все" || command == "забудь весь профиль" {
             try update { $0 = PersonalProfile() }
+            try clearSearch()
             waitingToForget = false
             say("Личный профиль очищен.")
         } else if let field = PersonalProfile.field(in: command) ?? (afterListing && profile.entries.count > 1 ? nil : profile.lastField) ?? (profile.entries.count == 1 ? profile.entries[0].0 : nil) {
-            try update { $0.remove(field) }
+            try forgetField(field)
             say("Удалено: \(field.rawValue.lowercased()).")
         } else if !profile.entries.isEmpty {
             waitingToForget = true
             say("Что удалить? \(profile.entries.map { $0.0.rawValue }.joined(separator: ", ")).")
         } else { say("В профиле пока ничего нет.") }
+    }
+
+    private func forgetField(_ field: PersonalProfile.Field) throws {
+        try update { $0.remove(field) }
+        if field == .address || field == .budget { try clearSearch() }
+    }
+
+    private func clearSearch() throws {
+        try setRequest(nil)
+        waitingForDeliveryAddress = false
+        review = nil
+        authentication = nil
+    }
+
+    private func saveHomeAndContinue(_ address: String) async throws {
+        let awaiting = waitingForDeliveryAddress
+        try rememberAddress(address)
+        if awaiting, var next = request, next.address.isEmpty {
+            next.address = address
+            next.courierNote = profile.courier
+            try setRequest(next)
+            waitingForDeliveryAddress = false
+            try await find()
+        }
     }
 
     private func rememberAddress(_ address: String) throws {
@@ -202,11 +244,7 @@ import Foundation
             stored.address = address
             if oldAddress != nil && oldAddress != address { stored.courier = nil }
         }
-        if request?.address == oldAddress, oldAddress != address {
-            review = nil
-            authentication = nil
-            request = nil
-        }
+        if request?.address == oldAddress, oldAddress != address { try clearSearch() }
     }
 
     private func remember(_ field: PersonalProfile.Field, _ assignment: (inout PersonalProfile) -> Void) throws {
@@ -222,6 +260,12 @@ import Foundation
         change(&revised)
         try store("profile", JSONEncoder().encode(revised))
         profile = revised
+    }
+
+    private func setRequest(_ revised: PizzaRequest?) throws {
+        let data = try revised.map { try JSONEncoder().encode(SavedSearch(request: $0, changedAt: now())) } ?? Data()
+        try store("pizza.search", data)
+        request = revised
     }
 
     private func save(_ revised: Journal) throws {
@@ -244,19 +288,16 @@ import Foundation
         let alternate = command.contains("к другу") || command.contains("не домой") || command.contains("по адресу")
         var next = PizzaRequest(address: temporary ?? (alternate ? "" : profile.address ?? ""))
         next.courierNote = next.address == profile.address ? profile.courier : nil
-        next.maximumTotal = budget(in: command) ?? profile.budget
+        next.maximumTotal = profile.budget
         if command.contains("как обычно") {
             next.name = profile.usualName
             next.sizeCM = profile.usualSize
         }
-        apply(text, to: &next)
-        request = next
-        if next.address.isEmpty {
-            waitingForDeliveryAddress = true
-            say("Куда доставить? Укажи город, улицу и номер дома. Адрес этой доставки можно сохранить отдельной командой.")
-            return
-        }
-        try await find()
+        let edit = await interpret(text, expected: .search)
+        try Task.checkCancellation()
+        apply(text, edit: edit, to: &next)
+        try setRequest(next)
+        try await runSearch()
     }
 
     private func revise(_ text: String) async throws {
@@ -279,14 +320,13 @@ import Foundation
             next.address = ""
             next.courierNote = nil
         }
-        apply(text, to: &next)
-        request = next
+        let edit = await interpret(text, expected: .refine)
+        try Task.checkCancellation()
+        apply(text, edit: edit, to: &next)
+        try setRequest(next)
         review = nil
         authentication = nil
-        if next.address.isEmpty {
-            waitingForDeliveryAddress = true
-            say("Куда доставить этот заказ? Укажи город, улицу и номер дома.")
-        } else { try await find() }
+        try await runSearch()
     }
 
     private func address(in text: String) -> String? {
@@ -294,13 +334,39 @@ import Foundation
         return extracted.flatMap { isAddress($0) ? $0 : nil }
     }
 
-    private func apply(_ text: String, to next: inout PizzaRequest) {
+    private func runSearch() async throws {
+        guard let request else { return }
+        waitingForDeliveryAddress = request.address.isEmpty
+        if waitingForDeliveryAddress, !service.identity.isEmpty {
+            say("Куда доставить? Для сохранения дома напиши «Мой адрес» и укажи город, улицу и номер дома.")
+        } else {
+            try await find()
+        }
+    }
+
+    private func interpret(_ text: String, expected: PizzaEdit.Kind) async -> PizzaEdit? {
+        guard let model else { return nil }
+        return try? await model.pizzaEdit(text, expected: expected)
+    }
+
+    private func apply(_ text: String, edit: PizzaEdit?, to next: inout PizzaRequest) {
         let command = Commands.normalized(text)
-        if let maximum = budget(in: command) { next.maximumTotal = maximum }
+        let explicitBudget = budget(in: command)
+        if let rubles = edit?.maxRub, (1...100_000).contains(rubles), rubles * 100 == explicitBudget {
+            next.maximumTotal = rubles * 100
+        } else if let explicitBudget {
+            next.maximumTotal = explicitBudget
+        }
         if (command.contains("сегодня") || command.contains("в этот раз")) && command.contains("курьер"), command.contains("позвон") {
             next.courierNote = "Позвонить при доставке."
         }
-        if let dough = dough(in: command) { next.dough = dough }
+        let explicitDough = dough(in: command)
+        if let candidate = edit?.dough?.searchValue,
+           candidate == explicitDough || explicitDough == nil && matchesDoughWord(candidate, in: command) {
+            next.dough = candidate
+        } else if let explicitDough {
+            next.dough = explicitDough
+        }
         if let name = pizzaName(in: command) { next.name = name }
         if let size = Commands.captures(#"\b([1-9][0-9])\s*см\b"#, in: command)?.first.flatMap(Int.init) { next.sizeCM = size }
         if command.contains("полчаса") || command.contains("пол часа") {
@@ -316,9 +382,15 @@ import Foundation
     }
 
     private func dough(in command: String) -> String? {
-        if command.contains("тонк"), command.contains("тест") { return "тонкое" }
-        if (command.contains("пышн") || command.contains("толст")), command.contains("тест") { return "пышное" }
-        return nil
+        guard command.contains("тест") || command.contains("основ") else { return nil }
+        return ["тонкое", "пышное"].first { matchesDoughWord($0, in: command) }
+    }
+
+    private func matchesDoughWord(_ dough: String, in command: String) -> Bool {
+        let root = dough == "тонкое" ? "тонк" : "(?:пышн|толст)"
+        let positive = #"\b"# + root + #"\p{L}*"#
+        let negated = #"\bне\s+"# + positive
+        return Commands.captures(positive, in: command) != nil && Commands.captures(negated, in: command) == nil
     }
 
     private func pizzaName(in command: String) -> String? {
@@ -360,11 +432,16 @@ import Foundation
     private func find() async throws {
         guard let request else { return }
         guard !service.identity.isEmpty else {
-            say("Можно оформить заказ на сайте Додо Пиццы. Для автоматического оформления из чата подключи сервис доставки в меню «Подключения».", .deliveryWebsite(URL(string: "https://dodopizza.ru/")!))
+            let conditions = [request.maximumTotal.map { "до \(PizzaOffer.rubles($0))" }, request.dough.map { "\($0) тесто" }]
+                .compactMap { $0 }.joined(separator: ", ")
+            let details = conditions.isEmpty ? "" : " Сохранены условия — \(conditions)."
+            let address = request.address.isEmpty ? " Домашний адрес можно сохранить командой «Мой адрес …»." : ""
+            say("Доставка не подключена.\(details) Настрой сервис в меню «Подключения».\(address)",
+                .deliveryWebsite(URL(string: "https://dodopizza.ru/")!))
             return
         }
         emit(.progress("Проверяю пиццерии и итоговые цены"))
-        let offers = try await service.offers(address: request.address).filter { $0.valid(at: now()) }
+        let offers = try await service.offers(PizzaSearch(request)).filter { $0.valid(at: now()) }
         try Task.checkCancellation()
         let eligible = offers.filter { offer in
             matches(offer, request) && (priorTotal.map { offer.total < $0 } ?? true)
@@ -531,7 +608,10 @@ import Foundation
             let prefix = completed != nil ? (test ? "Тестовый заказ оформлен" : "Заказ оформлен") : "Заказ"
             let time = receipt.promisedTime.map { " · срок \($0)" } ?? ""
             say("\(prefix) №\(receipt.id) · \(receipt.status)\(time).", .pizzaReceipt(receipt))
-            if let completed, !test { try learn(completed) }
+            if let completed {
+                try clearSearch()
+                if !test { try learn(completed) }
+            }
         }
     }
 

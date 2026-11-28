@@ -56,11 +56,19 @@ enum HTTP {
         let choices: [Choice]
     }
 
+    private let local: LocalQwen
+
+    init(local: LocalQwen) { self.local = local }
+
+    private static let intentGrammar = #"""
+    root ::= "{" ws "\"action\"" ws ":" ws action ws "," ws "\"query\"" ws ":" ws optionalText ws "," ws "\"index\"" ws ":" ws optionalNumber ws "," ws "\"body\"" ws ":" ws optionalText ws "}"
+    action ::= "\"" ("places" | "web" | "walk" | "unread" | "read" | "reply" | "download" | "downloadAndSend" | "sendFile" | "status" | "calendar" | "pizzaOrder" | "unknown") "\""
+    optionalText ::= "null" | "\"" ([^"\\\x00-\x1F] | "\\" ["\\/bfnrt])* "\""
+    optionalNumber ::= "null" | [1-9] [0-9]{0,2}
+    ws ::= [ \t\n]?
+    """#
+
     func parse(_ text: String, context: ConversationContext) async throws -> Intent? {
-        let key = Vault.get("model.key")
-        guard !key.isEmpty else {
-            throw AssistantIssue("Для свободных фраз подключи OpenAI в меню «Подключения». Уже работают команды поиска мест, маршрута, Telegram и скачивания.")
-        }
         let instruction = """
         Ты классифицируешь пользовательскую команду для личного iOS-помощника.
         Верни один JSON-объект с action, query, index, body. Допустимые action:
@@ -78,6 +86,15 @@ enum HTTP {
         Выбран контакт: \(context.hasRecipient), есть файл: \(context.hasFile).
         Последние типы действий: \(context.recentActions.map(\.rawValue).joined(separator: ", ")).
         """
+        if local.selected {
+            let result = try await local.complete(prompt: QwenPrompt.chat(system: instruction, user: text),
+                                                  grammar: Self.intentGrammar, maxTokens: 160)
+            return validate(result, text: text)
+        }
+        let key = Vault.get("model.key")
+        guard !key.isEmpty else {
+            throw AssistantIssue("Для свободных фраз скачай Qwen3‑1.7B в меню «Подключения».")
+        }
         let endpoint = URL(string: "https://api.openai.com/v1/chat/completions")!
         var request = URLRequest(url: endpoint, timeoutInterval: 20)
         request.httpMethod = "POST"
@@ -90,8 +107,11 @@ enum HTTP {
             "messages": [["role": "system", "content": instruction], ["role": "user", "content": String(text.prefix(3000))]]
         ])
         let payload = try await HTTP.data(request, service: "Модель")
-        guard let result = try JSONDecoder().decode(Response.self, from: payload).choices.first?.message.content,
-              let intent = try? JSONDecoder().decode(Intent.self, from: Data(result.utf8)),
+        return validate(try JSONDecoder().decode(Response.self, from: payload).choices.first?.message.content, text: text)
+    }
+
+    private func validate(_ result: String?, text: String) -> Intent? {
+        guard let result, let intent = try? JSONDecoder().decode(Intent.self, from: Data(result.utf8)),
               intent.action != .browser,
               intent.query.map({ Commands.httpsURL($0) == nil && $0.count <= 400 }) ?? true,
               intent.body.map({ text.contains($0) }) ?? true else { return nil }
