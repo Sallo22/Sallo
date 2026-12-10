@@ -33,6 +33,8 @@ final class RailTrain {
 
     let node = SCNNode()
     private let body = SCNNode()
+    private let furnishings = SCNNode()
+    private var interiorMesh: SCNNode?
     let name: String
     let limit: Float
     let track: Float
@@ -78,9 +80,9 @@ final class RailTrain {
     }
     private let rearMarker: SCNMaterial
     private let trim: SCNMaterial
-    private let steel = railMaterial(0xADBCC6, metal: 0.25, rough: 0.44)
+    private let steel = RailSurface.steel.material(tint: 0xD8E9EF, repeatU: 2, repeatV: 5, shiny: true)
     private let dark = railMaterial(0x2B3D47, metal: 0.18)
-    private let cabin = railMaterial(0xA6ACAA, rough: 0.65)
+    private let cabin = RailSurface.concrete.material(tint: 0xCBD3CB, repeatU: 2, repeatV: 8)
     private let glass = railMaterial(0x96BBCC, metal: 0.05, rough: 0.20)
     private let lamp = railMaterial(0xF9DA9B, light: 0xD5A562)
     private let doorIndicator = railMaterial(0xDBBB77, light: 0x665238)
@@ -239,6 +241,15 @@ final class RailTrain {
         return "\(name) · \(replies[latestVisitor % replies.count])"
     }
 
+    private func updatePeopleDetail(near player: SCNVector3) {
+        let local = SCNVector3(player.x - track, player.y, player.z - z)
+        driver.detail(for: local, at: driver.node.position)
+        for person in settled { person.detail(for: local, at: person.node.position) }
+        for rider in riders where rider.person.node.parent === node {
+            rider.person.detail(for: local, at: rider.person.node.position)
+        }
+    }
+
     func passengerBumped(_ player: SCNVector3, time: Float) -> Bool {
         guard complaintBump, time < complaintUntil, let complaint else { return false }
         let point = complaint.node.position
@@ -254,7 +265,10 @@ final class RailTrain {
             node.isHidden = !nearby
             if nearby { showDoors() }
         }
-        let animatePeople = player.map { abs($0.z - z) < 105 && abs($0.x - track) < 65 } ?? true
+        let animatePeople = player.map { abs($0.z - z) < 78 && abs($0.x - track) < 47 } ?? true
+        let showInterior = player.map { abs($0.z - z) < 75 && abs($0.x - track) < 22 } ?? true
+        if let interiorMesh, interiorMesh.isHidden == showInterior { interiorMesh.isHidden = !showInterior }
+        if let player, animatePeople { updatePeopleDetail(near: player) }
         let blocked = player.map(nearDoor) ?? false
         switch phase {
         case .stopped:
@@ -346,6 +360,7 @@ final class RailTrain {
             let shown = player.map { abs($0.z - guest.startingPoint.z) < 88 && abs($0.x - guest.startingPoint.x) < 65 } ?? true
             if guest.person.node.isHidden == shown { guest.person.node.isHidden = !shown }
             guard shown else { continue }
+            if let player { guest.person.detail(for: player, at: guest.person.node.position) }
             let progress = min(9, max(0, time - guest.arrived))
             var position = guest.startingPoint
             position.z -= progress * 0.78
@@ -443,7 +458,7 @@ final class RailTrain {
             railBox(body, SCNVector3(0, 0.75, car), SCNVector3(2.98, 0.45, 24.86), dark, bevel: 0.11)
             railBox(body, SCNVector3(0, Self.floor - 0.042, car), SCNVector3(2.81, 0.083, 24.96), cabin)
             railBox(body, SCNVector3(0, 3.33, car), SCNVector3(2.97, 0.30, 24.85), steel, bevel: 0.13)
-            railBox(body, SCNVector3(0, 3.173, car), SCNVector3(0.15, 0.04, 20.25), lamp, bevel: 0.022)
+            railBox(furnishings, SCNVector3(0, 3.173, car), SCNVector3(0.15, 0.04, 20.25), lamp, bevel: 0.022)
             railBox(body, SCNVector3(0, 3.52, car - 2), SCNVector3(0.76, 0.16, 1.9), dark, bevel: 0.055)
             for i in 0..<7 {
                 railBox(body, SCNVector3(0, 3.61, car - 2.65 + Float(i) * 0.20), SCNVector3(0.61, 0.025, 0.046), steel)
@@ -464,18 +479,18 @@ final class RailTrain {
                 }
                 if limit < 90 {
                     for z: Float in [-3.35, 3.35] {
-                        railBox(body, SCNVector3(side * 1.06, 1.43, car + z), SCNVector3(0.57, 0.16, 3.54), trim, bevel: 0.055)
-                        railBox(body, SCNVector3(side * 1.29, 1.72, car + z), SCNVector3(0.15, 0.58, 3.54), trim, bevel: 0.055)
+                        railBox(furnishings, SCNVector3(side * 1.06, 1.43, car + z), SCNVector3(0.57, 0.16, 3.54), trim, bevel: 0.055)
+                        railBox(furnishings, SCNVector3(side * 1.29, 1.72, car + z), SCNVector3(0.15, 0.58, 3.54), trim, bevel: 0.055)
                     }
                     continue
                 }
                 for z: Float in [-9.5, -4.4, -2.7, -1.0, 0.7, 2.4, 4.1, 9.1] {
-                    railBox(body, SCNVector3(side * 1.015, 1.42, car + z), SCNVector3(0.48, 0.16, 0.82), trim, bevel: 0.045)
-                    railBox(body, SCNVector3(side * 1.28, 1.70, car + z), SCNVector3(0.17, 0.60, 0.82), trim, bevel: 0.045)
-                    railBox(body, SCNVector3(side * 1.03, 1.17, car + z), SCNVector3(0.10, 0.36, 0.21), dark)
+                    railBox(furnishings, SCNVector3(side * 1.015, 1.42, car + z), SCNVector3(0.48, 0.16, 0.82), trim, bevel: 0.045)
+                    railBox(furnishings, SCNVector3(side * 1.28, 1.70, car + z), SCNVector3(0.17, 0.60, 0.82), trim, bevel: 0.045)
+                    railBox(furnishings, SCNVector3(side * 1.03, 1.17, car + z), SCNVector3(0.10, 0.36, 0.21), dark)
                     if limit > 180 {
-                        railBox(body, SCNVector3(side * 1.15, 2.86, car + z), SCNVector3(0.26, 0.065, 0.5), lamp, bevel: 0.023)
-                        railBox(body, SCNVector3(side * 0.76, 1.59, car + z + 0.13), SCNVector3(0.055, 0.10, 0.65), dark, bevel: 0.026)
+                        railBox(furnishings, SCNVector3(side * 1.15, 2.86, car + z), SCNVector3(0.26, 0.065, 0.5), lamp, bevel: 0.023)
+                        railBox(furnishings, SCNVector3(side * 0.76, 1.59, car + z + 0.13), SCNVector3(0.055, 0.10, 0.65), dark, bevel: 0.026)
                     }
                 }
             }
@@ -488,6 +503,9 @@ final class RailTrain {
         }
         for sign: Float in [-1, 1] { buildCab(at: sign * Self.halfLength, sign: sign) }
         node.addChildNode(body.flattenedClone())
+        let interior = furnishings.flattenedClone()
+        interiorMesh = interior
+        node.addChildNode(interior)
         node.addChildNode(driver.node)
         if limit < 190 { buildCurrentCollector() }
     }

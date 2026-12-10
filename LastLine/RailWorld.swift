@@ -79,6 +79,9 @@ final class RailWorld {
     private let sun = SCNNode()
     private var refreshSky: Float = -1
     private var refreshWeather: Float = -1
+    private var snowDensity: Float = 0.74
+    private var fogLimit: Float = 290
+    private var crowdDetail: Float = 14
     private var snowBanks: [RailRect] = []
     private var tracks: [SCNNode] = []
     private var trackIndex = 0
@@ -95,17 +98,17 @@ final class RailWorld {
     private var destinations: [StationDetails] = []
     private var platforms: [RailRect] = []
     private var walkers: [Walker] = []
-    private let timber = railMaterial(0x5C5955)
-    private let ballast = railMaterial(0x525C63)
-    private let powder = texturedSnow()
-    private let packedSnow = railMaterial(0xB8CCD7)
+    private let timber = RailSurface.boards.material(tint: 0xCDBAA2)
+    private let ballast = RailSurface.ballast.material(tint: 0xC5D0D6, repeatU: 1, repeatV: 1750)
+    private let powder = RailSurface.snow.material(tint: 0xE2ECF4, repeatU: 91, repeatV: 1055)
+    private let packedSnow = RailSurface.snow.material(tint: 0xCEDFEB, repeatU: 2, repeatV: 5)
     private let bark = railMaterial(0x555859)
     private let needles = railMaterial(0x394F55)
     private let icyNeedles = railMaterial(0x839CA6)
-    private let stone = railMaterial(0x8B9DA8)
-    private let metal = railMaterial(0x7E929C, metal: 0.65, rough: 0.32)
+    private let stone = RailSurface.concrete.material(tint: 0xCAD3DB, repeatU: 2, repeatV: 10)
+    private let metal = RailSurface.steel.material(tint: 0xBFC8CB, repeatU: 1, repeatV: 2, shiny: true)
     private let window = railMaterial(0xD7AC72, light: 0x695030)
-    private let roof = railMaterial(0x343F49, metal: 0.2)
+    private let roof = RailSurface.steel.material(tint: 0x7E949F, repeatU: 3, repeatV: 6)
 
     init() {
         buildLighting()
@@ -161,6 +164,21 @@ final class RailWorld {
         fixtures.append(WalkingBarrier(area: area, top: top))
     }
 
+    func setDetail(_ value: SceneQuality) {
+        switch value {
+        case .fast: snowDensity = 0.46; fogLimit = 238; crowdDetail = 9
+        case .automatic: snowDensity = 0.74; fogLimit = 280; crowdDetail = 14
+        case .detailed: snowDensity = 1.0; fogLimit = 315; crowdDetail = 22
+        }
+        sun.light?.castsShadow = value == .detailed
+        sun.light?.shadowMapSize = CGSize(width: 768, height: 768)
+        sun.light?.shadowRadius = 1.4
+        sun.light?.maximumShadowDistance = 36
+        sun.light?.shadowSampleCount = 4
+    }
+
+    func adjustSnow(density: Float) { snowDensity = density }
+
     func clearFootprints() {
         for print in tracks { print.isHidden = true }
         trackIndex = 0
@@ -209,11 +227,11 @@ final class RailWorld {
         if time >= refreshWeather || time < refreshWeather - 1 {
             refreshWeather = time + 0.16
             let gust = 0.5 + 0.5 * sin(time * 0.92 + player.z * 0.012)
-            scene.fogEndDistance = CGFloat(290 - 100 * storm - 32 * gust)
+            scene.fogEndDistance = CGFloat(fogLimit - 83 * storm - 27 * gust)
             let cold = CGFloat(0.30 + storm * 0.27)
             scene.fogColor = UIColor(red: cold + 0.17, green: cold + 0.24, blue: min(0.96, cold + 0.34), alpha: 1)
             let shielded = Stop.route.contains { abs($0.z - player.z - 8) < 10 && (13.8...19.5).contains(player.x) }
-            snow.birthRate = CGFloat((shielded ? 28 : 84) + (shielded ? 45 : 148) * storm + 42 * gust)
+            snow.birthRate = CGFloat(((shielded ? 28 : 84) + (shielded ? 45 : 148) * storm + 42 * gust) * snowDensity)
             snow.acceleration = SCNVector3(1.0 + 1.65 * gust + storm * 2.8, -0.35, 0.55 + storm)
         }
         for walker in walkers {
@@ -224,6 +242,7 @@ final class RailWorld {
             let visible = abs(position.z - player.z) < 86 && abs(position.x - player.x) < 60
             if walker.person.node.isHidden == visible { walker.person.node.isHidden = !visible }
             if visible {
+                walker.person.detail(for: player, at: position, faceRange: crowdDetail)
                 walker.person.pose(at: position, angle: out ? .pi : 0, step: sin(time * 7.5 + walker.start * 9) * 0.49)
             }
         }
@@ -352,7 +371,8 @@ final class RailWorld {
     private func buildStation(_ stop: Stop, index: Int) {
         let group = SCNNode()
         group.position.z = stop.z
-        let boards = railMaterial([0x74564B, 0x596568, 0x536576, 0x67636B][index])
+        let boards = index == 0 ? RailSurface.boards.material(tint: 0xB69B85, repeatU: 4, repeatV: 2)
+            : RailSurface.concrete.material(tint: 0xC1CBD0, repeatU: 4, repeatV: 2)
         let markings = railMaterial(index == 0 ? 0xE2B664 : 0xD4855C)
         snowBanks.append(RailRect(x: 12.8, z: stop.z - 16, halfWidth: 3.4, halfLength: 4.8))
         railBox(group, SCNVector3(12.8, 0.664, -16), SCNVector3(6.7, 0.045, 9.6), railMaterial(0xA7C6DA, rough: 0.19), bevel: 0.06)
@@ -496,26 +516,4 @@ final class RailWorld {
         snowNode.addParticleSystem(snow)
         scene.rootNode.addChildNode(snowNode)
     }
-}
-
-@MainActor
-private func texturedSnow() -> SCNMaterial {
-    let size = CGSize(width: 128, height: 128)
-    let image = UIGraphicsImageRenderer(size: size).image { context in
-        railColor(0xD2DFE6).setFill()
-        context.fill(CGRect(origin: .zero, size: size))
-        var random = RailRandom(seed: 230)
-        for _ in 0..<900 {
-            let x = CGFloat(random.next() * 128), y = CGFloat(random.next() * 128)
-            let length = CGFloat(0.75 + random.next() * 2.2)
-            railColor(random.next() < 0.42 ? 0xB7CAD9 : 0xF5FAFC).withAlphaComponent(0.32).setFill()
-            context.fill(CGRect(x: x, y: y, width: length, height: length * 0.65))
-        }
-    }
-    let material = railMaterial(0xD2DFE6)
-    material.diffuse.contents = image
-    material.diffuse.wrapS = .repeat
-    material.diffuse.wrapT = .repeat
-    material.diffuse.contentsTransform = SCNMatrix4MakeScale(9, 12, 1)
-    return material
 }

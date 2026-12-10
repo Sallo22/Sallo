@@ -56,6 +56,9 @@ final class RailPerson {
     private let arms: [SCNNode]
     private let elbows: [SCNNode]
     private let head: SCNNode?
+    private let farHead: SCNNode?
+    private let distantBody: SCNNode?
+    private let torso: SCNNode?
 
     static func traveler(_ id: Int) -> RailPerson {
         let index = abs(id) % travelers.count
@@ -83,11 +86,32 @@ final class RailPerson {
         arms = person.childNodes.filter { $0.name == "arm" }
         elbows = arms.compactMap { $0.childNode(withName: "elbow", recursively: false) }
         head = person.childNode(withName: "head", recursively: false)
+        farHead = head?.childNode(withName: "farHead", recursively: false)
+        distantBody = person.childNode(withName: "distantBody", recursively: false)
+        torso = person.childNode(withName: "torso", recursively: false)
+    }
+
+    func detail(for observer: SCNVector3, at position: SCNVector3, faceRange: Float = 13) {
+        let distance = hypotf(observer.x - position.x, observer.z - position.z)
+        let far = distance > max(29, faceRange * 1.75)
+        let face = distance < faceRange
+        if distantBody?.isHidden == far {
+            distantBody?.isHidden = !far
+            torso?.isHidden = far
+            for limb in legs { limb.isHidden = far }
+            for limb in arms { limb.isHidden = far }
+            head?.isHidden = far
+        }
+        if farHead?.isHidden != face {
+            farHead?.isHidden = face
+            head?.childNode(withName: "faceDetail", recursively: false)?.isHidden = !face
+        }
     }
 
     func pose(at position: SCNVector3, angle: Float, step: Float) {
         node.position = position
         node.eulerAngles.y = angle
+        guard distantBody?.isHidden != false else { return }
         for index in 0..<2 {
             let swing = index == 0 ? step : -step
             legs[index].eulerAngles.x = swing
@@ -106,7 +130,7 @@ final class RailPerson {
     private static func makeModel(_ style: Appearance) -> SCNNode {
         let root = SCNNode()
         let role = style.role
-        let coat = railMaterial(style.coat, rough: 0.92)
+        let coat = RailSurface.fabric.material(tint: style.coat, repeatU: 3, repeatV: 3)
         let cap = railMaterial(style.cap, rough: 0.82)
         let seams = railMaterial(role == .inspector ? 0xD6ECBF : 0x29343A)
         let pants = railMaterial(role == .inspector ? 0x202C39 : 0x30404C)
@@ -144,11 +168,33 @@ final class RailPerson {
             ellipsoid(torso, at: SCNVector3(0, 1.381, 0.096), size: SCNVector3(0.29, 0.19, 0.20), coat)
             railBox(torso, SCNVector3(0.11, 1.18, -0.15), SCNVector3(0.083, 0.015, 0.018), railMaterial(0xB3C5BD))
         }
-        root.addChildNode(torso.flattenedClone())
+        let torsoMesh = torso.flattenedClone()
+        torsoMesh.name = "torso"
+        root.addChildNode(torsoMesh)
+        let distant = SCNNode()
+        let flatCoat = railMaterial(style.coat)
+        ellipsoid(distant, at: SCNVector3(0, 1.13, 0), size: SCNVector3(0.52, 0.64, 0.31), flatCoat, segments: 7)
+        ellipsoid(distant, at: SCNVector3(0, 1.52, 0), size: SCNVector3(0.23, 0.29, 0.23), cap, segments: 7)
+        for side: Float in [-1, 1] {
+            railBox(distant, SCNVector3(side * 0.112, 0.43, 0.02), SCNVector3(0.16, 0.80, 0.16), pants, bevel: 0.024)
+        }
+        let lowMesh = distant.flattenedClone()
+        lowMesh.name = "distantBody"
+        lowMesh.isHidden = true
+        root.addChildNode(lowMesh)
         let head = SCNNode()
         head.name = "head"
         head.position = SCNVector3(0, 1.51, -0.005)
-        head.addChildNode(face(style))
+        let featured = face(style)
+        featured.name = "faceDetail"
+        head.addChildNode(featured)
+        let simple = SCNNode()
+        ellipsoid(simple, at: SCNVector3(0, 0, 0), size: SCNVector3(0.22, 0.29, 0.21), railMaterial(0xC8947C), segments: 8)
+        ellipsoid(simple, at: SCNVector3(0, 0.101, 0.012), size: SCNVector3(0.24, 0.13, 0.23), cap, segments: 8)
+        let farHead = simple.flattenedClone()
+        farHead.name = "farHead"
+        farHead.isHidden = true
+        head.addChildNode(farHead)
         root.addChildNode(head)
         for side: Float in [-1, 1] {
             let leg = SCNNode()

@@ -23,9 +23,9 @@ enum RideVista: String, CaseIterable, Hashable {
     func install(in scene: SCNScene) {
         let group = SCNNode()
         let frost = railMaterial(0xCBDBDF)
-        let weathered = railMaterial(0x6C7880, metal: 0.18)
-        let steel = railMaterial(0x6E6860, metal: 0.38, rough: 0.55)
-        let timber = railMaterial(0x755848, rough: 0.89)
+        let weathered = RailSurface.concrete.material(tint: 0xC5CFD8, repeatU: 3, repeatV: 5)
+        let steel = RailSurface.steel.material(tint: 0xBEB6A9, repeatU: 2, repeatV: 2, shiny: true)
+        let timber = RailSurface.boards.material(tint: 0xD0B393, repeatU: 2, repeatV: 3)
         let amber = railMaterial(0xF5C887, light: 0xB07839)
         let cold = railMaterial(0x8FAFC0, rough: 0.31)
         group.position.z = z

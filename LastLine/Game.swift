@@ -11,18 +11,6 @@ private struct Screen: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: GameController, context: Context) {}
 }
 
-private final class FirstSceneFrame: NSObject, SCNSceneRendererDelegate {
-    private var callback: (() -> Void)?
-
-    init(callback: @escaping () -> Void) { self.callback = callback }
-
-    func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
-        guard let callback else { return }
-        self.callback = nil
-        callback()
-    }
-}
-
 final class GameController: UIViewController {
     private enum Place {
         case ground
@@ -82,7 +70,12 @@ final class GameController: UIViewController {
 
     private let world = RailWorld()
     private let viewport = SCNView()
-    private var firstFrame: FirstSceneFrame?
+    private var frameMonitor: SceneFrameMonitor?
+    private var graphics = SceneQuality(rawValue: UserDefaults.standard.string(forKey: "lastLineGraphics") ?? "") ?? .automatic
+    private var renderScale: CGFloat = 1.0
+    private var nextSample: Float = 0
+    private var quietSamples = 0
+    private var cooldown: Float = 0
     private let eye = SCNNode()
     private let hands = SCNNode()
     private let leftHand = SCNNode()
@@ -191,7 +184,7 @@ final class GameController: UIViewController {
             status.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
         ])
         view.addSubview(cover)
-        let listener = FirstSceneFrame { [weak cover] in
+        let listener = SceneFrameMonitor { [weak cover] in
             DispatchQueue.main.async {
                 guard let cover else { return }
                 UIView.animate(withDuration: 0.20, animations: { cover.alpha = 0 }) { _ in
@@ -199,7 +192,7 @@ final class GameController: UIViewController {
                 }
             }
         }
-        firstFrame = listener
+        frameMonitor = listener
         viewport.delegate = listener
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak cover] in cover?.removeFromSuperview() }
     }
@@ -244,6 +237,9 @@ final class GameController: UIViewController {
         step = 0
         nextReadout = 0
         arrivalCheck = 12
+        nextSample = 3
+        quietSamples = 0
+        cooldown = 0
         warmthUntil = 0
         cameraPreviewReady = false
         phone.wallet = 120
@@ -305,16 +301,15 @@ final class GameController: UIViewController {
     private func configureCamera() {
         viewport.scene = world.scene
         viewport.preferredFramesPerSecond = 30
-        viewport.contentScaleFactor = min(traitCollection.displayScale, 1.5)
+        applyQuality()
         viewport.isPlaying = true
         viewport.rendersContinuously = true
-        viewport.antialiasingMode = .none
         viewport.backgroundColor = railColor(0x9FB3C2)
         view.addSubview(viewport)
         eye.camera = SCNCamera()
         eye.camera?.fieldOfView = 72
         eye.camera?.zNear = 0.024
-        eye.camera?.zFar = 365
+        eye.camera?.zFar = graphics == .fast ? 283 : 365
         eye.position = SCNVector3(feet.x, cameraHeight, feet.z)
         eye.eulerAngles.y = yaw
         world.scene.rootNode.addChildNode(eye)
@@ -567,11 +562,67 @@ final class GameController: UIViewController {
     @objc private func showMenu() {
         let menu = UIAlertController(title: "Последняя линия  \(release)", message: nil, preferredStyle: .alert)
         menu.addAction(UIAlertAction(title: "Продолжить", style: .cancel))
+        menu.addAction(UIAlertAction(title: "Графика · \(graphics.title)", style: .default) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.showGraphics() }
+        })
         menu.addAction(UIAlertAction(title: "Начать заново", style: .default) { [weak self] _ in
             self?.closePanel()
             self?.startSession()
         })
         present(menu, animated: true)
+    }
+
+    private func showGraphics() {
+        guard presentedViewController == nil else { return }
+        let menu = UIAlertController(title: "Графика", message: "Авто подстраивает разрешение сцены. Детализация повышает чёткость текстур, теней и дальних объектов.", preferredStyle: .alert)
+        for quality in SceneQuality.allCases {
+            menu.addAction(UIAlertAction(title: (graphics == quality ? "✓ " : "") + quality.title, style: .default) { [weak self] _ in
+                guard let self else { return }
+                self.graphics = quality
+                UserDefaults.standard.set(quality.rawValue, forKey: "lastLineGraphics")
+                self.applyQuality()
+                self.message("Графика · \(quality.title)", duration: 2)
+            })
+        }
+        menu.addAction(UIAlertAction(title: "Закрыть", style: .cancel))
+        present(menu, animated: true)
+    }
+
+    private func applyQuality() {
+        renderScale = graphics.initialScale
+        viewport.contentScaleFactor = min(traitCollection.displayScale, renderScale)
+        viewport.antialiasingMode = graphics == .detailed ? .multisampling2X : .none
+        eye.camera?.zFar = graphics == .fast ? 283 : 365
+        world.setDetail(graphics)
+        nextSample = elapsed + 3
+        cooldown = elapsed + 5
+        quietSamples = 0
+    }
+
+    private func adaptFrameBudget() {
+        guard elapsed >= nextSample else { return }
+        nextSample = elapsed + 2.2
+        guard let sample = frameMonitor?.sample(), graphics == .automatic, elapsed >= cooldown else { return }
+        if sample.fps < 26 || sample.slowFrames >= 6 {
+            let target = max(0.82, renderScale - 0.12)
+            if target < renderScale {
+                renderScale = target
+                viewport.contentScaleFactor = target
+                world.adjustSnow(density: target < 0.94 ? 0.52 : 0.74)
+                cooldown = elapsed + 7
+            }
+            quietSamples = 0
+        } else if sample.fps > 29 && sample.slowFrames <= 1,
+                  movement == .zero && (place.train?.speed ?? 0) < 0.1 {
+            quietSamples += 1
+            if quietSamples >= 5 && renderScale < 1.26 {
+                renderScale = min(1.26, renderScale + 0.09)
+                viewport.contentScaleFactor = renderScale
+                world.adjustSnow(density: 0.74)
+                quietSamples = 0
+                cooldown = elapsed + 7
+            }
+        } else { quietSamples = 0 }
     }
 
     @objc private func walk(_ gesture: UIPanGestureRecognizer) {
@@ -968,6 +1019,7 @@ final class GameController: UIViewController {
         if case .inside = place { world.setSnowHidden(true) }
         else { world.setSnowHidden(world.indoors(feet)) }
         updateCamera(dt)
+        adaptFrameBudget()
         scheduleArrivals()
         if elapsed >= nextReadout {
             nextReadout = elapsed + 0.16

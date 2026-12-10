@@ -55,9 +55,9 @@ final class StationDetails {
     private var beacon: SCNNode?
     private var glow: SCNMaterial?
     private let stationZ: Float
-    private let timber = railMaterial(0x665549)
-    private let iron = railMaterial(0x42616C, metal: 0.20)
-    private let ivory = railMaterial(0xD6E4E6)
+    private let timber = RailSurface.boards.material(tint: 0xCDB69C, repeatU: 3, repeatV: 2)
+    private let iron = RailSurface.steel.material(tint: 0x9EB2BC, shiny: true)
+    private let ivory = RailSurface.concrete.material(tint: 0xF5F6F0)
     private let amber = railMaterial(0xE2B575, light: 0x7B532E)
     private let orange = railMaterial(0xAD583C)
 
@@ -159,7 +159,7 @@ final class StationDetails {
     }
 
     private func buildLookout() {
-        let wood = railMaterial(0x8B6B50)
+        let wood = RailSurface.boards.material(tint: 0xD4B49A, repeatU: 13, repeatV: 3)
         let snow = railMaterial(0xC8D7DA)
         floorStrip(from: 32, to: 48, width: 3.40, z: 31, low: 0, high: 0, finish: wood, railings: false)
         floorStrip(from: 48, to: 61, width: 3.40, z: 31, low: 0, high: 2.45, finish: wood, railings: true)
@@ -198,8 +198,8 @@ final class StationDetails {
     }
 
     private func buildHarbor() {
-        let dock = railMaterial(0x7A898B, rough: 0.64)
-        let crate = railMaterial(0x936E48)
+        let dock = RailSurface.concrete.material(tint: 0xD3DFDF, repeatU: 18, repeatV: 3)
+        let crate = RailSurface.boards.material(tint: 0xE3B486, repeatU: 2, repeatV: 2)
         floorStrip(from: 32, to: 46, width: 4.4, z: -16, low: 0, high: 0.58, finish: dock, railings: false)
         floorStrip(from: 46, to: 87, width: 4.4, z: -16, low: 0.58, high: 0.58, finish: dock, railings: true)
         solidBox(86.97, 1.09, -16, SCNVector3(0.10, 1.05, 4.39), iron)

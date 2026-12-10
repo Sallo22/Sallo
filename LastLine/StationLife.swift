@@ -135,7 +135,11 @@ final class StationLife {
         let target: Float = phase < 5 ? .pi / 2 : -.pi / 2
         let turn = atan2f(sin(target - commuterAngle), cos(target - commuterAngle))
         commuterAngle += turn * min(1, dt * 10)
-        commuter.pose(at: SCNVector3(gateX + distance, 0, gateZ - 0.22), angle: commuterAngle, step: sin(time * 8) * 0.45)
+        let travelerLocation = SCNVector3(gateX + distance, 0, gateZ - 0.22)
+        commuter.detail(for: player, at: travelerLocation)
+        commuter.pose(at: travelerLocation, angle: commuterAngle, step: sin(time * 8) * 0.45)
+        inspector.detail(for: player, at: inspector.node.position)
+        attendant.detail(for: player, at: attendant.node.position)
         if abs(distance) < 0.66 { gateUntil = max(gateUntil, time + 0.98) }
         if inspectorNear(player), caught { gateUntil = max(gateUntil, time + 0.3) }
         let wantsOpen: Float = time < gateUntil ? 1 : 0
