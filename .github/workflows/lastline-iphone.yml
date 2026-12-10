@@ -22,7 +22,7 @@ jobs:
           import os
           import plistlib
           with open('Payload/LastLine.app/Info.plist','wb') as f:
-              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleDisplayName='Линия: Зима', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0', CFBundleVersion=os.environ['GITHUB_RUN_NUMBER'], CFBundleShortVersionString='0.3', MinimumOSVersion='16.0', UIDeviceFamily=[1,2], LSRequiresIPhoneOS=True, UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
+              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleDisplayName='Линия: Зима', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0', CFBundleVersion=os.environ['GITHUB_RUN_NUMBER'], CFBundleShortVersionString='0.4', MinimumOSVersion='16.0', UIDeviceFamily=[1,2], LSRequiresIPhoneOS=True, UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
           PY
           plutil -lint Payload/LastLine.app/Info.plist
           xcrun lipo Payload/LastLine.app/LastLine -verify_arch arm64

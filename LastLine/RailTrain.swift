@@ -1,5 +1,6 @@
 import SceneKit
 
+@MainActor
 final class RailTrain {
     enum Phase { case stopped, warning, closing, running }
 
@@ -57,6 +58,10 @@ final class RailTrain {
     private var warning: Float = 0
     private var emergency: Float = 0
     private var lastArrival = -1
+    private var indicatorColor = -1
+    private var passengersNeedReset = false
+    private var visual = true
+    private var shownDoorTravel: Float = 0
     private(set) var manual = false
     var lever: Float = 0
     var doorWarning: Bool { phase == .warning }
@@ -195,13 +200,25 @@ final class RailTrain {
     }
 
     func update(_ dt: Float, time: Float, player: SCNVector3? = nil) {
+        let nearby = player.map { abs($0.z - z) < 392 && abs($0.x - track) < 310 } ?? true
+        if visual != nearby {
+            visual = nearby
+            node.isHidden = !nearby
+            if nearby { showDoors() }
+        }
+        let animatePeople = player.map { abs($0.z - z) < 105 && abs($0.x - track) < 65 } ?? true
         let blocked = player.map(nearDoor) ?? false
         switch phase {
         case .stopped:
             dwell -= dt
             dwellElapsed += dt
             setDoorTravel(min(1, doorTravel + dt * 0.88))
-            updatePassengers(time: time)
+            if animatePeople {
+                if passengersNeedReset {
+                    passengersNeedReset = false
+                    planPassengers(time: time)
+                } else { updatePassengers(time: time) }
+            }
             if (manual ? lever > 0.12 : dwell <= 0) {
                 phase = .warning
                 warning = 1.7
@@ -246,7 +263,7 @@ final class RailTrain {
             let travel = (previous + speed) * 0.5 * dt
             if distanceLeft <= max(0.24, travel) {
                 node.position.z = nextStop.z
-                arrive()
+                arrive(showPassengers: animatePeople, time: time)
             } else {
                 node.position.z += travelSign * travel
             }
@@ -254,12 +271,15 @@ final class RailTrain {
         let flash = time.truncatingRemainder(dividingBy: 0.75) < 0.36
         let signal = doorWarning || phase == .closing ? (flash ? 0xFF9650 : 0x55382B)
             : doorsOpen ? 0x53AC6A : 0x524538
-        doorIndicator.emission.contents = railColor(signal)
-        if let spark {
+        if visual && signal != indicatorColor {
+            doorIndicator.emission.contents = railColor(signal)
+            indicatorColor = signal
+        }
+        if visual, let spark {
             let pulse = (time + track * 0.13).truncatingRemainder(dividingBy: 8.7)
             spark.opacity = speed > 16 && pulse > 8.58 ? CGFloat((8.70 - pulse) / 0.12) : 0
         }
-        if let complaint {
+        if animatePeople, let complaint {
             if time >= complaintUntil {
                 complaint.node.isHidden = true
             } else if let player {
@@ -275,6 +295,9 @@ final class RailTrain {
             }
         }
         for guest in shore {
+            let shown = player.map { abs($0.z - guest.startingPoint.z) < 88 && abs($0.x - guest.startingPoint.x) < 65 } ?? true
+            if guest.person.node.isHidden == shown { guest.person.node.isHidden = !shown }
+            guard shown else { continue }
             let progress = min(9, max(0, time - guest.arrived))
             var position = guest.startingPoint
             position.z -= progress * 0.78
@@ -282,7 +305,7 @@ final class RailTrain {
         }
     }
 
-    private func arrive() {
+    private func arrive(showPassengers: Bool, time: Float) {
         speed = 0
         acceleration = 0
         lever = 0
@@ -294,17 +317,24 @@ final class RailTrain {
         dwellElapsed = 0
         dwell = limit <= 90 ? 22 : 18
         positionDriver()
-        planPassengers()
+        passengersNeedReset = !showPassengers
+        if showPassengers { planPassengers(time: time) }
     }
 
     private func setDoorTravel(_ progress: Float) {
         guard doorTravel != progress else { return }
         doorTravel = progress
-        let travel = progress * progress * (3 - 2 * progress) * 0.79
+        if visual { showDoors() }
+    }
+
+    private func showDoors() {
+        guard shownDoorTravel != doorTravel else { return }
+        shownDoorTravel = doorTravel
+        let travel = doorTravel * doorTravel * (3 - 2 * doorTravel) * 0.79
         for slider in sliders { slider.panel.position.z = slider.center + travel * slider.direction }
     }
 
-    private func planPassengers() {
+    private func planPassengers(time: Float = 0) {
         for rider in riders { rider.person.node.removeFromParentNode() }
         for passenger in settled { passenger.node.removeFromParentNode() }
         settled.removeAll()
@@ -327,7 +357,7 @@ final class RailTrain {
             passenger.pose(at: SCNVector3(-0.83, Self.floor, car + 2.4), angle: 1.57, step: 0)
             settled.append(passenger)
         }
-        updatePassengers(time: 0)
+        updatePassengers(time: time)
     }
 
     private func updatePassengers(time: Float) {

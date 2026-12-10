@@ -46,7 +46,7 @@ final class GameController: UIViewController {
             case .driver: "Машинист"
             case .door: "Дверь"
             case .service: "О составе"
-            case .fare: "Оплатить"
+            case .fare: "Приложить карту"
             case .inspector: "Контролёр"
             case .attendant: "Поговорить"
             case .pickup(_, let item): "Взять: \(item.name)"
@@ -94,7 +94,7 @@ final class GameController: UIViewController {
     private var footstepAt: Float = 0
     private var warmthUntil: Float = 0
     private var phoneMotion: Float = 0
-    private var previewAt: Float = 0
+    private var cameraPreviewReady = false
     private var packOpen = false
     private var currentDriver: RailTrain?
     private var resistance = 0
@@ -183,7 +183,7 @@ final class GameController: UIViewController {
         nextReadout = 0
         arrivalCheck = 12
         warmthUntil = 0
-        previewAt = 0
+        cameraPreviewReady = false
         phone.wallet = 120
         let starting: PocketItem.Tool = [.lantern, .binocular, .monocular][seed % 3]
         phone.items = [PocketItem(tool: starting), PocketItem(tool: seed.isMultiple(of: 2) ? .gloves : .tea)]
@@ -191,7 +191,7 @@ final class GameController: UIViewController {
         phone.equipped = nil
         heldItem.childNodes.forEach { $0.removeFromParentNode() }
         phone.announcement = "Северная бухта · посадка на Полюс"
-        message("Северная бухта  ·  v\(release)", duration: 5)
+        message("v\(release) · слева ходьба, справа обзор", duration: 6)
         updateReadouts()
     }
 
@@ -226,6 +226,7 @@ final class GameController: UIViewController {
         lastTime = 0
         timer?.invalidate()
         let display = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        display.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
         display.add(to: .main, forMode: .common)
         timer = display
         audio.start()
@@ -240,16 +241,17 @@ final class GameController: UIViewController {
 
     private func configureCamera() {
         viewport.scene = world.scene
-        viewport.preferredFramesPerSecond = 60
+        viewport.preferredFramesPerSecond = 30
+        viewport.contentScaleFactor = min(traitCollection.displayScale, 1.5)
         viewport.isPlaying = true
         viewport.rendersContinuously = true
-        viewport.antialiasingMode = .multisampling2X
+        viewport.antialiasingMode = .none
         viewport.backgroundColor = railColor(0x9FB3C2)
         view.addSubview(viewport)
         eye.camera = SCNCamera()
         eye.camera?.fieldOfView = 72
         eye.camera?.zNear = 0.024
-        eye.camera?.zFar = 440
+        eye.camera?.zFar = 365
         eye.position = SCNVector3(feet.x, cameraHeight, feet.z)
         eye.eulerAngles.y = yaw
         world.scene.rootNode.addChildNode(eye)
@@ -389,7 +391,7 @@ final class GameController: UIViewController {
         movement = .zero
         walkingVelocity = .zero
         packOpen = pack
-        if !pack { phone.preview = snapshot() }
+        if !pack { cameraPreviewReady = false }
         let host = UIHostingController(rootView: RidePhone(state: phone, packMode: pack))
         host.view.backgroundColor = .clear
         host.view.layer.cornerRadius = 24
@@ -591,6 +593,7 @@ final class GameController: UIViewController {
             if let station = stations.first(where: { abs($0.stop.z - feet.z) < 65 }) {
                 if station.trackingPassenger && station.inspectorNear(feet) { return .inspector(station) }
                 if station.nearGate(feet) { return .fare(station) }
+                if station.inspectorNear(feet) { return .inspector(station) }
                 if station.attendantNear(feet) { return .attendant }
                 if let item = station.nearbyFind(feet) { return .pickup(station, item) }
             }
@@ -642,15 +645,17 @@ final class GameController: UIViewController {
     }
 
     private func speakToInspector(_ station: StationLife) {
-        let dialog = UIAlertController(title: "Контролёр", message: "По карте прохода не вижу.", preferredStyle: .alert)
-        if phone.wallet >= station.fare {
+        let checking = station.trackingPassenger
+        let explanation = checking ? "По карте прохода не вижу." : "Приложите карту к считывателю у турникета. Проход стоит \(station.fare) ₽."
+        let dialog = UIAlertController(title: "Контролёр", message: explanation, preferredStyle: .alert)
+        if checking && phone.wallet >= station.fare {
             dialog.addAction(UIAlertAction(title: "Оплатить \(station.fare) ₽", style: .default) { [weak self] _ in
                 self?.phone.wallet -= station.fare
                 station.settle()
                 self?.message("Проход оплачен", duration: 2)
             })
         }
-        dialog.addAction(UIAlertAction(title: "Поговорим потом", style: .cancel))
+        dialog.addAction(UIAlertAction(title: checking ? "Поговорим потом" : "Понятно", style: .cancel))
         present(dialog, animated: true)
     }
 
@@ -788,10 +793,9 @@ final class GameController: UIViewController {
             nextReadout = elapsed + 0.16
             updateReadouts()
         }
-        if phoneHost != nil && !packOpen && phone.app == .camera && elapsed >= previewAt {
-            previewAt = elapsed + 0.48
-            phone.preview = snapshot()
-        }
+        let cameraOpen = phoneHost != nil && !packOpen && phone.app == .camera
+        if cameraOpen && !cameraPreviewReady { phone.preview = snapshot() }
+        cameraPreviewReady = cameraOpen
     }
 
     private func scheduleArrivals() {
@@ -1107,23 +1111,30 @@ final class GameController: UIViewController {
         let showInputs = !isUsingPanel && recovery == nil
         let atCab = currentDriver != nil
         interact.isHidden = !showInputs || action == nil
-        if let action { interact.setTitle(resistantTrain == nil ? action.title : "Настаивать", for: .normal) }
+        if let action {
+            let title = resistantTrain == nil ? action.title : "Настаивать"
+            if interact.currentTitle != title { interact.setTitle(title, for: .normal) }
+        }
         climb.isHidden = !showInputs || isOnLadder || atCab
         descend.isHidden = !showInputs || isOnLadder || atCab
-        descend.setTitle(stance == .standing ? "Присесть" : stance == .crouching ? "Лечь" : "Встать", for: .normal)
+        let stanceTitle = stance == .standing ? "Присесть" : stance == .crouching ? "Лечь" : "Встать"
+        if descend.currentTitle != stanceTitle { descend.setTitle(stanceTitle, for: .normal) }
         traction.isHidden = !showInputs || !atCab
         brake.isHidden = !showInputs || !atCab
         quickButton.isHidden = !showInputs || phone.quick == nil || isOnLadder
-        quickButton.setImage(phone.quick.flatMap { UIImage(systemName: $0.icon) }, for: .normal)
-        quickButton.accessibilityLabel = phone.quick?.name
+        if quickButton.accessibilityLabel != phone.quick?.name {
+            quickButton.setImage(phone.quick.flatMap { UIImage(systemName: $0.icon) }, for: .normal)
+            quickButton.accessibilityLabel = phone.quick?.name
+        }
         let tip: String?
         if isOnLadder { tip = "Тяни руку к перекладине · стик меняет направление" }
         else if atCab { tip = "Управление составом" }
-        else if let action, case let .fare(station) = action { tip = "Проход  \(station.fare) ₽" }
+        else if let action, case let .fare(station) = action { tip = "Турникет · проход \(station.fare) ₽" }
+        else if let action, case let .inspector(station) = action, station.trackingPassenger { tip = "Контролёр просит билет" }
         else if case .roof = place, risk > 0.38, !roofGrip { tip = "Порывы ветра" }
         else if case .inside = place, train?.doorWarning == true { tip = "Двери закрываются" }
         else { tip = nil }
-        prompt.text = tip
+        if prompt.text != tip { prompt.text = tip }
         prompt.isHidden = tip == nil || !showInputs
         guard isUsingPanel, !packOpen else { return }
         let force = max(0, 14 + (0.5 + 0.5 * sin(elapsed * 0.62 + feet.z * 0.01)) * 16)

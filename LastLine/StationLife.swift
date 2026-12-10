@@ -44,6 +44,7 @@ struct PocketItem: Identifiable, Hashable {
     var id: Tool { tool }
 }
 
+@MainActor
 final class StationLife {
     private struct Find {
         let gear: PocketItem.Tool
@@ -55,9 +56,10 @@ final class StationLife {
     let fare: Int
     private let gateX: Float = 27.5
     private let gateZ: Float
-    private let inspector = RailPerson(coat: 0x304C5B, cap: 0x273342, uniform: true)
+    private let inspector = RailPerson(coat: 0x315066, cap: 0x263645, role: .inspector)
     private let commuter = RailPerson(coat: 0x985D47, cap: 0x5E4E52, shorter: true)
-    private let attendant = RailPerson(coat: 0x675E7C, cap: 0x9A8B83, shorter: true)
+    private let attendant = RailPerson(coat: 0x675E7C, cap: 0x9A8B83, role: .attendant)
+    private let inspectorSign = SCNNode()
     private var gateFlaps: [SCNNode] = []
     private var finds: [Find] = []
     private var paidEntry = false
@@ -103,6 +105,7 @@ final class StationLife {
         }
         for person in [inspector, commuter, attendant] { root.addChildNode(person.node) }
         inspector.pose(at: inspectorRest, angle: -.pi / 2, step: 0)
+        addInspectorSign()
         railBox(root, SCNVector3(gateX + 2.6, 0.43, gateZ + 3.5), SCNVector3(0.64, 0.13, 1.45), body, bevel: 0.04)
         railBox(root, SCNVector3(gateX + 2.9, 0.76, gateZ + 3.5), SCNVector3(0.12, 0.62, 1.45), body)
         attendant.pose(at: SCNVector3(gateX + 2.55, 0.41, gateZ + 3.5), angle: .pi / 2, step: 0)
@@ -119,6 +122,11 @@ final class StationLife {
 
     func update(player: SCNVector3, time: Float, dt: Float) {
         lastTime = time
+        let nearby = abs(player.z - stop.z) < 112 && abs(player.x - gateX) < 125
+        if root.isHidden == nearby { root.isHidden = !nearby }
+        guard nearby else { return }
+        let showInspector = inspectorDistance(player) < 9
+        if inspectorSign.isHidden == showInspector { inspectorSign.isHidden = !showInspector }
         let phase = time.truncatingRemainder(dividingBy: 10)
         let distance = phase < 5 ? (2.5 - phase) * 1.45 : (phase - 7.5) * 1.45
         let target: Float = phase < 5 ? .pi / 2 : -.pi / 2
@@ -130,7 +138,6 @@ final class StationLife {
         let wantsOpen: Float = time < gateUntil ? 1 : 0
         opened += (wantsOpen - opened) * min(1, dt * 9)
         for (index, flap) in gateFlaps.enumerated() { flap.eulerAngles.y = opened * (index == 0 ? -.pi / 2 : .pi / 2) }
-        guard abs(player.z - stop.z) < 105 else { return }
         let destination = trackingPassenger ? player : inspectorRest
         let current = inspector.node.position
         let dx = destination.x - current.x, dz = destination.z - current.z
@@ -180,7 +187,36 @@ final class StationLife {
     }
 
     func inspectorNear(_ point: SCNVector3) -> Bool {
-        hypotf(point.x - inspector.node.position.x, point.z - inspector.node.position.z) < 2.30
+        inspectorDistance(point) < 2.30
+    }
+
+    private func inspectorDistance(_ point: SCNVector3) -> Float {
+        hypotf(point.x - inspector.node.position.x, point.z - inspector.node.position.z)
+    }
+
+    private func addInspectorSign() {
+        let size = CGSize(width: 336, height: 74)
+        let font = UIFont.systemFont(ofSize: 33, weight: .semibold)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            railColor(0x243442).withAlphaComponent(0.94).setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 19).fill()
+            let title = "Контролёр" as NSString
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: railColor(0xFFDE9C)]
+            let width = title.size(withAttributes: attributes).width
+            title.draw(at: CGPoint(x: (size.width - width) / 2, y: 16), withAttributes: attributes)
+        }
+        let surface = SCNMaterial()
+        surface.lightingModel = .constant
+        surface.diffuse.contents = image
+        surface.isDoubleSided = true
+        surface.writesToDepthBuffer = false
+        let panel = SCNPlane(width: 0.88, height: 0.194)
+        panel.materials = [surface]
+        inspectorSign.geometry = panel
+        inspectorSign.position.y = 1.98
+        inspectorSign.constraints = [SCNBillboardConstraint()]
+        inspectorSign.isHidden = true
+        inspector.node.addChildNode(inspectorSign)
     }
 
     func attendantNear(_ point: SCNVector3) -> Bool {
