@@ -24,7 +24,7 @@ jobs:
               plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleDisplayName='Последняя линия', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0', CFBundleVersion='1', CFBundleShortVersionString='0.1', MinimumOSVersion='16.0', UIDeviceFamily=[1,2], LSRequiresIPhoneOS=True, UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
           PY
           plutil -lint Payload/LastLine.app/Info.plist
-          xcrun lipo -verify_arch arm64 Payload/LastLine.app/LastLine
+          xcrun lipo Payload/LastLine.app/LastLine -verify_arch arm64
           codesign --force --sign - Payload/LastLine.app
           codesign --verify Payload/LastLine.app
           zip -qr LastLine.ipa Payload
