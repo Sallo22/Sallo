@@ -152,6 +152,9 @@ final class GameController: UIViewController {
     private var climbUp = true
     private var elapsed: Float = 0
     private var lastTime: CFTimeInterval = 0
+    private let captureMode = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--capture-") }
+    private var captureReady = false
+    private var captureFinished = false
     private var nextReadout: Float = 0
     private var step: Float = 0
     private var isGrounded = true
@@ -191,8 +194,9 @@ final class GameController: UIViewController {
             status.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
         ])
         view.addSubview(cover)
-        let listener = FirstSceneFrame { [weak cover] in
+        let listener = FirstSceneFrame { [weak self, weak cover] in
             DispatchQueue.main.async {
+                self?.captureReady = true
                 guard let cover else { return }
                 UIView.animate(withDuration: 0.20, animations: { cover.alpha = 0 }) { _ in
                     cover.removeFromSuperview()
@@ -253,6 +257,27 @@ final class GameController: UIViewController {
         phone.equipped = nil
         heldItem.childNodes.forEach { $0.removeFromParentNode() }
         phone.announcement = "Северная бухта · посадка на Полюс"
+        if let captureMode {
+            assert(world.floor(at: SCNVector3(70, 2.45, 31)) > 2.4)
+            assert(!world.permits(from: SCNVector3(35.3, 0, Stop.route[1].z - 12), to: SCNVector3(37.8, 0, Stop.route[1].z - 12)))
+            switch captureMode {
+            case "--capture-port":
+                feet = SCNVector3(53, 0.58, Stop.route[1].z - 16.7)
+                yaw = -1.42
+                pitch = 0.02
+                _ = world.switchHarborBeacon()
+            case "--capture-bridge":
+                feet = SCNVector3(15, 2.70, RideVista.bridge.z + 24)
+                yaw = 1.20
+                pitch = -0.07
+                trains[0].redirect(to: Stop.route[1], offset: abs(Stop.route[1].z - RideVista.bridge.z) + 35)
+            default:
+                feet = SCNVector3(68.9, 2.45, 31.7)
+                yaw = 1.19
+                pitch = -0.12
+            }
+            cameraHeight = feet.y + 1.62
+        }
         message("v\(release) · у входа — поезд, за станцией — лесная тропа", duration: 6)
         updateReadouts()
     }
@@ -305,10 +330,10 @@ final class GameController: UIViewController {
     private func configureCamera() {
         viewport.scene = world.scene
         viewport.preferredFramesPerSecond = 30
-        viewport.contentScaleFactor = min(traitCollection.displayScale, 1.5)
+        viewport.contentScaleFactor = min(traitCollection.displayScale, captureMode == nil ? 1.5 : 2.25)
         viewport.isPlaying = true
         viewport.rendersContinuously = true
-        viewport.antialiasingMode = .none
+        viewport.antialiasingMode = captureMode == nil ? .none : .multisampling2X
         viewport.backgroundColor = railColor(0x9FB3C2)
         view.addSubview(viewport)
         eye.camera = SCNCamera()
@@ -968,6 +993,13 @@ final class GameController: UIViewController {
         if case .inside = place { world.setSnowHidden(true) }
         else { world.setSnowHidden(world.indoors(feet)) }
         updateCamera(dt)
+        if captureReady && !captureFinished, let captureMode, elapsed > 1.9 {
+            captureFinished = true
+            if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                let filename = String(captureMode.dropFirst("--capture-".count)) + ".png"
+                try? snapshot().pngData()?.write(to: directory.appendingPathComponent(filename), options: .atomic)
+            }
+        }
         scheduleArrivals()
         if elapsed >= nextReadout {
             nextReadout = elapsed + 0.16
