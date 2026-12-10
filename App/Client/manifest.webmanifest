@@ -1,9 +1,0 @@
-{
-  "name": "Студия «Ладно»",
-  "short_name": "Студия",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#150d22",
-  "theme_color": "#150d22",
-  "icons": [{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]
-}

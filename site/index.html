@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111313"><title>Последняя линия — скачать для iPhone</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:#111313;color:#f5f5ec;font:1rem/1.55 system-ui,sans-serif;padding:24px}main{width:min(100%,410px)}.mark{width:72px;height:72px;display:grid;place-items:center;border-radius:20px;background:#d9ff65;color:#171912;font:900 italic 32px system-ui}h1{font-size:clamp(2.6rem,10vw,4rem);line-height:.96;letter-spacing:-.06em;margin:28px 0 16px}p,li{color:#c6c8c0}button,a.download{font:700 1.12rem system-ui;display:block;text-align:center;border:0;border-radius:16px;background:#d9ff65;color:#13160e;text-decoration:none;padding:18px;width:100%;margin:28px 0 8px}button:disabled{background:#363a33;color:#d0d5c6}a{color:#d9ff65}hr{border:0;border-top:1px solid #383b37;margin:32px 0 20px}ol{padding-left:1.4rem}li{margin:8px 0}h2{font-size:1.15rem}[hidden]{display:none!important}
+</style><main><div class="mark" aria-hidden="true">LL</div><h1>Последняя<br>линия</h1><p>LastLine.ipa · для iPhone</p><a class="download" id="wait" href="https://github.com/Sallo22/Sallo/actions/workflows/lastline-iphone.yml?query=branch%3Amain">Открыть сборку в GitHub</a><a class="download" id="download" href="./LastLine.ipa" download="LastLine.ipa" hidden>Скачать IPA</a><p id="status" role="status">При последней проверке сборка была в очереди GitHub. Страница сама проверяет наличие IPA каждые 30 секунд.</p><hr><h2>Как открыть в GBox</h2><ol><li>Скачай IPA в Safari. Файл появится в папке загрузок.</li><li>В GBox выбери импорт файла и укажи LastLine.ipa из «Файлов».</li><li>После подписи выбери установку в GBox.</li></ol></main>
+<script>
+async function checkFile() {
+ try {
+  const response = await fetch('./LastLine.ipa', {method:'HEAD',cache:'no-store'});
+  if (!response.ok || /text\/html/i.test(response.headers.get('Content-Type') || '')) return;
+  document.querySelector('#wait').hidden = true;
+  document.querySelector('#download').hidden = false;
+  document.querySelector('#status').textContent = 'Файл готов к скачиванию.';
+  clearInterval(timer);
+ } catch {}
+}
+async function refresh() {
+ await checkFile();
+ if (!document.querySelector('#download').hidden) return;
+ try {
+  const runs = await Promise.all([48577757043, 48576598322, 48570858710].map(async id => {
+   const response = await fetch('https://api.github.com/repos/Sallo22/Sallo/actions/runs/' + id, {cache:'no-store'});
+   return response.ok ? response.json() : null;
+  }));
+  const run = runs.find(r => r?.conclusion === 'success') ||
+              runs.find(r => r?.status === 'in_progress') ||
+              runs.find(r => r && r.status !== 'completed') ||
+              runs.find(Boolean);
+  if (!run) return;
+  document.querySelector('#wait').href = 'https://github.com/Sallo22/Sallo/actions/runs/' + run.id;
+  const statusText = run.status === 'completed'
+   ? (run.conclusion === 'success' ? 'Сборка завершена. IPA ещё не опубликован на странице.' : 'Запуск завершился без готового IPA. Подробности доступны в GitHub.')
+   : (run.status === 'in_progress' ? 'GitHub собирает приложение.' : 'GitHub ожидает начала сборки.');
+  if (document.querySelector('#download').hidden) document.querySelector('#status').textContent = statusText;
+ } catch {}
+}
+const timer = setInterval(refresh, 30000);
+refresh();
+</script></html>

@@ -1,0 +1,36 @@
+name: LastLine iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['LastLine/**', '.github/workflows/lastline-iphone.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile device executable and package IPA
+        run: |
+          set -euo pipefail
+          mkdir -p Payload/LastLine.app
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target arm64-apple-ios16.0 LastLine/Game.swift -o Payload/LastLine.app/LastLine
+          python3 - <<'PY'
+          import plistlib
+          with open('Payload/LastLine.app/Info.plist','wb') as f:
+              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleDisplayName='Последняя линия', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0', CFBundleVersion='1', CFBundleShortVersionString='0.1', MinimumOSVersion='16.0', UIDeviceFamily=[1,2], LSRequiresIPhoneOS=True, UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
+          PY
+          plutil -lint Payload/LastLine.app/Info.plist
+          xcrun lipo -verify_arch arm64 Payload/LastLine.app/LastLine
+          codesign --force --sign - Payload/LastLine.app
+          codesign --verify Payload/LastLine.app
+          zip -qr LastLine.ipa Payload
+          unzip -t LastLine.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LastLine-iPhone
+          path: LastLine.ipa
+          if-no-files-found: error
