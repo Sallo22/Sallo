@@ -7,9 +7,7 @@ struct Stop {
 
     static let route = [
         Stop(name: "Северная бухта", z: 0),
-        Stop(name: "Лесное озеро", z: -1_850),
-        Stop(name: "Старый порт", z: -4_580),
-        Stop(name: "Высокий берег", z: -8_120)
+        Stop(name: "Старый порт", z: -8_120)
     ]
 }
 
@@ -81,35 +79,68 @@ final class RailPerson {
     let node = SCNNode()
     private let legs: [SCNNode]
     private let arms: [SCNNode]
+    private let knees: [SCNNode]
+    private let elbows: [SCNNode]
+    private let head = SCNNode()
 
-    init(coat: Int, cap: Int) {
+    init(coat: Int, cap: Int, uniform: Bool = false, shorter: Bool = false) {
         let fabric = railMaterial(coat)
         let trousers = railMaterial(0x2B333C)
         let boots = railMaterial(0x1C242C)
         let skin = railMaterial(0xC59478)
         let hat = railMaterial(cap)
         railBox(node, SCNVector3(0, 1.13, 0), SCNVector3(0.42, 0.64, 0.26), fabric, bevel: 0.065)
-        railBox(node, SCNVector3(0, 1.54, 0), SCNVector3(0.26, 0.27, 0.24), skin, bevel: 0.048)
-        railBox(node, SCNVector3(0, 1.67, -0.01), SCNVector3(0.285, 0.16, 0.27), hat, bevel: 0.044)
+        head.position.y = 1.55
+        node.addChildNode(head)
+        railBox(head, SCNVector3(0, 0, 0), SCNVector3(0.245, 0.265, 0.23), skin, bevel: 0.052)
+        railBox(head, SCNVector3(0, 0.12, -0.01), SCNVector3(0.285, 0.16, 0.27), hat, bevel: 0.044)
+        railBox(head, SCNVector3(0, -0.015, -0.118), SCNVector3(0.042, 0.049, 0.043), skin, bevel: 0.012)
+        railBox(head, SCNVector3(0, -0.074, -0.113), SCNVector3(0.08, 0.022, 0.023), hat, bevel: 0.008)
+        for side: Float in [-1, 1] {
+            railBox(head, SCNVector3(side * 0.055, 0.025, -0.112), SCNVector3(0.034, 0.018, 0.015), boots)
+        }
+        railBox(node, SCNVector3(0, 1.14, -0.135), SCNVector3(0.019, 0.44, 0.016), boots)
+        if uniform {
+            let badge = railMaterial(0xE2B969, metal: 0.45)
+            railBox(node, SCNVector3(0.112, 1.30, -0.14), SCNVector3(0.09, 0.055, 0.023), badge)
+            railBox(head, SCNVector3(0, 0.09, -0.142), SCNVector3(0.26, 0.036, 0.12), hat, bevel: 0.012)
+        } else if coat.isMultiple(of: 2) {
+            railBox(node, SCNVector3(0, 1.14, 0.18), SCNVector3(0.31, 0.42, 0.21), hat, bevel: 0.052)
+        }
+        if shorter { node.scale = SCNVector3(0.90, 0.88, 0.90) }
         railBox(node, SCNVector3(0, 1.408, -0.055), SCNVector3(0.31, 0.10, 0.24), hat, bevel: 0.023)
         var legs: [SCNNode] = []
         var arms: [SCNNode] = []
+        var knees: [SCNNode] = []
+        var elbows: [SCNNode] = []
         for side: Float in [-1, 1] {
             let leg = SCNNode()
             leg.position = SCNVector3(side * 0.112, 0.83, 0)
-            railBox(leg, SCNVector3(0, -0.32, 0), SCNVector3(0.17, 0.65, 0.18), trousers, bevel: 0.028)
-            railBox(leg, SCNVector3(0, -0.75, -0.045), SCNVector3(0.18, 0.15, 0.30), boots, bevel: 0.03)
+            railBox(leg, SCNVector3(0, -0.17, 0), SCNVector3(0.17, 0.36, 0.18), trousers, bevel: 0.028)
+            let knee = SCNNode()
+            knee.position.y = -0.36
+            leg.addChildNode(knee)
+            railBox(knee, SCNVector3(0, -0.17, 0), SCNVector3(0.145, 0.36, 0.16), trousers, bevel: 0.023)
+            railBox(knee, SCNVector3(0, -0.39, -0.045), SCNVector3(0.18, 0.15, 0.30), boots, bevel: 0.03)
+            knees.append(knee)
             node.addChildNode(leg)
             legs.append(leg)
             let arm = SCNNode()
             arm.position = SCNVector3(side * 0.27, 1.34, 0)
-            railBox(arm, SCNVector3(0, -0.25, 0), SCNVector3(0.14, 0.50, 0.17), fabric, bevel: 0.032)
-            railBox(arm, SCNVector3(0, -0.53, 0), SCNVector3(0.12, 0.13, 0.15), hat, bevel: 0.027)
+            railBox(arm, SCNVector3(0, -0.12, 0), SCNVector3(0.14, 0.26, 0.17), fabric, bevel: 0.032)
+            let elbow = SCNNode()
+            elbow.position.y = -0.245
+            arm.addChildNode(elbow)
+            railBox(elbow, SCNVector3(0, -0.12, 0), SCNVector3(0.125, 0.26, 0.148), fabric, bevel: 0.024)
+            railBox(elbow, SCNVector3(0, -0.255, 0), SCNVector3(0.12, 0.13, 0.15), hat, bevel: 0.027)
+            elbows.append(elbow)
             node.addChildNode(arm)
             arms.append(arm)
         }
         self.legs = legs
         self.arms = arms
+        self.knees = knees
+        self.elbows = elbows
     }
 
     func pose(at position: SCNVector3, angle: Float, step: Float) {
@@ -119,6 +150,16 @@ final class RailPerson {
         legs[1].eulerAngles.x = -step
         arms[0].eulerAngles.x = -step * 0.66
         arms[1].eulerAngles.x = step * 0.66
+        knees[0].eulerAngles.x = max(0, -step * 0.92)
+        knees[1].eulerAngles.x = max(0, step * 0.92)
+        elbows[0].eulerAngles.x = -0.13 - max(0, step * 0.37)
+        elbows[1].eulerAngles.x = -0.13 - max(0, -step * 0.37)
+        head.eulerAngles.y = step * 0.14
+    }
+
+    func seated() {
+        for leg in legs { leg.eulerAngles.x = -.pi / 2 }
+        for knee in knees { knee.eulerAngles.x = .pi / 2 }
     }
 }
 
@@ -135,6 +176,9 @@ final class RailWorld {
     let scene = SCNScene()
     let snow = SCNParticleSystem()
     private let snowNode = SCNNode()
+    private var snowBanks: [RailRect] = []
+    private var tracks: [SCNNode] = []
+    private var previousPrint: SCNVector3?
     private let tiles = SCNNode()
     private let tileLength: Float = 155
     private var loadedTiles: [Int: SCNNode] = [:]
@@ -144,7 +188,7 @@ final class RailWorld {
     private var walkers: [Walker] = []
     private let timber = railMaterial(0x5C5955)
     private let ballast = railMaterial(0x525C63)
-    private let powder = railMaterial(0xD2DFE6)
+    private let powder = texturedSnow()
     private let packedSnow = railMaterial(0xB8CCD7)
     private let bark = railMaterial(0x555859)
     private let needles = railMaterial(0x394F55)
@@ -158,6 +202,7 @@ final class RailWorld {
         buildLighting()
         buildTerrain()
         for (index, stop) in Stop.route.enumerated() { buildStation(stop, index: index) }
+        buildLandmarks()
         configureSnow()
         update(around: SCNVector3(12, 0, 18), time: 0)
     }
@@ -177,6 +222,31 @@ final class RailWorld {
         rooms.contains { $0.bounds.contains(point) }
     }
 
+    func clearFootprints() {
+        for print in tracks { print.removeFromParentNode() }
+        tracks.removeAll()
+        previousPrint = nil
+    }
+
+    func traction(at point: SCNVector3) -> Float {
+        if indoors(point) { return 12 }
+        if snowBanks.contains(where: { $0.contains(point) }) { return 2.6 }
+        return floor(at: point) > 0.5 ? 10 : 6
+    }
+
+    func printStep(at position: SCNVector3, heading: Float, phase: Float) {
+        guard floor(at: position) == 0, !indoors(position), abs(position.x) > 9.5 else { return }
+        if let previousPrint, hypotf(previousPrint.x - position.x, previousPrint.z - position.z) < 0.77 { return }
+        previousPrint = position
+        let side: Float = sin(phase) > 0 ? 1 : -1
+        let printPosition = SCNVector3(position.x + cos(heading) * side * 0.13, 0.006,
+                                       position.z - sin(heading) * side * 0.13)
+        let foot = railBox(scene.rootNode, printPosition, SCNVector3(0.145, 0.009, 0.26), packedSnow, bevel: 0.004)
+        foot.eulerAngles.y = heading
+        tracks.append(foot)
+        if tracks.count > 46 { tracks.removeFirst().removeFromParentNode() }
+    }
+
     func update(around player: SCNVector3, time: Float) {
         let tile = Int(floorf(player.z / tileLength))
         if tile != lastTile {
@@ -190,8 +260,11 @@ final class RailWorld {
         let storm = min(1, max(0, -player.z / 7_000))
         let gust = 0.5 + 0.5 * sin(time * 0.92 + player.z * 0.012)
         scene.fogEndDistance = CGFloat(350 - 138 * storm - 32 * gust)
-        snowNode.position = SCNVector3(player.x, player.y + 7, player.z)
-        snow.birthRate = indoors(player) ? 0 : CGFloat(140 + 360 * storm + 65 * gust)
+        let cold = CGFloat(0.30 + storm * 0.27)
+        scene.fogColor = UIColor(red: cold + 0.17, green: cold + 0.24, blue: min(0.96, cold + 0.34), alpha: 1)
+        let shielded = Stop.route.contains { abs($0.z - player.z - 8) < 10 && (13.8...19.5).contains(player.x) }
+        snowNode.position = SCNVector3(player.x, player.y + 6.4, player.z)
+        snow.birthRate = CGFloat((shielded ? 36 : 105) + (shielded ? 80 : 300) * storm + 83 * gust)
         snow.acceleration = SCNVector3(1.0 + 1.65 * gust + storm * 2.8, -0.35, 0.55 + storm)
         for walker in walkers {
             let visible = abs(walker.stop.z - player.z) < 190
@@ -235,6 +308,9 @@ final class RailWorld {
             for side: Float in [-1, 1] {
                 railBox(root, SCNVector3(track + side * 0.73, 0.16, -4_080), SCNVector3(0.085, 0.12, 8_525), metal)
             }
+        }
+        for x: Float in [0, 7] {
+            railBox(root, SCNVector3(x, 4.81, -4_080), SCNVector3(0.041, 0.048, 8_525), metal)
         }
         root.addChildNode(tiles)
     }
@@ -296,7 +372,9 @@ final class RailWorld {
         let group = SCNNode()
         group.position.z = stop.z
         let boards = railMaterial([0x74564B, 0x596568, 0x536576, 0x67636B][index])
-        let markings = railMaterial(0xE2B664)
+        let markings = railMaterial(index == 0 ? 0xE2B664 : 0xD4855C)
+        snowBanks.append(RailRect(x: 12.8, z: stop.z - 16, halfWidth: 3.4, halfLength: 4.8))
+        railBox(group, SCNVector3(12.8, 0.664, -16), SCNVector3(6.7, 0.045, 9.6), railMaterial(0xA7C6DA, rough: 0.19), bevel: 0.06)
         for x: Float in [-13, -3.5, 3.5, 13] {
             let width: Float = abs(x) > 10 ? 7.6 : 2.5
             platforms.append(RailRect(x: x, z: stop.z, halfWidth: width / 2, halfLength: 56))
@@ -384,6 +462,36 @@ final class RailWorld {
         group.addChildNode(signNode)
     }
 
+    private func buildLandmarks() {
+        let root = scene.rootNode
+        let iron = railMaterial(0x724F44, metal: 0.24)
+        let icedWater = railMaterial(0x667F92, metal: 0.18, rough: 0.18)
+        for stop in Stop.route {
+            let z = stop.z
+            for i in 0..<4 {
+                let sign: Float = stop.z == 0 ? 1 : -1
+                let x: Float = 32 + Float(i) * 5 + sign * 2
+                railBox(root, SCNVector3(x, 0.29, z - Float(i) * 9), SCNVector3(2.2, 0.55, 1.7), timber, bevel: 0.07)
+                railBox(root, SCNVector3(x, 0.63, z - Float(i) * 9), SCNVector3(2.2, 0.17, 1.72), powder, bevel: 0.07)
+            }
+        }
+        let harbor = Stop.route[1].z
+        railBox(root, SCNVector3(77, 0.014, harbor), SCNVector3(71, 0.025, 166), icedWater, bevel: 0.008)
+        for x: Float in [57, 78, 99] {
+            railBox(root, SCNVector3(x, 5, harbor - 32), SCNVector3(0.48, 10, 0.53), iron)
+            railBox(root, SCNVector3(x - 5, 10, harbor - 32), SCNVector3(11, 0.37, 0.48), iron)
+            railBox(root, SCNVector3(x - 9, 7.5, harbor - 32), SCNVector3(0.10, 4.7, 0.11), metal)
+        }
+        for id in 0..<12 {
+            let z = -2_100 - Float(id) * 29
+            railBox(root, SCNVector3(0, 5.2, z), SCNVector3(21, 0.43, 0.63), stone, bevel: 0.085)
+            for x: Float in [-10.2, 10.2] {
+                railBox(root, SCNVector3(x, 2.61, z), SCNVector3(0.62, 5.21, 0.64), stone, bevel: 0.058)
+            }
+        }
+        railBox(root, SCNVector3(0, 6.1, -2_260), SCNVector3(24, 1.54, 351), stone, bevel: 0.16)
+    }
+
     private func configureSnow() {
         let flake = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
             UIColor.white.withAlphaComponent(0.85).setFill()
@@ -405,4 +513,26 @@ final class RailWorld {
         snowNode.addParticleSystem(snow)
         scene.rootNode.addChildNode(snowNode)
     }
+}
+
+@MainActor
+private func texturedSnow() -> SCNMaterial {
+    let size = CGSize(width: 128, height: 128)
+    let image = UIGraphicsImageRenderer(size: size).image { context in
+        railColor(0xD2DFE6).setFill()
+        context.fill(CGRect(origin: .zero, size: size))
+        var random = RailRandom(seed: 230)
+        for _ in 0..<900 {
+            let x = CGFloat(random.next() * 128), y = CGFloat(random.next() * 128)
+            let length = CGFloat(0.75 + random.next() * 2.2)
+            railColor(random.next() < 0.42 ? 0xB7CAD9 : 0xF5FAFC).withAlphaComponent(0.32).setFill()
+            context.fill(CGRect(x: x, y: y, width: length, height: length * 0.65))
+        }
+    }
+    let material = railMaterial(0xD2DFE6)
+    material.diffuse.contents = image
+    material.diffuse.wrapS = .repeat
+    material.diffuse.wrapT = .repeat
+    material.diffuse.contentsTransform = SCNMatrix4MakeScale(9, 12, 1)
+    return material
 }

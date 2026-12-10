@@ -1,12 +1,13 @@
 import SceneKit
 
 final class RailTrain {
-    enum Phase { case stopped, closing, running }
+    enum Phase { case stopped, warning, closing, running }
 
     static let floor: Float = 0.99
     static let roof: Float = 3.48
     static let halfWidth: Float = 1.44
     static let halfLength: Float = 37.38
+    static let ladderMask = 1 << 4
     static let cars: [Float] = [-25, 0, 25]
     static let doorways = cars.flatMap { [$0 - 6.8, $0 + 6.8] }
 
@@ -47,7 +48,27 @@ final class RailTrain {
     private var riders: [Rider] = []
     private var shore: [PlatformGuest] = []
     private var settled: [RailPerson] = []
-    private let driver = RailPerson(coat: 0x294456, cap: 0x172C3A)
+    private let driver = RailPerson(coat: 0x294456, cap: 0x172C3A, uniform: true)
+    private var complaint: RailPerson?
+    private var complaintUntil: Float = 0
+    private var spark: SCNNode?
+    private var lastComplaint: Float = -30
+    private var warning: Float = 0
+    private var emergency: Float = 0
+    private var lastArrival = -1
+    private(set) var manual = false
+    var lever: Float = 0
+    var doorWarning: Bool { phase == .warning }
+    var arrivalMinutes: Float { abs(nextStop.z - z) / max(8, speed) / 60 }
+    var wheelJolt: Float { acceleration }
+    var type: String { limit < 90 ? "Электричка" : limit < 180 ? "Региональный" : "Экспресс" }
+    var character: String {
+        switch type {
+        case "Электричка": "Широкие двери, общий салон и мягкий разгон."
+        case "Региональный": "Электропоезд с мягкими сиденьями и тихими тамбурами."
+        default: "Меньше времени в пути. Шум и качка сильнее ощущаются в тамбуре."
+        }
+    }
     private let rearMarker: SCNMaterial
     private let trim: SCNMaterial
     private let steel = railMaterial(0xADBCC6, metal: 0.25, rough: 0.44)
@@ -99,15 +120,90 @@ final class RailTrain {
         return abs(abs(offset) - Self.halfLength) < 0.98 ? (offset < 0 ? -1 : 1) : nil
     }
 
-    func update(_ dt: Float, time: Float) {
+    func removeFromScene() {
+        for guest in shore { guest.person.node.removeFromParentNode() }
+        node.removeFromParentNode()
+    }
+
+    func driverNear(_ player: SCNVector3) -> Bool {
+        abs(player.x - track) < 1.40 && abs(player.z - z - driver.node.position.z) < 2.7
+    }
+
+    func nearDoor(_ player: SCNVector3) -> Bool {
+        abs(abs(player.x - track) - Self.halfWidth) < 0.34
+            && Self.doorways.contains { abs(player.z - z - $0) < 0.82 }
+    }
+
+    func canReachRoofRail(_ player: SCNVector3) -> Bool {
+        Self.cars.contains { abs(player.z - z - $0) < 7.8 } && abs(player.x - track) > 0.64
+    }
+
+    func setManual(_ enabled: Bool) {
+        manual = enabled
+        lever = 0
+        positionDriver()
+    }
+
+    func requestDoor(emergency useEmergency: Bool) {
+        if phase == .stopped {
+            if doorsOpen {
+                phase = .warning
+                warning = 1.5
+            } else { setDoorTravel(1) }
+        } else if useEmergency && phase == .running {
+            emergency = 3.8
+        }
+    }
+
+    func redirect(to destination: Stop, offset: Float) {
+        guard !manual, let index = calls.firstIndex(where: { Stop.route[$0].z == destination.z }) else { return }
+        call = index == 0 ? calls.count - 1 : 0
+        target = index
+        routeDirection = target > call ? 1 : -1
+        node.position.z = destination.z - travelSign * offset
+        speed = min(limit / 3.6 * 0.73, 24)
+        acceleration = 0
+        emergency = 0
+        setDoorTravel(0)
+        phase = .running
+        positionDriver()
+    }
+
+    func react(to player: SCNVector3, time: Float) -> String? {
+        guard time > lastComplaint + 15, emergency > 0 || (manual && abs(acceleration) > 0.79) else { return nil }
+        lastComplaint = time
+        complaintUntil = time + 6
+        complaint?.node.removeFromParentNode()
+        let passenger = RailPerson(coat: 0x785F71, cap: 0x394550, shorter: true)
+        passenger.node.position = SCNVector3(-0.74, Self.floor, min(32, max(-32, player.z - z - 3.8)))
+        node.addChildNode(passenger.node)
+        complaint = passenger
+        if emergency > 0 { return "Пассажир · Зачем открыли дверь на ходу?" }
+        return acceleration < 0 ? "Пассажир · Полегче с тормозом!" : "Пассажир · Дайте людям взяться за поручни!"
+    }
+
+    func update(_ dt: Float, time: Float, player: SCNVector3? = nil) {
+        let blocked = player.map(nearDoor) ?? false
         switch phase {
         case .stopped:
             dwell -= dt
             dwellElapsed += dt
             setDoorTravel(min(1, doorTravel + dt * 0.88))
             updatePassengers(time: time)
-            if dwell <= 0 { phase = .closing }
+            if (manual ? lever > 0.12 : dwell <= 0) {
+                phase = .warning
+                warning = 1.7
+            }
+        case .warning:
+            warning -= dt
+            if warning <= 0 { phase = .closing }
         case .closing:
+            if blocked {
+                phase = .stopped
+                dwell = max(dwell, 3.2)
+                lever = 0
+                return
+            }
             setDoorTravel(max(0, doorTravel - dt * 0.79))
             if doorTravel == 0 { phase = .running }
         case .running:
@@ -120,7 +216,18 @@ final class RailTrain {
             let brakeSpeed = min(approachBrake, max(0.14, distanceLeft * 0.68))
             let desired = min(cruise, min(approach, brakeSpeed))
             let traction = 0.57 + 0.42 * max(0, 1 - speed / (limit / 3.6))
-            let required = max(-1.17, min(traction, (desired - speed) * 1.22))
+            let demand: Float
+            if emergency > 0 {
+                emergency = max(0, emergency - dt)
+                setDoorTravel(min(1, doorTravel + dt * 1.6))
+                demand = -1.32
+            } else {
+                setDoorTravel(max(0, doorTravel - dt * 0.92))
+                let requested = lever > 0 ? lever * traction : lever * 1.30 - 0.045
+                let safety = (min(cruise, brakeSpeed) - speed) * 1.22
+                demand = manual ? min(requested, safety) : (desired - speed) * 1.22
+            }
+            let required = max(-1.32, min(traction, demand))
             acceleration += max(-0.74 * dt, min(0.74 * dt, required - acceleration))
             let previous = speed
             speed = max(0, speed + acceleration * dt)
@@ -130,6 +237,25 @@ final class RailTrain {
                 arrive()
             } else {
                 node.position.z += travelSign * travel
+            }
+        }
+        if let spark {
+            let pulse = (time + track * 0.13).truncatingRemainder(dividingBy: 8.7)
+            spark.opacity = speed > 16 && pulse > 8.58 ? CGFloat((8.70 - pulse) / 0.12) : 0
+        }
+        if let complaint {
+            if time >= complaintUntil {
+                complaint.node.isHidden = true
+            } else if let player {
+                let current = complaint.node.position
+                let dx = min(0.65, max(-0.65, player.x - track)) - current.x
+                let dz = player.z - z - current.z
+                let length = hypotf(dx, dz)
+                if length > 0.90 {
+                    let stride = dt * min(2, length)
+                    complaint.pose(at: SCNVector3(current.x + stride * dx / length, Self.floor, current.z + stride * dz / length),
+                                   angle: atan2f(-dx, -dz), step: sin(time * 10) * 0.43)
+                }
             }
         }
         for guest in shore {
@@ -143,12 +269,14 @@ final class RailTrain {
     private func arrive() {
         speed = 0
         acceleration = 0
+        lever = 0
+        emergency = 0
         call = target
         if call == 0 || call == calls.count - 1 { routeDirection *= -1 }
         target = call + routeDirection
         phase = .stopped
         dwellElapsed = 0
-        dwell = limit <= 90 ? 30 : 23
+        dwell = limit <= 90 ? 22 : 18
         positionDriver()
         planPassengers()
     }
@@ -169,12 +297,13 @@ final class RailTrain {
             guest.person.node.removeFromParentNode()
             return true
         }
+        lastArrival += 1
         let locations: [Float] = [-18.2, 6.8, 18.2, 31.8]
         let coats = [0x6B7E85, 0xB07854, 0x576786, 0x657659]
         riders = locations.enumerated().map { index, door in
-            let person = RailPerson(coat: coats[(index + call) % coats.count], cap: 0x374852)
+            let person = RailPerson(coat: coats[(index + call + lastArrival) % coats.count], cap: 0x374852)
             node.addChildNode(person.node)
-            return Rider(person: person, door: door, offset: Float(index) * 1.1 + 1.3, boards: index.isMultiple(of: 2))
+            return Rider(person: person, door: door, offset: index.isMultiple(of: 2) ? 5.2 + Float(index) * 0.5 : 1.6 + Float(index) * 0.76, boards: index.isMultiple(of: 2))
         }
         for (index, car) in Self.cars.enumerated() {
             let passenger = RailPerson(coat: coats[(index + 2) % coats.count], cap: 0x48565A)
@@ -192,8 +321,11 @@ final class RailTrain {
             let crossing = rider.boards ? 1 - progress : progress
             let x = 0.63 + 2.51 * crossing
             let y = Self.floor - (Self.floor - 0.65) * min(1, max(0, crossing * 2 - 0.45))
-            let z = rider.door + max(0, abs(crossing - 0.50) - 0.24) * (rider.boards ? 4.7 : -4.7)
-            let yaw: Float = rider.boards ? .pi / 2 : -.pi / 2
+            let bend = max(0, crossing - 0.67) * 2.7
+            let z = rider.door - bend
+            let nextX: Float = rider.boards ? -1 : 1
+            let nextZ: Float = crossing > 0.67 ? -nextX * 0.86 : 0
+            let yaw = atan2f(-nextX, -nextZ)
             rider.person.pose(at: SCNVector3(x, y, z), angle: yaw, step: raw > 0 && raw < 1 ? sin(time * 9) * 0.51 : 0)
             if progress == 1, !rider.boards, let root = node.parent {
                 let world = node.convertPosition(rider.person.node.position, to: root)
@@ -205,7 +337,7 @@ final class RailTrain {
     }
 
     private func positionDriver() {
-        let position = SCNVector3(-0.50, Self.floor, travelSign * (Self.halfLength - 1.13))
+        let position = SCNVector3(manual ? 0.92 : -0.50, Self.floor, travelSign * (Self.halfLength - (manual ? 2.0 : 1.13)))
         driver.pose(at: position, angle: travelSign < 0 ? 0 : .pi, step: 0)
     }
 
@@ -215,7 +347,13 @@ final class RailTrain {
             railBox(body, SCNVector3(0, Self.floor - 0.042, car), SCNVector3(2.81, 0.083, 24.96), cabin)
             railBox(body, SCNVector3(0, 3.33, car), SCNVector3(2.97, 0.30, 24.85), steel, bevel: 0.13)
             railBox(body, SCNVector3(0, 3.173, car), SCNVector3(0.15, 0.04, 20.25), lamp, bevel: 0.022)
-            railBox(body, SCNVector3(0, 3.49, car - 2), SCNVector3(0.76, 0.11, 1.9), dark, bevel: 0.05)
+            railBox(body, SCNVector3(0, 3.52, car - 2), SCNVector3(0.76, 0.16, 1.9), dark, bevel: 0.055)
+            for i in 0..<7 {
+                railBox(body, SCNVector3(0, 3.61, car - 2.65 + Float(i) * 0.20), SCNVector3(0.61, 0.025, 0.046), steel)
+            }
+            for side: Float in [-1, 1] {
+                railBox(body, SCNVector3(side * 0.96, 3.59, car), SCNVector3(0.08, 0.11, 15.6), rearMarker, bevel: 0.026)
+            }
             for side: Float in [-1, 1] {
                 buildSide(car: car, side: side)
                 for z: Float in [-8.9, -7.5, 7.5, 8.9] {
@@ -243,6 +381,21 @@ final class RailTrain {
         for sign: Float in [-1, 1] { buildCab(at: sign * Self.halfLength, sign: sign) }
         node.addChildNode(body.flattenedClone())
         node.addChildNode(driver.node)
+        if limit < 190 { buildCurrentCollector() }
+    }
+
+    private func buildCurrentCollector() {
+        railBox(node, SCNVector3(0, 3.55, -0.65), SCNVector3(0.94, 0.18, 1.7), dark, bevel: 0.05)
+        for side: Float in [-1, 1] {
+            let low = railBox(node, SCNVector3(side * 0.25, 3.88, -0.61), SCNVector3(0.07, 0.64, 0.08), rearMarker)
+            low.eulerAngles.x = side * 0.69
+            let high = railBox(node, SCNVector3(side * 0.25, 4.35, -0.61), SCNVector3(0.07, 0.62, 0.08), rearMarker)
+            high.eulerAngles.x = -side * 0.69
+        }
+        railBox(node, SCNVector3(0, 4.73, -0.61), SCNVector3(1.02, 0.065, 0.22), steel)
+        let glow = railMaterial(0xDBF6FF, light: 0xFFFFFF)
+        spark = railBox(node, SCNVector3(0.04, 4.79, -0.61), SCNVector3(0.17, 0.16, 0.09), glow, bevel: 0.055)
+        spark?.opacity = 0
     }
 
     private func buildSide(car: Float, side: Float) {
@@ -290,10 +443,12 @@ final class RailTrain {
         railBox(body, SCNVector3(-0.49, 1.73, end - sign * 0.54), SCNVector3(0.46, 0.03, 0.16), lamp)
         for side: Float in [-1, 1] {
             railBox(body, SCNVector3(side * 0.99, 1.34, end + sign * 0.12), SCNVector3(0.33, 0.19, 0.11), lamp, bevel: 0.038)
-            railBox(body, SCNVector3(0.62 + side * 0.24, 1.88, end + sign * 0.16), SCNVector3(0.065, 2.9, 0.07), rearMarker)
+            railBox(body, SCNVector3(0.62 + side * 0.24, 2.13, end + sign * 0.16), SCNVector3(0.065, 3.48, 0.07), rearMarker)
         }
-        for step in 0..<9 {
-            railBox(body, SCNVector3(0.62, 0.55 + Float(step) * 0.34, end + sign * 0.16), SCNVector3(0.47, 0.06, 0.076), rearMarker)
+        for step in 0..<11 {
+            let bar = railBox(node, SCNVector3(0.62, 0.55 + Float(step) * 0.34, end + sign * 0.19),
+                              SCNVector3(0.47, 0.093, 0.095), rearMarker, bevel: 0.018)
+            bar.categoryBitMask = Self.ladderMask | 1
         }
     }
 }
