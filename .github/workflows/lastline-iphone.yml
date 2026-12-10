@@ -17,7 +17,7 @@ jobs:
           set -euo pipefail
           mkdir -p Payload/LastLine.app
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
-          xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target arm64-apple-ios16.0 LastLine/Game.swift -o Payload/LastLine.app/LastLine
+          xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target arm64-apple-ios16.0 LastLine/*.swift -o Payload/LastLine.app/LastLine
           python3 - <<'PY'
           import plistlib
           with open('Payload/LastLine.app/Info.plist','wb') as f:
