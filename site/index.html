@@ -7,7 +7,7 @@
   <div class="mark" aria-hidden="true">LL</div>
   <h1>Последняя<br>линия</h1>
   <p>LastLine.ipa · для iPhone</p>
-  <a class="download" href="./LastLine.ipa?v=0e0e15f06b6b" download="LastLine.ipa">Скачать IPA</a>
+  <a class="download" id="download-ipa" href="./LastLine.ipa?v=__IPA_VERSION__" download="LastLine.ipa">Скачать IPA</a>
   <hr>
   <h2>Как открыть в GBox</h2>
   <ol>
@@ -16,4 +16,13 @@
     <li>Подпиши приложение и нажми «Установить» в GBox.</li>
   </ol>
 </main>
+<script type="application/octet-stream" id="ipa-data">__IPA_BASE64__</script>
+<script>
+  const encoded = document.querySelector('#ipa-data').textContent.trim();
+  if (encoded !== '__IPA_' + 'BASE64__') {
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    const file = new Blob([bytes], { type: 'application/octet-stream' });
+    document.querySelector('#download-ipa').href = URL.createObjectURL(file);
+  }
+</script>
 </html>
