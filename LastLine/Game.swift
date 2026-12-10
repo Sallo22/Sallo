@@ -54,6 +54,7 @@ final class GameController: UIViewController {
     private let descend = UIButton(type: .system)
     private let phoneButton = UIButton(type: .system)
     private let phone = RidePhoneState()
+    private let release = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     private var phoneHost: UIHostingController<RidePhone>?
     private var trains: [RailTrain] = []
     private var place = Place.ground
@@ -547,7 +548,7 @@ final class GameController: UIViewController {
         let onBoard = place.train != nil
         let stationLine = atStation ? station.name : String(format: "%.1f км от Северной бухты", distance)
         let speedLine = onBoard ? String(format: "%@  ·  %.1f км/ч", train?.name ?? "Поезд", kmh) : "Свободное исследование"
-        let readout = "  \(stationLine)\n  \(speedLine)"
+        let readout = "  \(stationLine) · v\(release)\n  \(speedLine)"
         if status.text != readout { status.text = readout }
         var instructions: String?
         let ladderControls: Bool
