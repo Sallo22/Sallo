@@ -26,12 +26,24 @@ final class GameController: UIViewController {
         }
     }
 
+    private enum Hand: Int { case left, right }
+
+    private struct Reach {
+        let hand: Hand
+        let started: Float
+        let from: Float
+        let to: Float
+        let oldGrip: Float
+        let newGrip: Float
+    }
+
     private let world = RailWorld()
     private let viewport = SCNView()
     private let eye = SCNNode()
     private let hands = SCNNode()
     private let leftHand = SCNNode()
     private let rightHand = SCNNode()
+    private var ladderHands: [SCNNode] = []
     private let beam = SCNNode()
     private let thumbPad = UIView()
     private let thumb = UIView()
@@ -51,7 +63,14 @@ final class GameController: UIViewController {
     private var pitch: Float = 0
     private var verticalSpeed: Float = 0
     private var movement = CGPoint.zero
-    private var climbDirection: Float = 0
+    private var walkingVelocity = SIMD2<Float>.zero
+    private var gaitStrength: Float = 0
+    private var impact: Float = 0
+    private var fallDrift: Float = 0
+    private var ladderDirection: Float = 1
+    private var gripHeights: [Float] = [0.55, 0.89]
+    private var lastGrip: Hand?
+    private var reach: Reach?
     private var elapsed: Float = 0
     private var lastTime: CFTimeInterval = 0
     private var nextReadout: Float = 0
@@ -109,6 +128,8 @@ final class GameController: UIViewController {
     private func configureCamera() {
         viewport.scene = world.scene
         viewport.preferredFramesPerSecond = 60
+        viewport.isPlaying = true
+        viewport.rendersContinuously = true
         viewport.antialiasingMode = .multisampling2X
         viewport.backgroundColor = railColor(0x9FB3C2)
         view.addSubview(viewport)
@@ -132,6 +153,10 @@ final class GameController: UIViewController {
             railBox(arm, SCNVector3(0, 0.008, -0.064), SCNVector3(0.071, 0.057, 0.105), mitten, bevel: 0.027)
             railBox(arm, SCNVector3(-side * 0.035, -0.012, -0.056), SCNVector3(0.03, 0.036, 0.05), mitten, bevel: 0.013)
             hands.addChildNode(arm)
+            let grip = arm.clone()
+            grip.isHidden = true
+            world.scene.rootNode.addChildNode(grip)
+            ladderHands.append(grip)
         }
         beam.light = SCNLight()
         beam.light?.type = .spot
@@ -180,11 +205,11 @@ final class GameController: UIViewController {
             button.layer.cornerRadius = 15
             view.addSubview(button)
         }
-        climb.addTarget(self, action: #selector(startClimb), for: .touchDown)
-        descend.addTarget(self, action: #selector(startDescent), for: .touchDown)
         for button in [climb, descend] {
-            button.addTarget(self, action: #selector(stopClimb), for: [.touchCancel, .touchUpInside, .touchUpOutside, .touchDragExit])
+            button.titleLabel?.font = .monospacedSystemFont(ofSize: 22, weight: .bold)
         }
+        climb.addTarget(self, action: #selector(leftAction), for: .touchDown)
+        descend.addTarget(self, action: #selector(rightAction), for: .touchDown)
         phoneButton.setImage(UIImage(systemName: "iphone"), for: .normal)
         phoneButton.accessibilityLabel = "Телефон"
         phoneButton.addTarget(self, action: #selector(togglePhone), for: .touchUpInside)
@@ -200,7 +225,6 @@ final class GameController: UIViewController {
             phoneButton.setImage(UIImage(systemName: "iphone"), for: .normal)
         } else {
             movement = .zero
-            climbDirection = 0
             updateReadouts()
             let host = UIHostingController(rootView: RidePhone(state: phone))
             host.view.backgroundColor = .clear
@@ -233,27 +257,49 @@ final class GameController: UIViewController {
         gesture.setTranslation(.zero, in: lookArea)
     }
 
-    @objc private func startClimb() {
-        if case .ladder = place {
-            climbDirection = 1
-        } else if case .ground = place, isGrounded {
-            if let (train, end) = nearbyLadder() { mount(train, end: end, direction: 1) }
-            else {
-                verticalSpeed = 4.1
-                isGrounded = false
+    @objc private func leftAction() { handle(.left) }
+    @objc private func rightAction() { handle(.right) }
+
+    private func handle(_ hand: Hand) {
+        guard phoneHost == nil else { return }
+        switch place {
+        case .ladder:
+            if abs(movement.y) > 0.38 { ladderDirection = movement.y > 0 ? -1 : 1 }
+        case .ground:
+            guard isGrounded else { return }
+            guard let (train, end) = nearbyLadder() else {
+                if hand == .left { jump() }
+                return
             }
-        }
-    }
-
-    @objc private func startDescent() {
-        if case .ladder = place {
-            climbDirection = -1
-        } else if case let .roof(train) = place, let end = train.ladderNear(feet) {
+            mount(train, end: end, direction: 1)
+        case let .roof(train):
+            guard isGrounded else { return }
+            guard let end = train.ladderNear(feet) else {
+                if hand == .left { jump() }
+                return
+            }
             mount(train, end: end, direction: -1)
+        case .inside:
+            if hand == .left, isGrounded { jump() }
+            return
         }
+        guard reach == nil, hand != lastGrip else { return }
+        let nextHeight = feet.y + ladderDirection * 0.34
+        let targetGrip = rung(near: nextHeight + (ladderDirection > 0 ? 1.37 : 0.84))
+        reach = Reach(hand: hand, started: elapsed, from: feet.y, to: nextHeight,
+                      oldGrip: gripHeights[hand.rawValue], newGrip: targetGrip)
+        lastGrip = hand
+        updateReadouts()
     }
 
-    @objc private func stopClimb() { climbDirection = 0 }
+    private func jump() {
+        verticalSpeed = 4.25
+        isGrounded = false
+    }
+
+    private func rung(near height: Float) -> Float {
+        0.55 + min(8, max(0, ((height - 0.55) / 0.34).rounded())) * 0.34
+    }
 
     private func nearbyLadder() -> (RailTrain, Float)? {
         for train in trains where train.isAtPlatform {
@@ -265,8 +311,14 @@ final class GameController: UIViewController {
     private func mount(_ train: RailTrain, end: Float, direction: Float) {
         place = .ladder(train, end)
         feet.x = train.track + 0.62
-        feet.z = train.z + end * (RailTrain.halfLength + 0.37)
-        climbDirection = direction
+        feet.z = train.z + end * (RailTrain.halfLength + 0.48)
+        ladderDirection = direction
+        verticalSpeed = 0
+        walkingVelocity = .zero
+        lastGrip = nil
+        reach = nil
+        gripHeights = [rung(near: feet.y + 0.94), rung(near: feet.y + 1.22)]
+        pitch = min(pitch, -0.20)
     }
 
     @objc private func frame(_ link: CADisplayLink) {
@@ -282,7 +334,7 @@ final class GameController: UIViewController {
             moveOnLadder(train, end: end, dt: dt)
         } else {
             walkWithCollisions(dt)
-            updateGround(dt)
+            updateElevation(dt)
         }
         world.update(around: feet, time: elapsed)
         if case .inside = place { world.setSnowHidden(true) }
@@ -295,20 +347,27 @@ final class GameController: UIViewController {
     }
 
     private func moveOnLadder(_ train: RailTrain, end: Float, dt: Float) {
+        let heading: Float = end > 0 ? 0 : .pi
+        let difference = atan2f(sin(yaw - heading), cos(yaw - heading))
+        let target = min(0.82, max(-0.82, difference))
+        yaw = heading + difference + (target * 0.35 - difference) * min(1, dt * 13)
+        guard let reach else { return }
+        let progress = min(1, (elapsed - reach.started) / 0.34)
+        let pull = max(0, (progress - 0.28) / 0.72)
+        let ease = pull * pull * (3 - 2 * pull)
         let bottom = world.floor(at: feet)
-        feet.y += climbDirection * dt * 1.49
-        if climbDirection > 0 && feet.y >= RailTrain.roof {
-            feet.y = RailTrain.roof
-            feet.z = train.z + end * (RailTrain.halfLength - 0.32)
+        feet.y = min(RailTrain.roof, max(bottom, reach.from + (reach.to - reach.from) * ease))
+        guard progress >= 1 else { return }
+        gripHeights[reach.hand.rawValue] = reach.newGrip
+        self.reach = nil
+        if reach.to >= RailTrain.roof {
+            feet.z = train.z + end * (RailTrain.halfLength - 0.44)
             place = .roof(train)
-            climbDirection = 0
-        } else if climbDirection < 0 && feet.y <= bottom {
-            feet.y = bottom
-            feet.z += end * 0.28
+            isGrounded = true
+        } else if reach.to <= bottom {
+            feet.z += end * 0.30
             place = .ground
             isGrounded = true
-            verticalSpeed = 0
-            climbDirection = 0
         }
     }
 
@@ -320,13 +379,18 @@ final class GameController: UIViewController {
         case .inside, .roof: walkingSpeed = 3.25
         default: walkingSpeed = world.indoors(feet) ? 3.6 : 5.3
         }
-        if x != 0 || z != 0 {
-            let dx = (x * cos(yaw) + z * sin(yaw)) * walkingSpeed * dt
-            let dz = (z * cos(yaw) - x * sin(yaw)) * walkingSpeed * dt
-            if dx != 0 { move(to: SCNVector3(feet.x + dx, feet.y, feet.z)) }
-            if dz != 0 { move(to: SCNVector3(feet.x, feet.y, feet.z + dz)) }
-            step += dt * min(1, hypotf(x, z)) * 11.5
-        }
+        let desired = SIMD2<Float>((x * cos(yaw) + z * sin(yaw)) * walkingSpeed,
+                                   (z * cos(yaw) - x * sin(yaw)) * walkingSpeed)
+        walkingVelocity += (desired - walkingVelocity) * min(1, dt * (isGrounded ? 9 : 3.3))
+        let previous = feet
+        let dx = walkingVelocity.x * dt
+        let dz = walkingVelocity.y * dt
+        if abs(dx) > 0.0001 { move(to: SCNVector3(feet.x + dx, feet.y, feet.z)) }
+        if abs(dz) > 0.0001 { move(to: SCNVector3(feet.x, feet.y, feet.z + dz)) }
+        let travelled = hypotf(feet.x - previous.x, feet.z - previous.z)
+        let pace = isGrounded ? min(1, travelled / (walkingSpeed * dt)) : 0
+        gaitStrength += (pace - gaitStrength) * min(1, dt * 12)
+        step += travelled * 3.4
     }
 
     private func move(to destination: SCNVector3) {
@@ -344,8 +408,9 @@ final class GameController: UIViewController {
         case let .roof(train):
             if !train.containsBody(destination) {
                 place = .ground
+                if isGrounded { verticalSpeed = 0 }
                 isGrounded = false
-                verticalSpeed = 0
+                fallDrift = train.speed * train.travelSign
             }
         case .ground:
             guard world.permits(destination) else { return }
@@ -364,13 +429,23 @@ final class GameController: UIViewController {
         feet.z = destination.z
     }
 
-    private func updateGround(_ dt: Float) {
-        guard case .ground = place else { return }
-        if let train = trains.first(where: { $0.speed > 0.25 && $0.containsBody(feet, margin: 0.03) }), feet.y < RailTrain.roof - 0.10 {
-            let side: Float = feet.x >= train.track ? 1 : -1
-            feet.x = train.track + side * (RailTrain.halfWidth + 0.37)
+    private func updateElevation(_ dt: Float) {
+        let floor: Float
+        switch place {
+        case .inside: floor = RailTrain.floor
+        case .roof: floor = RailTrain.roof
+        case .ground:
+            if !isGrounded && abs(fallDrift) > 0.02 {
+                let proposed = SCNVector3(feet.x, feet.y, feet.z + fallDrift * dt)
+                if world.permits(proposed) { feet.z = proposed.z }
+            }
+            if let train = trains.first(where: { $0.speed > 0.25 && $0.containsBody(feet, margin: 0.03) }), feet.y < RailTrain.roof - 0.10 {
+                let side: Float = feet.x >= train.track ? 1 : -1
+                feet.x = train.track + side * (RailTrain.halfWidth + 0.37)
+            }
+            floor = world.floor(at: feet)
+        case .ladder: return
         }
-        let floor = world.floor(at: feet)
         if isGrounded {
             if feet.y - floor > 0.11 { isGrounded = false }
             else { feet.y = floor }
@@ -379,17 +454,25 @@ final class GameController: UIViewController {
         let previous = feet.y
         verticalSpeed -= 9.81 * dt
         feet.y += verticalSpeed * dt
-        if verticalSpeed <= 0, previous >= RailTrain.roof,
-           let train = trains.first(where: { $0.containsBody(feet) }), feet.y <= RailTrain.roof {
-            place = .roof(train)
-            feet.y = RailTrain.roof
-            verticalSpeed = 0
-            isGrounded = true
-        } else if feet.y <= floor, verticalSpeed <= 0 {
-            feet.y = floor
-            verticalSpeed = 0
-            isGrounded = true
+        if case .inside = place, feet.y > 1.47 {
+            feet.y = 1.47
+            verticalSpeed = min(0, verticalSpeed)
         }
+        if case .ground = place, verticalSpeed <= 0, previous >= RailTrain.roof, feet.y <= RailTrain.roof,
+           let train = trains.first(where: { $0.containsBody(feet) }) {
+            place = .roof(train)
+            land(on: RailTrain.roof)
+        } else if feet.y <= floor, verticalSpeed <= 0 {
+            land(on: floor)
+        }
+    }
+
+    private func land(on floor: Float) {
+        impact = min(0.13, abs(verticalSpeed) * 0.013)
+        feet.y = floor
+        verticalSpeed = 0
+        fallDrift = 0
+        isGrounded = true
     }
 
     private func updateCamera(_ dt: Float) {
@@ -403,30 +486,56 @@ final class GameController: UIViewController {
         }
         let wind = exposure * (0.18 + gust * 0.83 + speed * 0.023)
         let railRumble = min(1, speed / 70)
-        let stride = hypotf(Float(movement.x), Float(movement.y))
-        let bob = sin(step) * stride * 0.026
+        let bob = sin(step * 2) * gaitStrength * 0.030
+        impact *= max(0, 1 - dt * 11)
         let vibration = sin(elapsed * (15 + speed * 0.30)) * (0.004 + railRumble * 0.014)
-        let height = feet.y + 1.62
+        let height = feet.y + (isOnLadder ? 1.34 : 1.62)
         cameraHeight += (height - cameraHeight) * min(1, dt * 15)
-        eye.position = SCNVector3(feet.x, cameraHeight + bob + vibration, feet.z)
+        eye.position = SCNVector3(feet.x, cameraHeight + bob + vibration - impact, feet.z)
         eye.eulerAngles = SCNVector3(pitch + wind * sin(elapsed * 10) * 0.005, yaw,
                                      wind * sin(elapsed * 7.4) * 0.009)
-        let ladderMotion: Float
-        if case .ladder = place { ladderMotion = climbDirection == 0 ? 0.38 : 0.56 + 0.2 * sin(elapsed * 10) }
-        else { ladderMotion = 0 }
-        hands.isHidden = phoneHost != nil
+        hands.isHidden = phoneHost != nil || isOnLadder
         let shake = wind * 0.014 + railRumble * 0.006
         for (index, hand) in [leftHand, rightHand].enumerated() {
             let side: Float = index == 0 ? -1 : 1
             let wave = elapsed * 18 + side * 1.4
-            hand.position = SCNVector3(side * (0.235 - ladderMotion * 0.069) + sin(wave) * shake,
-                                      -0.235 + ladderMotion * 0.25 + sin(wave * 0.67) * shake + bob * side,
-                                      -0.45 - ladderMotion * 0.12 + cos(wave) * shake * 0.67)
+            let swing = sin(step + (index == 0 ? 0 : .pi)) * gaitStrength
+            hand.position = SCNVector3(side * 0.235 + sin(wave) * shake,
+                                      -0.235 + sin(wave * 0.67) * shake + swing * 0.044 + impact * 0.42,
+                                      -0.45 + cos(wave) * shake * 0.67 - swing * 0.052)
             hand.eulerAngles.z = side * (0.22 + wind * 0.041) + sin(wave * 0.83) * shake * 2.9
+            hand.eulerAngles.x = -0.2 + swing * 0.27
         }
+        updateLadderHands()
         beam.light?.intensity = phone.flashlight ? 2_500 : 0
         let field: CGFloat = phone.binoculars ? 34 : 72
         if let camera = eye.camera { camera.fieldOfView += (field - camera.fieldOfView) * CGFloat(min(1, dt * 12)) }
+    }
+
+    private var isOnLadder: Bool {
+        if case .ladder = place { return true }
+        return false
+    }
+
+    private func updateLadderHands() {
+        guard case let .ladder(train, end) = place, phoneHost == nil else {
+            for hand in ladderHands { hand.isHidden = true }
+            return
+        }
+        for (index, hand) in ladderHands.enumerated() {
+            let side: Float = (index == 0 ? -1 : 1) * end
+            var height = gripHeights[index]
+            var lift: Float = 0
+            if let reach, reach.hand.rawValue == index {
+                let progress = min(1, (elapsed - reach.started) / 0.22)
+                height = reach.oldGrip + (reach.newGrip - reach.oldGrip) * progress
+                lift = sin(progress * .pi) * 0.21
+            }
+            hand.isHidden = height - feet.y < 0.16
+            hand.position = SCNVector3(train.track + 0.62 + side * 0.20, height,
+                                       train.z + end * (RailTrain.halfLength + 0.24 + lift))
+            hand.eulerAngles = SCNVector3(-0.28, end > 0 ? 0 : .pi, -side * 0.17)
+        }
     }
 
     private func updateReadouts() {
@@ -441,32 +550,34 @@ final class GameController: UIViewController {
         let readout = "  \(stationLine)\n  \(speedLine)"
         if status.text != readout { status.text = readout }
         var instructions: String?
-        var ascent: String?
-        var descent: String?
+        let ladderControls: Bool
         switch place {
         case .ground:
-            if nearbyLadder() != nil {
-                instructions = "Удерживай ↑, чтобы подняться"
-                ascent = "arrow.up"
-            } else {
-                if let train, train.doorsOpen { instructions = "Двери открыты · зайди в вагон пешком" }
-                else if elapsed < 13 { instructions = "Слева ходьба · справа обзор" }
-                ascent = "arrow.up.circle"
-            }
+            ladderControls = nearbyLadder() != nil
+            if ladderControls { instructions = "Перехватывай перекладины Л и П по очереди" }
+            else if let train, train.doorsOpen { instructions = "Двери открыты · зайди в вагон пешком" }
+            else if elapsed < 13 { instructions = "Слева ходьба · справа обзор" }
         case .inside:
+            ladderControls = false
             if train?.doorsOpen == true { instructions = "Двери открыты" }
         case let .roof(train):
-            if train.ladderNear(feet) != nil {
-                instructions = "Удерживай ↓, чтобы спуститься"
-                descent = "arrow.down"
-            }
+            ladderControls = train.ladderNear(feet) != nil
+            if ladderControls { instructions = "Л или П, чтобы начать спуск" }
         case .ladder:
-            instructions = "Отпусти кнопку, чтобы остановиться"
-            ascent = "arrow.up"
-            descent = "arrow.down"
+            ladderControls = true
+            instructions = ladderDirection > 0 ? "Л / П по очереди · вниз на стике для спуска"
+                : "Л / П по очереди · вверх на стике для подъёма"
         }
-        showControl(climb, icon: ascent, description: ascent == "arrow.up" ? "Подняться" : "Прыжок")
-        showControl(descend, icon: descent, description: "Спуститься")
+        showControl(climb, grip: ladderControls ? .left : nil)
+        showControl(descend, grip: .right)
+        descend.isHidden = !ladderControls || phoneHost != nil
+        if isOnLadder {
+            climb.alpha = lastGrip == .left ? 0.47 : 1
+            descend.alpha = lastGrip == .right ? 0.47 : 1
+        } else {
+            climb.alpha = 1
+            descend.alpha = 1
+        }
         prompt.text = instructions
         prompt.isHidden = instructions == nil || phoneHost != nil
         if phoneHost != nil {
@@ -483,10 +594,22 @@ final class GameController: UIViewController {
         }
     }
 
-    private func showControl(_ button: UIButton, icon: String?, description: String) {
-        button.isHidden = icon == nil || phoneHost != nil
-        guard button.accessibilityLabel != description, let icon else { return }
-        button.setImage(UIImage(systemName: icon), for: .normal)
+    private func showControl(_ button: UIButton, grip: Hand?) {
+        button.isHidden = phoneHost != nil
+        let description: String
+        switch grip {
+        case .left: description = "Левая рука"
+        case .right: description = "Правая рука"
+        case nil: description = "Прыжок"
+        }
+        guard button.accessibilityLabel != description else { return }
         button.accessibilityLabel = description
+        if let grip {
+            button.setImage(nil, for: .normal)
+            button.setTitle(grip == .left ? "Л" : "П", for: .normal)
+        } else {
+            button.setTitle(nil, for: .normal)
+            button.setImage(UIImage(systemName: "arrow.up.circle"), for: .normal)
+        }
     }
 }

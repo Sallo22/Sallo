@@ -115,7 +115,9 @@ final class RailTrain {
             let distanceFromStop = abs(currentStop.z - z)
             let cruise = (limit - 2.2 + sin(time * 0.12 + track) * 2.2) / 3.6
             let approach = 10 + distanceFromStop * 0.25
-            let brakeSpeed = sqrt(2 * 0.94 * max(0, distanceLeft - 0.11))
+            let anticipatedDistance = max(0, distanceLeft - speed * 0.80)
+            let approachBrake = sqrt(2 * 0.82 * anticipatedDistance)
+            let brakeSpeed = min(approachBrake, max(0.14, distanceLeft * 0.68))
             let desired = min(cruise, min(approach, brakeSpeed))
             let traction = 0.57 + 0.42 * max(0, 1 - speed / (limit / 3.6))
             let required = max(-1.17, min(traction, (desired - speed) * 1.22))
