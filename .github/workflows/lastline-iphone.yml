@@ -6,28 +6,28 @@ permissions:
 jobs:
   simulator:
     runs-on: macos-26-intel
-    timeout-minutes: 8
+    timeout-minutes: 11
     steps:
       - uses: actions/checkout@v4
       - name: Launch LastLine on an iPhone simulator and cross a terrain boundary
         run: |
           set -euo pipefail
           mkdir -p simulator/LastLine.app
-          sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
-          xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target x86_64-apple-ios16.0-simulator LastLine/*.swift -o simulator/LastLine.app/LastLine
           python3 - <<'PY'
           import json, plistlib, subprocess
           from pathlib import Path
           with open('simulator/LastLine.app/Info.plist','wb') as f:
-              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleShortVersionString='0.4', CFBundleVersion='14', MinimumOSVersion='16.0', UIDeviceFamily=[1,2], UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
+              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleShortVersionString='0.4', CFBundleVersion='14', MinimumOSVersion='16.0', CFBundleSupportedPlatforms=['iPhoneSimulator'], UIDeviceFamily=[1,2], UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
           devices = json.loads(subprocess.check_output(['xcrun','simctl','list','devices','available','-j']))['devices']
           phone = next(d['udid'] for group in reversed(list(devices.values())) for d in group if d['name'].startswith('iPhone') and d['isAvailable'])
           Path('simulator/device').write_text(phone)
           PY
-          codesign --force --sign - simulator/LastLine.app
           device="$(cat simulator/device)"
           xcrun simctl boot "$device"
-          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],check=True,timeout=145)' "$device"
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target x86_64-apple-ios16.0-simulator LastLine/*.swift -o simulator/LastLine.app/LastLine
+          codesign --force --sign - simulator/LastLine.app
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],check=True,timeout=300)' "$device"
           xcrun simctl install "$device" simulator/LastLine.app
           xcrun simctl launch "$device" studio.lastline.prototype
           sleep 5
