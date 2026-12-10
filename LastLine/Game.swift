@@ -11,6 +11,18 @@ private struct Screen: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: GameController, context: Context) {}
 }
 
+private final class FirstSceneFrame: NSObject, SCNSceneRendererDelegate {
+    private var callback: (() -> Void)?
+
+    init(callback: @escaping () -> Void) { self.callback = callback }
+
+    func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+        guard let callback else { return }
+        self.callback = nil
+        callback()
+    }
+}
+
 final class GameController: UIViewController {
     private enum Place {
         case ground
@@ -65,6 +77,7 @@ final class GameController: UIViewController {
 
     private let world = RailWorld()
     private let viewport = SCNView()
+    private var firstFrame: FirstSceneFrame?
     private let eye = SCNNode()
     private let hands = SCNNode()
     private let leftHand = SCNNode()
@@ -137,12 +150,47 @@ final class GameController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.backgroundColor = railColor(0x263945)
         configureCamera()
         configureControls()
         phone.select = { [weak self] item in self?.equip(item) }
         phone.takePhoto = { [weak self] in self?.photo() }
         phone.share = { [weak self] image in self?.sharePhoto(image) }
         startSession()
+        showSceneLoading()
+    }
+
+    private func showSceneLoading() {
+        let cover = UIView(frame: view.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.backgroundColor = railColor(0x263945)
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.color = railColor(0xE2ECF3)
+        spinner.startAnimating()
+        let label = UILabel()
+        label.text = "Загрузка станции"
+        label.font = .systemFont(ofSize: 16, weight: .semibold)
+        label.textColor = railColor(0xE2ECF3)
+        let status = UIStackView(arrangedSubviews: [spinner, label])
+        status.alignment = .center
+        status.spacing = 12
+        status.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(status)
+        NSLayoutConstraint.activate([
+            status.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            status.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+        ])
+        view.addSubview(cover)
+        let listener = FirstSceneFrame { [weak cover] in
+            DispatchQueue.main.async {
+                guard let cover else { return }
+                UIView.animate(withDuration: 0.20, animations: { cover.alpha = 0 }) { _ in
+                    cover.removeFromSuperview()
+                }
+            }
+        }
+        firstFrame = listener
+        viewport.delegate = listener
     }
 
     private func startSession() {
@@ -206,7 +254,7 @@ final class GameController: UIViewController {
         thumbPad.frame = CGRect(x: safe.minX + 6, y: safe.maxY - 106, width: 98, height: 98)
         thumb.center = CGPoint(x: 49, y: 49)
         climb.frame = CGRect(x: safe.maxX - 56, y: safe.maxY - 65, width: 56, height: 54)
-        descend.frame = CGRect(x: safe.maxX - 118, y: safe.maxY - 65, width: 56, height: 54)
+        descend.frame = CGRect(x: safe.maxX - 140, y: safe.maxY - 65, width: 78, height: 54)
         phoneButton.frame = CGRect(x: safe.maxX - 50, y: safe.minY, width: 50, height: 46)
         bagButton.frame = CGRect(x: safe.maxX - 104, y: safe.minY, width: 47, height: 46)
         menuButton.frame = CGRect(x: safe.maxX - 156, y: safe.minY, width: 46, height: 46)
@@ -347,6 +395,8 @@ final class GameController: UIViewController {
             button.backgroundColor = railColor(0x20333F).withAlphaComponent(0.91)
             button.layer.cornerRadius = 13
             button.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.75
             view.addSubview(button)
         }
         contest.progressTintColor = railColor(0xE2B969)
