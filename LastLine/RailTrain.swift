@@ -51,6 +51,7 @@ final class RailTrain {
     private let driver = RailPerson(coat: 0x294456, cap: 0x172C3A, uniform: true)
     private var complaint: RailPerson?
     private var complaintUntil: Float = 0
+    private var complaintBump = false
     private var spark: SCNNode?
     private var lastComplaint: Float = -30
     private var warning: Float = 0
@@ -76,6 +77,7 @@ final class RailTrain {
     private let cabin = railMaterial(0xA6ACAA, rough: 0.65)
     private let glass = railMaterial(0x96BBCC, metal: 0.05, rough: 0.20)
     private let lamp = railMaterial(0xF9DA9B, light: 0xD5A562)
+    private let doorIndicator = railMaterial(0xDBBB77, light: 0x665238)
     private(set) var speed: Float = 0
 
     var z: Float { node.position.z }
@@ -173,13 +175,23 @@ final class RailTrain {
         guard time > lastComplaint + 15, emergency > 0 || (manual && abs(acceleration) > 0.79) else { return nil }
         lastComplaint = time
         complaintUntil = time + 6
+        complaintBump = manual
         complaint?.node.removeFromParentNode()
-        let passenger = RailPerson(coat: 0x785F71, cap: 0x394550, shorter: true)
+        let second = Int(time).isMultiple(of: 2)
+        let passenger = RailPerson(coat: second ? 0x785F71 : 0x605D4A, cap: 0x394550, shorter: second)
         passenger.node.position = SCNVector3(-0.74, Self.floor, min(32, max(-32, player.z - z - 3.8)))
         node.addChildNode(passenger.node)
         complaint = passenger
         if emergency > 0 { return "Пассажир · Зачем открыли дверь на ходу?" }
         return acceleration < 0 ? "Пассажир · Полегче с тормозом!" : "Пассажир · Дайте людям взяться за поручни!"
+    }
+
+    func passengerBumped(_ player: SCNVector3, time: Float) -> Bool {
+        guard complaintBump, time < complaintUntil, let complaint else { return false }
+        let point = complaint.node.position
+        guard hypotf(player.x - track - point.x, player.z - z - point.z) < 1.10 else { return false }
+        complaintBump = false
+        return true
     }
 
     func update(_ dt: Float, time: Float, player: SCNVector3? = nil) {
@@ -239,6 +251,10 @@ final class RailTrain {
                 node.position.z += travelSign * travel
             }
         }
+        let flash = time.truncatingRemainder(dividingBy: 0.75) < 0.36
+        let signal = doorWarning || phase == .closing ? (flash ? 0xFF9650 : 0x55382B)
+            : doorsOpen ? 0x53AC6A : 0x524538
+        doorIndicator.emission.contents = railColor(signal)
         if let spark {
             let pulse = (time + track * 0.13).truncatingRemainder(dividingBy: 8.7)
             spark.opacity = speed > 16 && pulse > 8.58 ? CGFloat((8.70 - pulse) / 0.12) : 0
@@ -365,10 +381,21 @@ final class RailTrain {
                     wheelNode.eulerAngles.z = .pi / 2
                     body.addChildNode(wheelNode)
                 }
+                if limit < 90 {
+                    for z: Float in [-3.35, 3.35] {
+                        railBox(body, SCNVector3(side * 1.06, 1.43, car + z), SCNVector3(0.57, 0.16, 3.54), trim, bevel: 0.055)
+                        railBox(body, SCNVector3(side * 1.29, 1.72, car + z), SCNVector3(0.15, 0.58, 3.54), trim, bevel: 0.055)
+                    }
+                    continue
+                }
                 for z: Float in [-9.5, -4.4, -2.7, -1.0, 0.7, 2.4, 4.1, 9.1] {
                     railBox(body, SCNVector3(side * 1.015, 1.42, car + z), SCNVector3(0.48, 0.16, 0.82), trim, bevel: 0.045)
                     railBox(body, SCNVector3(side * 1.28, 1.70, car + z), SCNVector3(0.17, 0.60, 0.82), trim, bevel: 0.045)
                     railBox(body, SCNVector3(side * 1.03, 1.17, car + z), SCNVector3(0.10, 0.36, 0.21), dark)
+                    if limit > 180 {
+                        railBox(body, SCNVector3(side * 1.15, 2.86, car + z), SCNVector3(0.26, 0.065, 0.5), lamp, bevel: 0.023)
+                        railBox(body, SCNVector3(side * 0.76, 1.59, car + z + 0.13), SCNVector3(0.055, 0.10, 0.65), dark, bevel: 0.026)
+                    }
                 }
             }
         }
@@ -417,6 +444,7 @@ final class RailTrain {
         for doorway: Float in [-6.8, 6.8] {
             let z = car + doorway
             railBox(body, SCNVector3(x, 3.18, z), SCNVector3(0.15, 0.23, 1.68), trim)
+            railBox(body, SCNVector3(x + side * 0.08, 3.12, z + 0.65), SCNVector3(0.049, 0.095, 0.14), doorIndicator, bevel: 0.02)
             railBox(body, SCNVector3(x + side * 0.16, Self.floor - 0.105, z), SCNVector3(0.32, 0.12, 1.62), dark)
             for direction: Float in [-1, 1] {
                 let center = z + direction * 0.40

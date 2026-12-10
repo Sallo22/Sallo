@@ -611,7 +611,11 @@ final class GameController: UIViewController {
             }
         case .roofRail:
             roofGrip.toggle()
-            if roofGrip { walkingVelocity = .zero; risk *= 0.40 }
+            if roofGrip {
+                walkingVelocity = .zero
+                risk *= 0.40
+                stance = .prone
+            }
             message(roofGrip ? "Держишься" : "Поручень отпущен", duration: 1.1)
         case let .door(train):
             if train.doorsOpen && !train.isAtPlatform { return }
@@ -762,10 +766,10 @@ final class GameController: UIViewController {
         } else { lastWarning = nil }
         if case let .inside(train) = place, let line = train.react(to: feet, time: elapsed) {
             message(line, duration: 3.5)
-            if train.manual && train.speed > 5 {
-                walkingVelocity.x += feet.x < train.track ? 1.05 : -1.05
-                impact = 0.065
-            }
+        }
+        if case let .inside(train) = place, train.passengerBumped(feet, time: elapsed) {
+            walkingVelocity.x += feet.x < train.track ? 1.05 : -1.05
+            impact = 0.065
         }
         for station in stations { station.update(player: feet, time: elapsed, dt: dt) }
         if case let .ladder(train, end) = place {
@@ -1045,6 +1049,11 @@ final class GameController: UIViewController {
             hand.eulerAngles.x = -0.2 + swing * 0.27
             elbows[index].eulerAngles.x = -0.15 - max(0, swing * 0.64) - phoneMotion * 0.67
             wrists[index].eulerAngles.x = 0.05 + swing * 0.18
+            if roofGrip {
+                hand.position = SCNVector3(side * 0.16, -0.22, -0.57)
+                elbows[index].eulerAngles.x = -0.57
+                wrists[index].eulerAngles.x = 0.48
+            }
             if index == 1 {
                 hand.position.x -= phoneMotion * 0.115
                 hand.position.y += phoneMotion * 0.17

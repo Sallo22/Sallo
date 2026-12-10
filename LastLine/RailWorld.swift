@@ -176,6 +176,8 @@ final class RailWorld {
     let scene = SCNScene()
     let snow = SCNParticleSystem()
     private let snowNode = SCNNode()
+    private let sun = SCNNode()
+    private var refreshSky: Float = -1
     private var snowBanks: [RailRect] = []
     private var tracks: [SCNNode] = []
     private var previousPrint: SCNVector3?
@@ -258,6 +260,13 @@ final class RailWorld {
             for id in visible where loadedTiles[id] == nil { buildTile(id) }
         }
         let storm = min(1, max(0, -player.z / 7_000))
+        if time > refreshSky || time < refreshSky - 4 {
+            refreshSky = time + 0.85
+            let dusk = CGFloat(0.50 + 0.5 * sin(time / 221 - 1.1))
+            sun.light?.intensity = 970 - dusk * 510
+            scene.background.contents = UIColor(red: 0.61 - dusk * 0.17, green: 0.70 - dusk * 0.20,
+                                                blue: 0.77 - dusk * 0.12, alpha: 1)
+        }
         let gust = 0.5 + 0.5 * sin(time * 0.92 + player.z * 0.012)
         scene.fogEndDistance = CGFloat(350 - 138 * storm - 32 * gust)
         let cold = CGFloat(0.30 + storm * 0.27)
@@ -291,7 +300,6 @@ final class RailWorld {
         fill.light?.color = railColor(0xC2D3EE)
         fill.light?.intensity = 630
         scene.rootNode.addChildNode(fill)
-        let sun = SCNNode()
         sun.light = SCNLight()
         sun.light?.type = .directional
         sun.light?.color = railColor(0xFFE7CB)
