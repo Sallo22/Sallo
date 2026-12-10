@@ -215,7 +215,7 @@ final class RailTrain {
         acceleration = 0
         emergency = 0
         setDoorTravel(0)
-        phase = .running
+        prepareDeparture()
         positionDriver()
     }
 
@@ -296,7 +296,7 @@ final class RailTrain {
                 return
             }
             setDoorTravel(max(0, doorTravel - dt * 0.79))
-            if doorTravel == 0 { phase = .running }
+            if doorTravel == 0 { prepareDeparture() }
         case .running:
             let distanceLeft = abs(nextStop.z - z)
             let distanceFromStop = abs(currentStop.z - z)
@@ -365,6 +365,16 @@ final class RailTrain {
             var position = guest.startingPoint
             position.z -= progress * 0.78
             guest.person.pose(at: position, angle: 0, step: progress < 9 ? sin(time * 7) * 0.43 : 0)
+        }
+    }
+
+    private func prepareDeparture() {
+        phase = .running
+        // The waiting and alighting actors only use train-local positions during a stop.
+        for rider in riders where rider.person.node.parent === node {
+            if rider.person.node.position.x >= Self.halfWidth - 0.04 {
+                rider.person.node.removeFromParentNode()
+            }
         }
     }
 
