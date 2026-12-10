@@ -44,6 +44,7 @@ final class RidePhoneState: ObservableObject {
     struct Photo: Identifiable {
         let id = UUID()
         let image: UIImage
+        var title: String? = nil
     }
 
     @Published var app = App.map
@@ -53,6 +54,7 @@ final class RidePhoneState: ObservableObject {
     @Published var quick: PocketItem.Tool?
     @Published var equipped: PocketItem.Tool?
     @Published var announcement = ""
+    @Published var discoveries: [String] = []
     @Published var photos: [Photo] = []
     @Published var preview: UIImage?
     var select: (PocketItem.Tool) -> Void = { _ in }
@@ -156,6 +158,9 @@ struct RidePhone: View {
             if !state.announcement.isEmpty {
                 Label(state.announcement, systemImage: "waveform").font(.caption).foregroundStyle(accent)
             }
+            ForEach(state.discoveries, id: \.self) { title in
+                Label(title, systemImage: "mappin.circle.fill").font(.caption)
+            }
         }
     }
 
@@ -200,6 +205,9 @@ struct RidePhone: View {
                 Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill)
                     .frame(height: 107).frame(maxWidth: .infinity).clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+            if let title = state.photos.first(where: { $0.id == selectedPhoto })?.title ?? state.photos.first?.title {
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(accent)
             }
             HStack {
                 Button {

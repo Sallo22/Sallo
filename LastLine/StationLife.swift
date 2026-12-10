@@ -63,6 +63,7 @@ final class StationLife {
     private var gateFlaps: [SCNNode] = []
     private var finds: [Find] = []
     private var paidEntry = false
+    private var solids: [WalkingBarrier] = []
     private var gateUntil: Float = 0
     private var pursuitUntil: Float = 0
     private var caught = false
@@ -102,6 +103,7 @@ final class StationLife {
             railBox(hinge, SCNVector3(0, 0.69, -side * 0.39), SCNVector3(0.09, 0.68, 0.78), glass, bevel: 0.035)
             root.addChildNode(hinge)
             gateFlaps.append(hinge)
+            solids.append(WalkingBarrier(area: RailRect(x: gateX, z: gateZ + side * 0.96, halfWidth: 0.67, halfLength: 0.16), top: 1.06))
         }
         for person in [inspector, commuter, attendant] { root.addChildNode(person.node) }
         inspector.pose(at: inspectorRest, angle: -.pi / 2, step: 0)
@@ -110,6 +112,7 @@ final class StationLife {
         railBox(root, SCNVector3(gateX + 2.9, 0.76, gateZ + 3.5), SCNVector3(0.12, 0.62, 1.45), body)
         attendant.pose(at: SCNVector3(gateX + 2.55, 0.41, gateZ + 3.5), angle: .pi / 2, step: 0)
         attendant.seated()
+        solids.append(WalkingBarrier(area: RailRect(x: gateX + 2.67, z: gateZ + 3.5, halfWidth: 0.39, halfLength: 0.73), top: 1.04))
         let candidates = PocketItem.Tool.allCases.shuffled(using: seed + (port ? 79 : 13))
         let positions = [SCNVector3(12.1, 0.74, stop.z + 20), SCNVector3(22.7, 0.20, stop.z - 25),
                          SCNVector3(13.9, 0.74, stop.z - 38)]
@@ -153,6 +156,13 @@ final class StationLife {
     }
 
     func permits(from old: SCNVector3, to new: SCNVector3) -> Bool {
+        guard abs(new.z - stop.z) < 58 else { return true }
+        guard solids.allSatisfy({ $0.letsThrough(from: old, to: new) }) else { return false }
+        for find in finds {
+            let point = find.node.position
+            let object = WalkingBarrier(area: RailRect(x: point.x, z: point.z, halfWidth: 0.275, halfLength: 0.20), top: point.y + 0.095)
+            if !object.letsThrough(from: old, to: new, padding: 0.14) { return false }
+        }
         guard abs(new.z - stop.z) < 53 else { return true }
         let entering = old.x >= gateX && new.x < gateX
         let exiting = old.x <= gateX && new.x > gateX

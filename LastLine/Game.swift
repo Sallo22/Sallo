@@ -49,19 +49,24 @@ final class GameController: UIViewController {
     private enum Interaction {
         case ladder(RailTrain, Float, Float), letGo, roofRail, driver(RailTrain), door(RailTrain), service(RailTrain)
         case fare(StationLife), inspector(StationLife), attendant, pickup(StationLife, PocketItem.Tool)
+        case destination(StationDetails.Point), traveler(RailPerson.Traveler), seat(RailTrain, SCNVector3), stand
 
         var title: String {
             switch self {
-            case .ladder: "Взяться"
+            case .ladder(_, _, let direction): direction > 0 ? "Взяться за лестницу" : "Спуститься по лестнице"
             case .letGo: "Отпустить"
             case .roofRail: "Поручень"
-            case .driver: "Машинист"
+            case .driver: "Пульт машиниста"
             case .door: "Дверь"
             case .service: "О составе"
             case .fare: "Приложить карту"
             case .inspector: "Контролёр"
             case .attendant: "Поговорить"
             case .pickup(_, let item): "Взять: \(item.name)"
+            case let .destination(point): point.action
+            case let .traveler(profile): "Поговорить · \(profile.name)"
+            case .seat: "Сесть у окна"
+            case .stand: "Встать"
             }
         }
     }
@@ -93,6 +98,10 @@ final class GameController: UIViewController {
     private let quickButton = UIButton(type: .system)
     private let menuButton = UIButton(type: .system)
     private let traction = UIButton(type: .system)
+    private let coast = UIButton(type: .system)
+    private let rungTarget = SCNNode()
+    private var seated: RailTrain?
+    private var visitedVistas: Set<RideVista> = []
     private let brake = UIButton(type: .system)
     private let contest = UIProgressView(progressViewStyle: .default)
     private let audio = RailAudio()
@@ -164,6 +173,7 @@ final class GameController: UIViewController {
         let cover = UIView(frame: view.bounds)
         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         cover.backgroundColor = railColor(0x263945)
+        cover.isUserInteractionEnabled = false
         let spinner = UIActivityIndicatorView(style: .medium)
         spinner.color = railColor(0xE2ECF3)
         spinner.startAnimating()
@@ -191,6 +201,7 @@ final class GameController: UIViewController {
         }
         firstFrame = listener
         viewport.delegate = listener
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak cover] in cover?.removeFromSuperview() }
     }
 
     private func startSession() {
@@ -216,6 +227,9 @@ final class GameController: UIViewController {
         movement = .zero
         walkingVelocity = .zero
         currentDriver = nil
+        seated = nil
+        visitedVistas.removeAll()
+        phone.discoveries.removeAll()
         resistantTrain = nil
         roofGrip = false
         risk = 0
@@ -239,7 +253,7 @@ final class GameController: UIViewController {
         phone.equipped = nil
         heldItem.childNodes.forEach { $0.removeFromParentNode() }
         phone.announcement = "Северная бухта · посадка на Полюс"
-        message("v\(release) · слева ходьба, справа обзор", duration: 6)
+        message("v\(release) · у входа — поезд, за станцией — лесная тропа", duration: 6)
         updateReadouts()
     }
 
@@ -261,7 +275,8 @@ final class GameController: UIViewController {
         quickButton.frame = CGRect(x: safe.minX + 109, y: safe.maxY - 61, width: 49, height: 49)
         interact.frame = CGRect(x: safe.maxX - 152, y: safe.maxY - 123, width: 151, height: 46)
         traction.frame = CGRect(x: safe.maxX - 62, y: safe.maxY - 180, width: 62, height: 43)
-        brake.frame = CGRect(x: safe.maxX - 133, y: safe.maxY - 180, width: 65, height: 43)
+        brake.frame = CGRect(x: safe.maxX - 202, y: safe.maxY - 180, width: 65, height: 43)
+        coast.frame = CGRect(x: safe.maxX - 132, y: safe.maxY - 180, width: 65, height: 43)
         contest.frame = CGRect(x: safe.midX - 73, y: safe.midY + 30, width: 146, height: 6)
         if let phoneHost {
             let width = min(safe.width - 133, packOpen ? 370 : 276)
@@ -342,6 +357,15 @@ final class GameController: UIViewController {
         railBox(handPhone, SCNVector3(0, 0.002, 0.008), SCNVector3(0.094, 0.176, 0.004), screen, bevel: 0.006)
         railBox(handPhone, SCNVector3(0, 0.076, 0.011), SCNVector3(0.027, 0.008, 0.002), cuff, bevel: 0.003)
         eye.addChildNode(heldItem)
+        let marker = SCNSphere(radius: 0.045)
+        marker.segmentCount = 10
+        let markerMaterial = SCNMaterial()
+        markerMaterial.lightingModel = .constant
+        markerMaterial.diffuse.contents = railColor(0xF5C974)
+        marker.materials = [markerMaterial]
+        rungTarget.geometry = marker
+        rungTarget.isHidden = true
+        world.scene.rootNode.addChildNode(rungTarget)
         heldItem.position = SCNVector3(0.26, -0.22, -0.49)
         beam.light = SCNLight()
         beam.light?.type = .spot
@@ -390,7 +414,7 @@ final class GameController: UIViewController {
         status.numberOfLines = 2
         prompt.font = .systemFont(ofSize: 13, weight: .semibold)
         prompt.textAlignment = .center
-        for button in [climb, descend, phoneButton, interact, bagButton, menuButton, quickButton, traction, brake] {
+        for button in [climb, descend, phoneButton, interact, bagButton, menuButton, quickButton, traction, coast, brake] {
             button.tintColor = .white
             button.backgroundColor = railColor(0x20333F).withAlphaComponent(0.91)
             button.layer.cornerRadius = 13
@@ -419,6 +443,8 @@ final class GameController: UIViewController {
         quickButton.addTarget(self, action: #selector(activateQuick), for: .touchUpInside)
         traction.setTitle("Тяга +", for: .normal)
         brake.setTitle("Тормоз", for: .normal)
+        coast.setTitle("Накат", for: .normal)
+        coast.addTarget(self, action: #selector(coastNow), for: .touchUpInside)
         traction.addTarget(self, action: #selector(increasePower), for: .touchUpInside)
         brake.addTarget(self, action: #selector(applyBrake), for: .touchUpInside)
     }
@@ -499,7 +525,9 @@ final class GameController: UIViewController {
     private func photo() {
         let picture = snapshot()
         phone.preview = picture
-        phone.photos.insert(RidePhoneState.Photo(image: picture), at: 0)
+        let vista = place.train == nil ? nil : RideVista.near(feet.z)
+        phone.photos.insert(RidePhoneState.Photo(image: picture, title: vista?.rawValue), at: 0)
+        if let vista { addDiscovery(vista.rawValue) }
         if phone.photos.count > 16 { phone.photos.removeLast() }
         let flash = UIView(frame: view.bounds)
         flash.backgroundColor = UIColor.white.withAlphaComponent(0.22)
@@ -575,11 +603,16 @@ final class GameController: UIViewController {
     private func tryGrab(_ point: CGPoint) {
         guard phoneHost == nil, reach == nil, case let .ladder(train, end) = place else { return }
         let hits = viewport.hitTest(point, options: [.categoryBitMask: RailTrain.ladderMask, .boundingBoxOnly: true])
-        guard let hit = hits.first(where: { abs($0.worldCoordinates.z - train.z - end * RailTrain.halfLength) < 0.42 }) else {
-            message("Не достал до перекладины", duration: 1.1)
+        let contact = hits.first(where: { abs($0.worldCoordinates.z - train.z - end * RailTrain.halfLength) < 0.42 })
+        let next = recommendedRung
+        let projected = viewport.projectPoint(train.rungPosition(next, end: end))
+        let tolerance = max(31, viewport.bounds.height * 0.115)
+        let acceptable = (0...1).contains(projected.z)
+            && hypot(point.x - CGFloat(projected.x), point.y - CGFloat(projected.y)) <= tolerance
+        guard let target = contact.map({ rung(near: $0.worldCoordinates.y) }) ?? (acceptable ? next : nil) else {
+            message("Веди руку к жёлтой метке", duration: 1.1)
             return
         }
-        let target = rung(near: hit.worldCoordinates.y)
         let upper = max(gripHeights[0], gripHeights[1])
         let lower = min(gripHeights[0], gripHeights[1])
         let up = target > upper + 0.10 && target - upper <= 0.72
@@ -602,6 +635,7 @@ final class GameController: UIViewController {
 
     @objc private func jumpButton() {
         guard phoneHost == nil, !isOnLadder, isGrounded, recovery == nil else { return }
+        if seated != nil { standUp(); return }
         if roofGrip { roofGrip = false }
         jump()
     }
@@ -628,7 +662,14 @@ final class GameController: UIViewController {
         message("Торможение", duration: 2)
     }
 
+    @objc private func coastNow() {
+        guard let currentDriver else { return }
+        currentDriver.lever = 0
+        message("Накат · тяга отключена", duration: 1.7)
+    }
+
     private func currentInteraction() -> Interaction? {
+        if seated != nil { return .stand }
         switch place {
         case .ladder: return .letGo
         case let .roof(train):
@@ -638,6 +679,8 @@ final class GameController: UIViewController {
         case let .inside(train):
             if train.driverNear(feet) { return .driver(train) }
             if train.nearDoor(feet) { return .door(train) }
+            if let person = train.nearestTraveler(feet) { return .traveler(person) }
+            if let spot = train.seatNear(feet) { return .seat(train, spot) }
             return nil
         case .ground:
             if let station = stations.first(where: { abs($0.stop.z - feet.z) < 65 }) {
@@ -647,7 +690,9 @@ final class GameController: UIViewController {
                 if station.attendantNear(feet) { return .attendant }
                 if let item = station.nearbyFind(feet) { return .pickup(station, item) }
             }
+            if let point = world.nearbyPoint(feet) { return .destination(point) }
             if let (train, end) = nearbyLadder() { return .ladder(train, end, 1) }
+            if let traveler = world.nearbyTraveler(feet) { return .traveler(traveler) }
             if let train = trains.first(where: { $0.containsBody(feet, margin: 2.4) }) { return .service(train) }
             return nil
         }
@@ -690,8 +735,70 @@ final class GameController: UIViewController {
             station.take(item)
             if !phone.items.contains(where: { $0.tool == item }) { phone.items.append(PocketItem(tool: item)) }
             message("В рюкзаке: \(item.name)", duration: 2.2)
+        case let .destination(point): explore(point)
+        case let .traveler(profile): talk(profile)
+        case let .seat(train, spot): sit(in: train, at: spot)
+        case .stand: standUp()
         }
         updateReadouts()
+    }
+
+    private func addDiscovery(_ title: String) {
+        if !phone.discoveries.contains(title) { phone.discoveries.insert(title, at: 0) }
+    }
+
+    private func explore(_ point: StationDetails.Point) {
+        addDiscovery(point.rawValue)
+        switch point {
+        case .lookout:
+            let picture = snapshot()
+            phone.photos.insert(RidePhoneState.Photo(image: picture, title: point.rawValue), at: 0)
+            if phone.photos.count > 16 { phone.photos.removeLast() }
+            message("Панорама сохранена в альбом телефона", duration: 3.2)
+        case .notice:
+            message("Следуй по настилу вверх. За навесом видно все три пути.", duration: 4.7)
+        case .manifest:
+            let log = UIAlertController(title: "Журнал Старого порта", message: "Утренний туман. У последнего вагона отказал фонарь. Закрыли причал и оставили включённым маяк, чтобы машинист увидел берег.", preferredStyle: .alert)
+            log.addAction(UIAlertAction(title: "Закрыть журнал", style: .cancel))
+            present(log, animated: true)
+        case .beacon:
+            let lit = world.switchHarborBeacon()
+            audio.chime()
+            message(lit ? "Маяк загорелся над причалом" : "Маяк погас", duration: 2.6)
+        }
+    }
+
+    private func talk(_ traveler: RailPerson.Traveler) {
+        let onTrain = place.train != nil
+        let dialog = UIAlertController(title: traveler.name, message: onTrain ? "Да, слушаю." : "Тоже ждёшь поезд?", preferredStyle: .alert)
+        dialog.addAction(UIAlertAction(title: onTrain ? "Что посмотреть в пути?" : "Куда сходить рядом?", style: .default) { [weak self] _ in
+            self?.message("\(traveler.name) · \(onTrain ? traveler.trainLine : traveler.platformLine)", duration: 6)
+        })
+        if let train = place.train {
+            dialog.addAction(UIAlertAction(title: "Где удобнее сесть?", style: .default) { [weak self] _ in
+                self?.message("\(traveler.name) · Посмотри вдоль окна. У свободного места появится кнопка «Сесть у окна».", duration: 5)
+            })
+            dialog.addAction(UIAlertAction(title: "Какая следующая станция?", style: .default) { [weak self] _ in
+                self?.message("\(traveler.name) · Следующая остановка — \(train.nextStop.name).", duration: 4)
+            })
+        }
+        dialog.addAction(UIAlertAction(title: "Закончить разговор", style: .cancel))
+        present(dialog, animated: true)
+    }
+
+    private func sit(in train: RailTrain, at spot: SCNVector3) {
+        seated = train
+        movement = .zero
+        walkingVelocity = .zero
+        feet = spot
+        yaw = spot.x > train.track ? -.pi / 2 : .pi / 2
+        pitch = 0.04
+        message("Место у окна", duration: 2)
+    }
+
+    private func standUp() {
+        if let seated { feet.x = seated.track }
+        seated = nil
     }
 
     private func speakToInspector(_ station: StationLife) {
@@ -716,14 +823,16 @@ final class GameController: UIViewController {
             if resistance == 3 {
                 resistantTrain = nil
                 contest.isHidden = true
-                if train.speed < 0.6 { takeCab(train) }
-                else { message("Машинист удержал пульт", duration: 3) }
+                takeCab(train)
             } else {
                 message(resistance == 1 ? "Машинист · Отойдите от пульта!" : "Пассажир · Оставьте его в покое!", duration: 2.4)
             }
             return
         }
-        let dialog = UIAlertController(title: "Машинист «\(train.name)»", message: "Слушаю.", preferredStyle: .alert)
+        guard presentedViewController == nil else { return }
+        let dialog = UIAlertController(title: "Машинист «\(train.name)»",
+                                       message: currentDriver === train ? "Пульт у тебя." : "Хочешь вести состав? Передам управление отсюда.",
+                                       preferredStyle: .alert)
         dialog.addAction(UIAlertAction(title: "Что это за состав?", style: .default) { [weak self] _ in
             self?.message("\(train.type) · \(train.character)", duration: 5)
         })
@@ -733,9 +842,8 @@ final class GameController: UIViewController {
                 self?.currentDriver = nil
             })
         } else {
-            dialog.addAction(UIAlertAction(title: "Можно за пульт?", style: .default) { [weak self] _ in
-                if train.speed < 0.65 { self?.takeCab(train) }
-                else { self?.message("Машинист · Сначала доведу до платформы.", duration: 4) }
+            dialog.addAction(UIAlertAction(title: "Взять управление", style: .default) { [weak self] _ in
+                self?.takeCab(train)
             })
             dialog.addAction(UIAlertAction(title: "Попытаться отодвинуть", style: .default) { [weak self] _ in
                 self?.resistantTrain = train
@@ -750,10 +858,16 @@ final class GameController: UIViewController {
     }
 
     private func takeCab(_ train: RailTrain) {
+        guard case let .inside(boarded) = place, boarded === train, train.driverNear(feet) else {
+            message("Подойди к пульту в конце вагона", duration: 2.7)
+            return
+        }
+        standUp()
         currentDriver?.setManual(false)
         train.setManual(true)
         currentDriver = train
-        message("Кабина · тяга и тормоз", duration: 3)
+        message("Управление у тебя · тяга, накат, тормоз", duration: 4)
+        updateReadouts()
     }
 
     private func message(_ text: String, duration: Float) {
@@ -778,10 +892,19 @@ final class GameController: UIViewController {
         return nil
     }
 
+    private var recommendedRung: Float {
+        climbUp ? min(3.95, (gripHeights.max() ?? 1.23) + 0.34)
+            : max(0.55, (gripHeights.min() ?? 0.89) - 0.34)
+    }
+
     private func mount(_ train: RailTrain, end: Float, direction: Float) {
+        let stepOut = SCNVector3(train.track + 0.62, feet.y, train.z + end * (RailTrain.halfLength + 0.52))
+        guard world.permits(from: feet, to: stepOut) else {
+            message("Подойди к лестнице со стороны пути", duration: 2)
+            return
+        }
         place = .ladder(train, end)
-        feet.x = train.track + 0.62
-        feet.z = train.z + end * (RailTrain.halfLength + 0.48)
+        feet = stepOut
         stance = .standing
         roofGrip = false
         climbUp = direction > 0
@@ -791,7 +914,7 @@ final class GameController: UIViewController {
         reach = nil
         gripHeights = direction > 0 ? [rung(near: feet.y + 0.69), rung(near: feet.y + 1.00)] : [3.95, 3.61]
         pitch = -0.35
-        message("Тяни руку к видимой перекладине", duration: 3.8)
+        message("Тяни руку к перекладине с жёлтой меткой", duration: 3.8)
     }
 
     @objc private func frame(_ link: CADisplayLink) {
@@ -807,6 +930,12 @@ final class GameController: UIViewController {
         let previousZ = carried?.z
         for train in trains { train.update(dt, time: elapsed, player: feet) }
         if let carried, let previousZ { feet.z += carried.z - previousZ }
+        if let carried, carried.speed > 2 {
+            if let vista = RideVista.near(feet.z, radius: 140), visitedVistas.insert(vista).inserted {
+                phone.announcement = "За окном — \(vista.rawValue.lowercased()). Можно сделать фото."
+                if currentDriver == nil { message(phone.announcement, duration: 4.3) }
+            }
+        }
         if let currentDriver, !currentDriver.driverNear(feet) || carried !== currentDriver {
             currentDriver.setManual(false)
             self.currentDriver = nil
@@ -829,11 +958,12 @@ final class GameController: UIViewController {
         for station in stations { station.update(player: feet, time: elapsed, dt: dt) }
         if case let .ladder(train, end) = place {
             moveOnLadder(train, end: end, dt: dt)
-        } else {
+        } else if seated == nil {
             walkWithCollisions(dt)
             roofWind(dt)
             updateElevation(dt)
         }
+        if !isOnLadder { rungTarget.isHidden = true }
         world.update(around: feet, time: elapsed)
         if case .inside = place { world.setSnowHidden(true) }
         else { world.setSnowHidden(world.indoors(feet)) }
@@ -879,6 +1009,7 @@ final class GameController: UIViewController {
 
     private func fall(from train: RailTrain) {
         place = .ground
+        seated = nil
         highFall = train.speed > 15.5
         fallDrift = train.speed * train.travelSign
         roofGrip = false
@@ -929,8 +1060,9 @@ final class GameController: UIViewController {
         let difference = atan2f(sin(yaw - heading), cos(yaw - heading))
         yaw = heading + difference * (1 - min(1, dt * 11))
         if abs(movement.y) > 0.52 { climbUp = movement.y < 0 }
-        let target = climbUp ? min(3.95, (gripHeights.max() ?? 1.23) + 0.34)
-            : max(0.55, (gripHeights.min() ?? 0.89) - 0.34)
+        let target = recommendedRung
+        rungTarget.position = train.rungPosition(target, end: end)
+        rungTarget.isHidden = false
         pitch += (atan2f(target - (feet.y + 1.38), 0.74) - pitch) * min(1, dt * 11)
         guard let reach else { return }
         let progress = min(1, (elapsed - reach.started) / 0.34)
@@ -942,11 +1074,13 @@ final class GameController: UIViewController {
         gripHeights[reach.hand.rawValue] = reach.newGrip
         self.reach = nil
         if reach.to >= RailTrain.roof {
-            feet.z = train.z + end * (RailTrain.halfLength - 0.44)
+            let top = SCNVector3(train.track + 0.36, RailTrain.roof, train.z + end * (RailTrain.halfLength - 0.97))
+            feet = top
             place = .roof(train)
             isGrounded = true
         } else if reach.to <= bottom {
-            feet.z += end * 0.30
+            feet.z = train.z + end * (RailTrain.halfLength + 0.85)
+            feet.y = world.floor(at: feet)
             place = .ground
             isGrounded = true
         }
@@ -982,9 +1116,11 @@ final class GameController: UIViewController {
         switch place {
         case let .inside(train):
             if abs(destination.z - train.z) >= RailTrain.halfLength - 0.30 { return }
-            if abs(destination.x - train.track) >= RailTrain.halfWidth - 0.12 {
+            guard train.permitsInterior(from: feet, to: destination) else { return }
+            if abs(destination.x - train.track) >= RailTrain.halfWidth - 0.19 {
                 guard train.isDoor(at: destination) else { return }
                 if abs(destination.x - train.track) >= RailTrain.halfWidth + 0.075 {
+                    guard world.permits(from: feet, to: destination) else { return }
                     fall(from: train)
                     verticalSpeed = 0
                 }
@@ -995,10 +1131,11 @@ final class GameController: UIViewController {
                 fall(from: train)
             }
         case .ground:
-            guard world.permits(destination), stations.allSatisfy({ $0.permits(from: feet, to: destination) }) else { return }
+            guard world.permits(from: feet, to: destination), stations.allSatisfy({ $0.permits(from: feet, to: destination) }) else { return }
             if let train = trains.first(where: { $0.containsBody(destination, margin: 0.07) }), feet.y < RailTrain.roof - 0.05 {
                 guard train.isDoor(at: destination), abs(destination.z - train.z) < RailTrain.halfLength - 0.40,
-                      feet.y >= RailTrain.floor - 1.02 else { return }
+                      feet.y >= RailTrain.floor - 1.02,
+                      train.permitsInterior(from: feet, to: destination) else { return }
                 place = .inside(train)
                 feet.y = RailTrain.floor
                 verticalSpeed = 0
@@ -1019,7 +1156,7 @@ final class GameController: UIViewController {
         case .ground:
             if !isGrounded && abs(fallDrift) > 0.02 {
                 let proposed = SCNVector3(feet.x, feet.y, feet.z + fallDrift * dt)
-                if world.permits(proposed) { feet.z = proposed.z }
+                if world.permits(from: feet, to: proposed) { feet.z = proposed.z }
             }
             if let train = trains.first(where: { $0.speed > 0.25 && $0.containsBody(feet, margin: 0.03) }), feet.y < RailTrain.roof - 0.10 {
                 let side: Float = feet.x >= train.track ? 1 : -1
@@ -1075,7 +1212,7 @@ final class GameController: UIViewController {
         let bob = sin(step * 2) * gaitStrength * 0.030
         impact *= max(0, 1 - dt * 11)
         let vibration = sin(elapsed * (15 + speed * 0.30)) * (0.004 + railRumble * 0.014)
-        let height = feet.y + (isOnLadder ? 1.38 : stance.height)
+        let height = feet.y + (seated != nil ? 1.13 : isOnLadder ? 1.38 : stance.height)
         cameraHeight += (height - cameraHeight) * min(1, dt * 15)
         let lean: Float
         if case let .ladder(_, end) = place { lean = end * 0.44 }
@@ -1162,15 +1299,19 @@ final class GameController: UIViewController {
         let atCab = currentDriver != nil
         interact.isHidden = !showInputs || action == nil
         if let action {
-            let title = resistantTrain == nil ? action.title : "Настаивать"
+            let title: String
+            if resistantTrain != nil { title = "Настаивать" }
+            else if case .driver = action, atCab { title = "Управление · выход" }
+            else { title = action.title }
             if interact.currentTitle != title { interact.setTitle(title, for: .normal) }
         }
-        climb.isHidden = !showInputs || isOnLadder || atCab
-        descend.isHidden = !showInputs || isOnLadder || atCab
+        climb.isHidden = !showInputs || isOnLadder || atCab || seated != nil
+        descend.isHidden = !showInputs || isOnLadder || atCab || seated != nil
         let stanceTitle = stance == .standing ? "Присесть" : stance == .crouching ? "Лечь" : "Встать"
         if descend.currentTitle != stanceTitle { descend.setTitle(stanceTitle, for: .normal) }
         traction.isHidden = !showInputs || !atCab
         brake.isHidden = !showInputs || !atCab
+        coast.isHidden = !showInputs || !atCab
         quickButton.isHidden = !showInputs || phone.quick == nil || isOnLadder
         if quickButton.accessibilityLabel != phone.quick?.name {
             quickButton.setImage(phone.quick.flatMap { UIImage(systemName: $0.icon) }, for: .normal)
@@ -1178,7 +1319,8 @@ final class GameController: UIViewController {
         }
         let tip: String?
         if isOnLadder { tip = "Тяни руку к перекладине · стик меняет направление" }
-        else if atCab { tip = "Управление составом" }
+        else if atCab { tip = "Скорость видна в телефоне · Пульт возвращает управление" }
+        else if seated != nil { tip = "Место у окна · можно достать телефон и снять пейзаж" }
         else if let action, case let .fare(station) = action { tip = "Турникет · проход \(station.fare) ₽" }
         else if let action, case let .inspector(station) = action, station.trackingPassenger { tip = "Контролёр просит билет" }
         else if case .roof = place, risk > 0.38, !roofGrip { tip = "Порывы ветра" }

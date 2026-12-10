@@ -44,23 +44,11 @@ struct RailRect {
     let halfLength: Float
 
     func contains(_ point: SCNVector3) -> Bool {
-        abs(point.x - x) < halfWidth && abs(point.z - z) < halfLength
+        insetDepth(at: point, padding: 0) > 0
     }
-}
 
-private struct StationRoom {
-    let bounds: RailRect
-    let door: Float
-
-    func blocks(_ point: SCNVector3) -> Bool {
-        let x = point.x - bounds.x
-        let z = point.z - bounds.z
-        let nearSide = abs(z) < bounds.halfLength + 0.22
-        let nearEnd = abs(x) < bounds.halfWidth + 0.22
-        let acrossDoor = abs(z - door) < 0.86
-        return (nearSide && abs(x + bounds.halfWidth) < 0.23 && !acrossDoor)
-            || (nearSide && abs(x - bounds.halfWidth) < 0.23)
-            || (nearEnd && abs(abs(z) - bounds.halfLength) < 0.23)
+    func insetDepth(at point: SCNVector3, padding: Float) -> Float {
+        min(halfWidth + padding - abs(point.x - x), halfLength + padding - abs(point.z - z))
     }
 }
 
@@ -102,7 +90,9 @@ final class RailWorld {
     private var clearing: SCNNode?
     private var sleepers: SCNNode?
     private var lastTile: Int?
-    private var rooms: [StationRoom] = []
+    private var rooms: [RailRect] = []
+    private var fixtures: [WalkingBarrier] = []
+    private var destinations: [StationDetails] = []
     private var platforms: [RailRect] = []
     private var walkers: [Walker] = []
     private let timber = railMaterial(0x5C5955)
@@ -124,23 +114,51 @@ final class RailWorld {
         makeFootprints()
         for (index, stop) in Stop.route.enumerated() { buildStation(stop, index: index) }
         buildLandmarks()
+        for vista in RideVista.allCases { vista.install(in: scene) }
+        destinations = Stop.route.enumerated().map { index, stop in
+            StationDetails(stop: stop, port: index == 1, parent: scene.rootNode)
+        }
         configureSnow()
         update(around: SCNVector3(12, 0, 18), time: 0)
     }
 
     func floor(at point: SCNVector3) -> Float {
         if platforms.contains(where: { $0.contains(point) }) { return 0.65 }
-        if rooms.contains(where: { $0.bounds.contains(point) }) { return 0.13 }
+        if rooms.contains(where: { $0.contains(point) }) { return 0.13 }
+        for destination in destinations {
+            let height = destination.floor(at: point)
+            if height > 0 { return height }
+        }
         return 0
     }
 
-    func permits(_ point: SCNVector3) -> Bool {
-        abs(point.x) < 340 && point.z < 210 && point.z > -8_380
-            && !rooms.contains(where: { $0.blocks(point) })
+    func permits(from old: SCNVector3, to new: SCNVector3) -> Bool {
+        guard abs(new.x) < 340, new.z < 210, new.z > -8_380 else { return false }
+        return fixtures.allSatisfy { $0.letsThrough(from: old, to: new) }
+            && destinations.allSatisfy { $0.permits(from: old, to: new) }
     }
 
+    func nearbyPoint(_ player: SCNVector3) -> StationDetails.Point? {
+        destinations.lazy.compactMap { $0.point(at: player) }.first
+    }
+
+    func nearbyTraveler(_ player: SCNVector3) -> RailPerson.Traveler? {
+        for walker in walkers where abs(walker.stop.z - player.z) < 65 && !walker.person.node.isHidden {
+            let point = walker.person.node.position
+            if hypotf(point.x - player.x, point.z - player.z) < 1.8 { return walker.person.profile }
+        }
+        return nil
+    }
+
+    func switchHarborBeacon() -> Bool { destinations.last?.toggleBeacon() ?? false }
+
     func indoors(_ point: SCNVector3) -> Bool {
-        rooms.contains { $0.bounds.contains(point) }
+        rooms.contains { $0.contains(point) }
+    }
+
+    private func block(_ x: Float, _ z: Float, width: Float, length: Float, top: Float) {
+        let area = RailRect(x: x, z: z, halfWidth: width / 2, halfLength: length / 2)
+        fixtures.append(WalkingBarrier(area: area, top: top))
     }
 
     func clearFootprints() {
@@ -291,7 +309,7 @@ final class RailWorld {
         for _ in 0..<34 {
             let z = random.next() * tileLength
             let side: Float = random.next() < 0.5 ? -1 : 1
-            let x = side * ((byStation ? 69 : 16) + random.next() * 109)
+            let x = side * ((byStation ? 107 : 16) + random.next() * 109)
             let height = 4.4 + random.next() * 7.2
             let tree = SCNNode()
             tree.position = SCNVector3(x, 0, z)
@@ -351,8 +369,12 @@ final class RailWorld {
             railBox(group, SCNVector3(0, 0.10, z), SCNVector3(31, 0.16, 2.4), timber)
         }
         for x: Float in [-13, 13] {
-            for z: Float in [-39, -19, 5, 29, 48] { addLamp(group, x: x, z: z) }
+            for z: Float in [-39, -19, 5, 29, 48] {
+                addLamp(group, x: x, z: z)
+                block(x, stop.z + z, width: 0.13, length: 0.13, top: 4.5)
+            }
             for z: Float in [-28, 17] {
+                block(x + 0.84, stop.z + z, width: 0.72, length: 2.7, top: 1.65)
                 railBox(group, SCNVector3(x + 0.8, 1.1, z), SCNVector3(0.61, 0.12, 2.7), timber, bevel: 0.035)
                 railBox(group, SCNVector3(x + 1.05, 1.42, z), SCNVector3(0.12, 0.48, 2.7), timber, bevel: 0.035)
                 for dz: Float in [-0.95, 0.95] {
@@ -360,8 +382,7 @@ final class RailWorld {
                 }
             }
             for i in 0..<3 {
-                let coats = [0xAD6748, 0x476166, 0x545277, 0x857150, 0x485668]
-                let person = RailPerson(coat: coats[(i + index + (x < 0 ? 2 : 0)) % coats.count], cap: 0x2B353E)
+                let person = RailPerson.traveler(index * 4 + i + (x < 0 ? 3 : 0))
                 scene.rootNode.addChildNode(person.node)
                 walkers.append(Walker(person: person, stop: stop, side: x < 0 ? -1 : 1,
                                       offset: Float(i) * 18 - 45, start: Float(i) * 0.33 + 0.18))
@@ -371,6 +392,7 @@ final class RailWorld {
         buildRoom(group, at: stop.z, x: 20.2, z: -25, width: 6.2, length: 10, skin: boards, sign: "Пункт связи")
         railBox(group, SCNVector3(16.7, 4.25, 8), SCNVector3(6, 0.25, 18), roof, bevel: 0.07)
         for z: Float in [1, 15] {
+            block(14.1, stop.z + z, width: 0.18, length: 0.18, top: 4.02)
             railBox(group, SCNVector3(14.1, 2.22, z), SCNVector3(0.18, 3.66, 0.18), metal)
         }
         scene.rootNode.addChildNode(group.flattenedClone())
@@ -387,7 +409,13 @@ final class RailWorld {
         let h: Float = 3.60
         let halfW = width / 2
         let halfL = length / 2
-        rooms.append(StationRoom(bounds: RailRect(x: x, z: station + z, halfWidth: halfW, halfLength: halfL), door: 0))
+        rooms.append(RailRect(x: x, z: station + z, halfWidth: halfW, halfLength: halfL))
+        block(x + halfW, station + z, width: 0.23, length: length, top: h)
+        for side: Float in [-1, 1] {
+            block(x, station + z + side * halfL, width: width, length: 0.22, top: h)
+            block(x - halfW, station + z + side * (halfL + 0.95) / 2, width: 0.28, length: halfL - 0.95, top: h)
+            block(x + halfW - 0.61, station + z + side * (halfL + 1.1) / 2, width: 0.67, length: 2.25, top: 1.25)
+        }
         railBox(group, SCNVector3(x, 0.06, z), SCNVector3(width, 0.14, length), timber)
         railBox(group, SCNVector3(x, h + 0.13, z), SCNVector3(width + 0.7, 0.28, length + 0.8), roof, bevel: 0.10)
         railBox(group, SCNVector3(x, h + 0.29, z), SCNVector3(width + 0.62, 0.09, length + 0.72), powder)
@@ -429,18 +457,10 @@ final class RailWorld {
         let root = scene.rootNode
         let iron = railMaterial(0x724F44, metal: 0.24)
         let icedWater = railMaterial(0x667F92, metal: 0.18, rough: 0.18)
-        for stop in Stop.route {
-            let z = stop.z
-            for i in 0..<4 {
-                let sign: Float = stop.z == 0 ? 1 : -1
-                let x: Float = 32 + Float(i) * 5 + sign * 2
-                railBox(root, SCNVector3(x, 0.29, z - Float(i) * 9), SCNVector3(2.2, 0.55, 1.7), timber, bevel: 0.07)
-                railBox(root, SCNVector3(x, 0.63, z - Float(i) * 9), SCNVector3(2.2, 0.17, 1.72), powder, bevel: 0.07)
-            }
-        }
         let harbor = Stop.route[1].z
         railBox(root, SCNVector3(77, 0.014, harbor), SCNVector3(71, 0.025, 166), icedWater, bevel: 0.008)
         for x: Float in [57, 78, 99] {
+            block(x, harbor - 32, width: 0.48, length: 0.53, top: 10)
             railBox(root, SCNVector3(x, 5, harbor - 32), SCNVector3(0.48, 10, 0.53), iron)
             railBox(root, SCNVector3(x - 5, 10, harbor - 32), SCNVector3(11, 0.37, 0.48), iron)
             railBox(root, SCNVector3(x - 9, 7.5, harbor - 32), SCNVector3(0.10, 4.7, 0.11), metal)
