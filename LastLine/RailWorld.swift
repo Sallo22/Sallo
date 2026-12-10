@@ -368,7 +368,7 @@ final class RailWorld {
             context.fill(CGRect(origin: .zero, size: canvas))
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = .center
-            (sign as NSString).draw(in: CGRect(x: 0, y: 29, width: canvas.width, height: 52), attributes: [
+            (sign as NSString).draw(in: CGRect(x: 0, y: 29, width: canvas.width, height: 52), withAttributes: [
                 .font: UIFont.systemFont(ofSize: 44, weight: .semibold),
                 .foregroundColor: UIColor.white,
                 .paragraphStyle: paragraph
