@@ -130,6 +130,9 @@ final class GameController: UIViewController {
     private var climbUp = true
     private var elapsed: Float = 0
     private var lastTime: CFTimeInterval = 0
+    private let walkingSmoke = ProcessInfo.processInfo.arguments.contains("--walk-smoke")
+    private var smokeIntervals: [Double] = []
+    private var smokeResultWritten = false
     private var nextReadout: Float = 0
     private var step: Float = 0
     private var isGrounded = true
@@ -191,6 +194,11 @@ final class GameController: UIViewController {
         phone.equipped = nil
         heldItem.childNodes.forEach { $0.removeFromParentNode() }
         phone.announcement = "Северная бухта · посадка на Полюс"
+        if walkingSmoke {
+            feet = SCNVector3(32, 0, 151)
+            yaw = .pi
+            movement = CGPoint(x: 0, y: -1)
+        }
         message("v\(release) · слева ходьба, справа обзор", duration: 6)
         updateReadouts()
     }
@@ -746,8 +754,20 @@ final class GameController: UIViewController {
 
     @objc private func frame(_ link: CADisplayLink) {
         let dt: Float = lastTime == 0 ? 0 : Float(min(0.06, link.timestamp - lastTime))
+        if walkingSmoke, lastTime > 0, elapsed > 0.8, !smokeResultWritten {
+            smokeIntervals.append(1_000 * (link.timestamp - lastTime))
+        }
         lastTime = link.timestamp
         guard dt > 0 else { return }
+        if walkingSmoke, elapsed >= 7, !smokeResultWritten {
+            smokeResultWritten = true
+            let sorted = smokeIntervals.sorted()
+            let p95 = sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))]
+            let result = "crossed_tile=\(feet.z > 170) moved_z=\(feet.z - 151) frames=\(sorted.count) p95_ms=\(p95) max_ms=\(sorted.last ?? 0)"
+            if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                try? result.write(to: directory.appendingPathComponent("walk-result.txt"), atomically: true, encoding: .utf8)
+            }
+        }
         elapsed += dt
         if let recovery {
             if elapsed >= recovery { respawn() }
