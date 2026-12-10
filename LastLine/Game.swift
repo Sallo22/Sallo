@@ -145,6 +145,10 @@ final class GameController: UIViewController {
     private var climbUp = true
     private var elapsed: Float = 0
     private var lastTime: CFTimeInterval = 0
+    private let captureMode = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--capture-") }
+    private var captureReady = false
+    private var captureFinished = false
+    private var captureSamples: [FrameSample] = []
     private var nextReadout: Float = 0
     private var step: Float = 0
     private var isGrounded = true
@@ -184,8 +188,9 @@ final class GameController: UIViewController {
             status.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
         ])
         view.addSubview(cover)
-        let listener = SceneFrameMonitor { [weak cover] in
+        let listener = SceneFrameMonitor { [weak self, weak cover] in
             DispatchQueue.main.async {
+                self?.captureReady = true
                 guard let cover else { return }
                 UIView.animate(withDuration: 0.20, animations: { cover.alpha = 0 }) { _ in
                     cover.removeFromSuperview()
@@ -249,6 +254,35 @@ final class GameController: UIViewController {
         phone.equipped = nil
         heldItem.childNodes.forEach { $0.removeFromParentNode() }
         phone.announcement = "Северная бухта · посадка на Полюс"
+        if let captureMode {
+            switch captureMode {
+            case "--capture-walk":
+                graphics = .automatic
+                applyQuality()
+                feet = SCNVector3(11.25, 0.65, 43)
+                yaw = 0
+                movement = CGPoint(x: 0, y: -1)
+            case "--capture-port":
+                feet = SCNVector3(52, 0.58, Stop.route[1].z - 16.7)
+                yaw = -1.42
+                pitch = 0.03
+                _ = world.switchHarborBeacon()
+            case "--capture-platform":
+                feet = SCNVector3(28.5, 0, 29)
+                yaw = 1.56
+                pitch = -0.02
+            default:
+                feet = SCNVector3(67.7, 2.45, 31.7)
+                yaw = 1.22
+                pitch = -0.17
+            }
+            cameraHeight = feet.y + 1.62
+            if captureMode != "--capture-walk" {
+                graphics = .detailed
+                applyQuality()
+                viewport.contentScaleFactor = min(2, traitCollection.displayScale)
+            }
+        }
         message("v\(release) · у входа — поезд, за станцией — лесная тропа", duration: 6)
         updateReadouts()
     }
@@ -602,7 +636,9 @@ final class GameController: UIViewController {
     private func adaptFrameBudget() {
         guard elapsed >= nextSample else { return }
         nextSample = elapsed + 2.2
-        guard let sample = frameMonitor?.sample(), graphics == .automatic, elapsed >= cooldown else { return }
+        guard let sample = frameMonitor?.sample() else { return }
+        if captureMode == "--capture-walk" { captureSamples.append(sample) }
+        guard graphics == .automatic, elapsed >= cooldown else { return }
         if sample.fps < 26 || sample.slowFrames >= 6 {
             let target = max(0.82, renderScale - 0.12)
             if target < renderScale {
@@ -1020,6 +1056,21 @@ final class GameController: UIViewController {
         else { world.setSnowHidden(world.indoors(feet)) }
         updateCamera(dt)
         adaptFrameBudget()
+        if captureReady && !captureFinished, let captureMode {
+            let isWalking = captureMode == "--capture-walk"
+            if elapsed > (isWalking ? 9.0 : 2.25) {
+                captureFinished = true
+                if let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                    let filename = String(captureMode.dropFirst("--capture-".count))
+                    if isWalking {
+                        let samples = captureSamples.map { String(format: "%.2f fps, %d slow", $0.fps, $0.slowFrames) }.joined(separator: " / ")
+                        let result = "moved_m=\(43 - feet.z), scale=\(renderScale), samples=\(samples)"
+                        try? result.write(to: directory.appendingPathComponent("walk-result.txt"), atomically: true, encoding: .utf8)
+                    }
+                    try? snapshot().pngData()?.write(to: directory.appendingPathComponent(filename + ".png"), options: .atomic)
+                }
+            }
+        }
         scheduleArrivals()
         if elapsed >= nextReadout {
             nextReadout = elapsed + 0.16
