@@ -341,6 +341,12 @@ final class GameController: UIViewController {
         display.add(to: .main, forMode: .common)
         timer = display
         audio.start()
+        if ProcessInfo.processInfo.arguments.contains("--verify-patrol-ui") {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                await self.verifyPatrolAndPanels()
+            }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -1717,5 +1723,136 @@ final class GameController: UIViewController {
                                        detail: train.character, doorsOpen: train.doorsOpen)
             }
         )
+    }
+}
+
+extension GameController {
+    private func verifyPatrolAndPanels() async {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        func saveUI(_ name: String) {
+            let frame = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in
+                view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+            }
+            try? frame.pngData()?.write(to: documents.appendingPathComponent(name + ".png"), options: .atomic)
+        }
+        let north = stations[0]
+        let south = stations[1]
+        openPanel(.phone)
+        try? await Task.sleep(nanoseconds: 550_000_000)
+        saveUI("phone")
+        phone.app = .wallet
+        updateReadouts()
+        let shownWallet = panel == .phone && phone.app == .wallet && phone.wallet == 120
+        openPanel(.bag)
+        try? await Task.sleep(nanoseconds: 420_000_000)
+        saveUI("bag")
+        let shownBag = panel == .bag && phone.items.contains { $0.tool == .crowbar }
+        openPanel(.settings)
+        try? await Task.sleep(nanoseconds: 420_000_000)
+        saveUI("settings")
+        let shownSettings = panel == .settings
+        closePanel()
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        timer?.isPaused = true
+
+        let outside = SCNVector3(28.1, 0, 26)
+        let inside = SCNVector3(27.25, 0, 26)
+        north.update(player: outside, time: 2.5, dt: 0.19)
+        let unpaid = north.permits(from: outside, to: inside)
+        let beforeReport = north.takeFareReport(time: 10.1)
+        let reportSent = north.takeFareReport(time: 10.6)
+        north.update(player: outside, time: 12.5, dt: 0.19)
+        _ = north.permits(from: outside, to: inside)
+        north.pay()
+        let paymentClosed = !north.takeFareReport(time: 40)
+
+        let next = patrol.complaint(from: north.stop)
+        _ = patrol.complaint(from: north.stop)
+        _ = patrol.complaint(from: north.stop)
+        let player = SCNVector3(13.13, 0.65, south.stop.z + 15.15)
+        _ = patrol.tick(player: outside, grounded: true, time: 18, dt: 0.04, world: world)
+        let waitedAtNext = patrol.event == nil && next?.z == south.stop.z
+        _ = patrol.tick(player: player, grounded: true, time: 20, dt: 0.04, world: world)
+        let spotted = patrol.event == .spotted
+        let squad = world.scene.rootNode.childNodes.filter {
+            $0.name == "rail-person" && abs($0.position.z - south.stop.z) < 20 &&
+            [13 as Float, 3.4, -11.6].contains($0.position.x)
+        }.count
+        let runner = SCNVector3(110, 0, south.stop.z + 55)
+        _ = patrol.tick(player: runner, grounded: true, time: 30, dt: 0.04, world: world)
+        let escaped = patrol.event == .escaped
+
+        _ = patrol.complaint(from: north.stop)
+        feet = player
+        place = .ground
+        isGrounded = true
+        elapsed = 32
+        updatePatrol(0.04)
+        elapsed = 33.25
+        updatePatrol(0.04)
+        let caught = patrol.event == .caught && patrol.constrained
+        openPanel(.bag)
+        let controlsBlocked = panel == nil
+        var sawCar = false
+        var enteredAt: Float?
+        for i in 1...400 {
+            elapsed = 33.25 + Float(i) * 0.10
+            updatePatrol(0.04)
+            sawCar = sawCar || escortSeated
+            if patrol.event == .entered { enteredAt = elapsed; break }
+        }
+        let cellTime = patrol.timeLeft(at: elapsed)
+        let blocked = !patrol.permits(from: feet, to: SCNVector3(feet.x, feet.y, south.stop.z + 68 - 1.65))
+        feet = SCNVector3(81.77, 0.14, south.stop.z + 68 - 5.79)
+        interactNow()
+        let token = phone.items.contains { $0.tool == .keepsake }
+        let addition = patrol.speakFromCell(at: (enteredAt ?? 0) + 5.5)
+        updateCamera(0.1)
+        updateReadouts()
+        saveUI("cell")
+        elapsed = (enteredAt ?? 0) + 136
+        updatePatrol(0.04)
+        elapsed += 4
+        updatePatrol(0.04)
+        let released = patrol.event == .released && !patrol.rightsRestricted
+        feet = SCNVector3(87.55, 0.14, south.stop.z + 68 + 1.3)
+        interactNow()
+        feet.z = south.stop.z + 68 - 0.17
+        interactNow()
+        let collected = phone.cartridges == 6 && phone.items.contains { $0.tool == .signal }
+        equip(.signal)
+
+        let z = south.stop.z + 76
+        feet = SCNVector3(125, 0, z)
+        cameraHeight = 1.62
+        yaw = 0
+        pitch = 0
+        eye.position = SCNVector3(125, 1.62, z)
+        eye.eulerAngles = SCNVector3Zero
+        let glass = railBox(world.scene.rootNode, SCNVector3(125, 1.62, z - 3),
+                           SCNVector3(1.0, 1, 0.07), railMaterial(0x9CC8D2))
+        glass.name = "breakable-pane"
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        useSignal()
+        let brokeGlass = glass.isHidden && phone.cartridges == 5
+        let volunteer = RailPerson(coat: 0x7C604F, cap: 0x46363F)
+        world.scene.rootNode.addChildNode(volunteer.node)
+        volunteer.pose(at: SCNVector3(125, 0.33, z - 3.7), angle: .pi, step: 0)
+        elapsed += 1
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        useSignal()
+        let reaction = volunteer.isDown && phone.cartridges == 4
+        let flags = [shownWallet, shownBag, shownSettings, unpaid, !beforeReport, reportSent, paymentClosed,
+                     waitedAtNext, spotted, squad == 3, escaped, caught, controlsBlocked, sawCar,
+                     cellTime == 120, blocked, token, addition == 15, released, collected, brokeGlass, reaction]
+        let report = """
+        panelPhone=\(shownWallet) panelBag=\(shownBag) panelSettings=\(shownSettings)
+        unpaidCrossing=\(unpaid) sentAfterGrace=\(!beforeReport && reportSent) paidReportCleared=\(paymentClosed)
+        nextStation=\(waitedAtNext) spotted=\(spotted) officers=\(squad) escaped=\(escaped)
+        caught=\(caught) controlsBlocked=\(controlsBlocked) drove=\(sawCar) cellSeconds=\(cellTime) cellBlocks=\(blocked)
+        token=\(token) extra=\(addition ?? 0) released=\(released) collected=\(collected) glass=\(brokeGlass) reaction=\(reaction)
+        allPassed=\(flags.allSatisfy { $0 })
+        """
+        try? report.write(to: documents.appendingPathComponent("feature-check.txt"), atomically: true, encoding: .utf8)
     }
 }
