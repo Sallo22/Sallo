@@ -1,0 +1,43 @@
+name: NORVEN iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Norven/**', '.github/workflows/norven-ios.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and package NORVEN.ipa
+        run: |
+          set -euo pipefail
+          app=Payload/Norven.app
+          mkdir -p "$app"
+          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target arm64-apple-ios16.0 \
+            $(find Norven -name '*.swift' | sort) -o "$app/Norven"
+          python3 - <<'PY'
+          import os, plistlib
+          info = dict(CFBundleIdentifier='studio.norven.command', CFBundleName='Norven', CFBundleDisplayName='NORVEN',
+                      CFBundleExecutable='Norven', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0',
+                      CFBundleVersion=os.environ['GITHUB_RUN_NUMBER'], CFBundleShortVersionString=open('Norven/VERSION').read().strip(),
+                      MinimumOSVersion='16.0', UIDeviceFamily=[1, 2], LSRequiresIPhoneOS=True, UILaunchScreen={},
+                      UIRequiresFullScreen=True, UIStatusBarHidden=True,
+                      UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'],
+                      **{'UISupportedInterfaceOrientations~ipad': ['UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight']})
+          with open('Payload/Norven.app/Info.plist', 'wb') as f:
+              plistlib.dump(info, f)
+          PY
+          plutil -lint "$app/Info.plist"
+          xcrun lipo "$app/Norven" -verify_arch arm64
+          codesign --force --sign - "$app"
+          codesign --verify "$app"
+          zip -qr NORVEN.ipa Payload
+          unzip -t NORVEN.ipa > /dev/null
+          ls -l NORVEN.ipa
+      - uses: actions/upload-artifact@v4
+        with: {name: NORVEN-iOS, path: NORVEN.ipa, if-no-files-found: error}
