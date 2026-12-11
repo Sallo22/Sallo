@@ -213,8 +213,8 @@ final class RailTrain {
         if cabDoors.count == 2 {
             for (index, side) in ([-1 as Float, 1]).enumerated() {
                 let bulkhead = z + side * Self.cabWall
-                let doorWidth: Float = cabDoors[index].open >= 0.87 ? 0.49 : 0
-                if abs(new.x - track) > doorWidth {
+                let passable = cabDoors[index].open >= 0.87 && abs(new.x - track) <= 0.49
+                if !passable {
                     let wall = RailRect(x: track, z: bulkhead, halfWidth: 1.42, halfLength: 0.105)
                     if !WalkingBarrier(area: wall, top: 3.2).letsThrough(from: old, to: new, padding: 0.13) { return false }
                 }
