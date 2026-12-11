@@ -76,6 +76,8 @@ final class GameController: UIViewController {
         let newGrip: Float
     }
 
+    private let diagnostic = ProcessInfo.processInfo.arguments.contains("--verify-rail09")
+    private var diagnosticSamples: [FrameSample] = []
     private let world = RailWorld()
     private lazy var playerBody = PlayerBody(parent: world.scene.rootNode)
     private lazy var patrol = StationPatrol(parent: world.scene.rootNode)
@@ -344,6 +346,12 @@ final class GameController: UIViewController {
         display.add(to: .main, forMode: .common)
         timer = display
         audio.start()
+        if diagnostic {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                await self.verifyRail09()
+            }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -722,6 +730,7 @@ final class GameController: UIViewController {
         guard elapsed >= nextSample else { return }
         nextSample = elapsed + 1.75
         guard let sample = frameMonitor?.sample() else { return }
+        if diagnostic { diagnosticSamples.append(sample) }
         let temperature = ProcessInfo.processInfo.thermalState
         if temperature == .critical || temperature == .serious {
             if !thermalClamp {
@@ -1759,5 +1768,114 @@ final class GameController: UIViewController {
                                        detail: train.character, doorsOpen: train.doorsOpen)
             }
         )
+    }
+}
+
+extension GameController {
+    private func verifyRail09() async {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        func save(_ name: String) {
+            try? viewport.snapshot().pngData()?.write(to: documents.appendingPathComponent(name + ".png"), options: .atomic)
+        }
+        let start = SCNVector3(11.25, 0.65, 43)
+        feet = start
+        cameraHeight = 2.27
+        yaw = 0
+        pitch = 0
+        movement = CGPoint(x: 0, y: -1)
+        try? await Task.sleep(nanoseconds: 10_400_000_000)
+        let walked = start.z - feet.z
+        movement = .zero
+        walkingVelocity = .zero
+        timer?.isPaused = true
+
+        let allTracks = Set(trains.map(\.track))
+        let allTrains = Set(trains.map(\.name))
+        let platforms = [-30.45 as Float, -23.5].allSatisfy {
+            world.floor(at: SCNVector3($0, 0, Stop.route[0].z)) > 0.5
+        }
+        let train = trains[0]
+        let origin = elapsed
+        var sawTurn = false
+        var sawDoor = false
+        var sawAisle = false
+        for index in 1...660 {
+            let time = origin + Float(index) * 0.021
+            train.update(0.021, time: time, player: SCNVector3(11.25, 0.65, 4))
+            sawDoor = sawDoor || train.diagnosticAtDoor
+            sawAisle = sawAisle || train.diagnosticInAisle
+            sawTurn = sawTurn || train.diagnosticSeating
+        }
+        let seatedRiders = train.diagnosticSeatedCount
+        let seatsUnique = train.diagnosticSeatsUnique
+        let standing = RailPerson.traveler(7)
+        let short = RailPerson.traveler(11)
+        let medium = RailPerson.traveler(4)
+        let tall = RailPerson.traveler(9)
+        let people = [standing, short, medium, tall]
+        let heights = Set(people.map { $0.node.scale.y }).count
+        let postures = Set(people.map(\.posture)).count
+        let faces = people.allSatisfy { $0.node.childNode(withName: "faceDetail", recursively: true) != nil }
+
+        feet = SCNVector3(12.85, 0.65, 24.9)
+        cameraHeight = 2.27
+        yaw = 0
+        pitch = -0.035
+        for (index, person) in people.enumerated() {
+            let x = 11.55 + Float(index) * 0.84
+            let z = 22.05 + Float(index % 2) * 0.17
+            world.scene.rootNode.addChildNode(person.node)
+            person.pose(at: SCNVector3(x, 0.65, z), angle: .pi - Float(index - 1) * 0.085, step: 0)
+        }
+        updateCamera(0.10)
+        try? await Task.sleep(nanoseconds: 550_000_000)
+        save("passengers")
+        for person in people { person.node.removeFromParentNode() }
+
+        feet = SCNVector3(11.25, 0.65, 43)
+        cameraHeight = 2.27
+        pitch = -1.12
+        gaitStrength = 0.9
+        step = 1.55
+        movement = CGPoint(x: 0, y: -1)
+        let standStep = WalkingStep(cycle: 0.28, stride: 0.5, swingHeight: 0.13, lead: 0)
+        let swingStep = WalkingStep(cycle: 0.28, stride: 0.5, swingHeight: 0.13, lead: 0.5)
+        updateCamera(0.10)
+        let initialHeight = feet.y
+        jumpButton()
+        for _ in 0..<12 { updateElevation(0.016) }
+        let jumped = feet.y > initialHeight + 0.20 && !isGrounded
+        var steps = 0
+        while !isGrounded, steps < 100 { updateElevation(0.016); steps += 1 }
+        let landed = isGrounded && abs(feet.y - initialHeight) < 0.01
+        updateCamera(0.10)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        save("first-person")
+
+        feet = SCNVector3(-29.7, 0.65, 53)
+        cameraHeight = 2.27
+        movement = .zero
+        yaw = -0.95
+        pitch = -0.03
+        graphics = .detailed
+        applyQuality()
+        world.update(around: feet, time: elapsed)
+        updateCamera(0.10)
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        save("west-platform")
+
+        let performance = diagnosticSamples.map { String(format: "%.2f/%d", $0.fps, $0.slowFrames) }.joined(separator: ",")
+        let passed = allTracks.count == 5 && allTrains.count == 5 && platforms && sawDoor && sawAisle && sawTurn
+            && seatedRiders >= 3 && seatsUnique && heights >= 3 && postures >= 3 && faces
+            && standStep.lift == 0 && swingStep.lift > 0.04 && jumped && landed && walked > 22
+        let report = """
+        trains=\(allTrains.count) tracks=\(allTracks.sorted()) platforms=\(platforms)
+        door=\(sawDoor) aisle=\(sawAisle) sittingTransition=\(sawTurn) seated=\(seatedRiders) uniqueSeats=\(seatsUnique)
+        heights=\(heights) seatedStyles=\(postures) faces=\(faces)
+        jump=\(jumped) landing=\(landed) gaitContact=\(standStep.lift == 0) gaitLift=\(swingStep.lift)
+        walked=\(walked) frameSamples=\(performance)
+        allPassed=\(passed)
+        """
+        try? report.write(to: documents.appendingPathComponent("rail09.txt"), atomically: true, encoding: .utf8)
     }
 }

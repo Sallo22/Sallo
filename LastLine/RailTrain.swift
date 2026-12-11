@@ -930,3 +930,17 @@ final class RailTrain {
         }
     }
 }
+
+extension RailTrain {
+    var diagnosticAtDoor: Bool { riders.contains { abs($0.person.node.position.x - Self.halfWidth) < 0.21 } }
+    var diagnosticInAisle: Bool {
+        riders.contains { $0.boards && abs($0.person.node.position.x) < 0.41 &&
+            abs($0.person.node.position.z - $0.assignment.z) > 0.55 }
+    }
+    var diagnosticSeating: Bool {
+        riders.contains { $0.boards && dwellElapsed - $0.offset >= $0.travelSeconds &&
+            dwellElapsed - $0.offset < $0.travelSeconds + 0.76 }
+    }
+    var diagnosticSeatedCount: Int { settled.count }
+    var diagnosticSeatsUnique: Bool { Set(settled.map(\.seat)).count == settled.count }
+}
