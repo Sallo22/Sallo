@@ -1347,7 +1347,7 @@ final class GameController: UIViewController {
         guard !available else { return }
         if let train = trains.filter({ $0 !== place.train && !$0.manual && abs($0.z - feet.z) > 430 })
             .min(by: { abs($0.z - stop.z) < abs($1.z - stop.z) }) {
-            train.redirect(to: stop, offset: 342)
+            train.redirect(to: stop, offset: 342, time: elapsed)
             phone.announcement = "\(train.name) подходит к станции «\(stop.name)»"
         }
     }

@@ -53,10 +53,12 @@ final class PlayerBody {
                 knot.eulerAngles.z = lace.isMultiple(of: 2) ? 0.08 : -0.08
             }
             let boot = pieces.flattenedClone()
-            root.addChildNode(thigh)
-            root.addChildNode(shin)
-            root.addChildNode(boot)
             return Leg(upper: thigh, lower: shin, boot: boot)
+        }
+        for leg in legs {
+            root.addChildNode(leg.upper)
+            root.addChildNode(leg.lower)
+            root.addChildNode(leg.boot)
         }
         parent.addChildNode(root)
     }

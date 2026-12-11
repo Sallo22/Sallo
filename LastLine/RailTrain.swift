@@ -313,8 +313,9 @@ final class RailTrain {
         }
     }
 
-    func redirect(to destination: Stop, offset: Float) {
+    func redirect(to destination: Stop, offset: Float, time: Float) {
         guard !manual, let index = calls.firstIndex(where: { Stop.route[$0].z == destination.z }) else { return }
+        prepareDeparture(time: time)
         call = index == 0 ? calls.count - 1 : 0
         target = index
         routeDirection = target > call ? 1 : -1
@@ -323,7 +324,6 @@ final class RailTrain {
         acceleration = 0
         emergency = 0
         setDoorTravel(0)
-        prepareDeparture()
         positionDriver()
     }
 
