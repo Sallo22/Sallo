@@ -62,7 +62,7 @@ enum SceneQuality: String, CaseIterable {
         switch self {
         case .automatic: 1.00
         case .fast: 0.90
-        case .detailed: 1.68
+        case .detailed: 1.42
         }
     }
 }

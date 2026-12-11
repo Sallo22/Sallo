@@ -595,7 +595,7 @@ final class GameController: UIViewController {
 
     private func showGraphics() {
         guard presentedViewController == nil else { return }
-        let menu = UIAlertController(title: "Графика", message: "Авто подстраивает разрешение сцены. Детализация повышает чёткость текстур, теней и дальних объектов.", preferredStyle: .alert)
+        let menu = UIAlertController(title: "Графика", message: "Авто и Детализация подстраивают разрешение по нагрузке. Детализация сохраняет более чёткие тени и дальние объекты.", preferredStyle: .alert)
         for quality in SceneQuality.allCases {
             menu.addAction(UIAlertAction(title: (graphics == quality ? "✓ " : "") + quality.title, style: .default) { [weak self] _ in
                 guard let self else { return }
@@ -610,9 +610,7 @@ final class GameController: UIViewController {
     }
 
     private func applyQuality() {
-        renderScale = graphics.initialScale
-        viewport.contentScaleFactor = min(traitCollection.displayScale, renderScale)
-        viewport.antialiasingMode = graphics == .detailed ? .multisampling2X : .none
+        setRenderScale(graphics.initialScale)
         setFrameRate(graphics == .detailed ? 30 : 60)
         eye.camera?.zFar = graphics == .fast ? 283 : 365
         world.setDetail(graphics)
@@ -630,42 +628,52 @@ final class GameController: UIViewController {
         timer?.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
     }
 
+    private func setRenderScale(_ scale: CGFloat) {
+        renderScale = min(traitCollection.displayScale, scale)
+        viewport.contentScaleFactor = renderScale
+        viewport.antialiasingMode = graphics == .detailed && renderScale >= 1.25 ? .multisampling2X : .none
+    }
+
     private func adaptFrameBudget() {
         guard elapsed >= nextSample else { return }
         nextSample = elapsed + 1.75
-        guard let sample = frameMonitor?.sample(), graphics != .detailed else { return }
+        guard let sample = frameMonitor?.sample() else { return }
         let temperature = ProcessInfo.processInfo.thermalState
         if temperature == .critical || temperature == .serious {
             if !thermalClamp {
                 thermalClamp = true
-                renderScale = min(renderScale, 0.84)
-                viewport.contentScaleFactor = renderScale
+                setRenderScale(min(renderScale, 0.84))
                 world.adjustSnow(density: 0.47)
                 setFrameRate(30)
             }
             cooldown = elapsed + 9
             return
         }
-        thermalClamp = false
-        guard graphics == .automatic, elapsed >= cooldown else { return }
+        if thermalClamp {
+            thermalClamp = false
+            applyQuality()
+            return
+        }
+        guard graphics != .fast, elapsed >= cooldown else { return }
+        let detailed = graphics == .detailed
+        let floor: CGFloat = detailed ? 1.00 : 0.79
+        let ceiling = min(traitCollection.displayScale, detailed ? graphics.initialScale : 1.13)
         let weak = renderRate == 60 ? sample.fps < 47 : sample.fps < 27
         if weak || sample.slowFrames >= 4 {
-            let target = max(0.79, renderScale - 0.12)
+            let target = max(floor, renderScale - (detailed ? 0.16 : 0.12))
             if target < renderScale {
-                renderScale = target
-                viewport.contentScaleFactor = target
-                world.adjustSnow(density: target < 0.94 ? 0.46 : 0.60)
+                setRenderScale(target)
+                if !detailed { world.adjustSnow(density: target < 0.94 ? 0.46 : 0.60) }
             } else if renderRate == 60 {
                 setFrameRate(30)
             }
-            cooldown = elapsed + 6
+            cooldown = elapsed + (detailed ? 2.8 : 6)
             quietSamples = 0
         } else if sample.fps >= Double(renderRate) * 0.965 && sample.slowFrames == 0,
                   movement == .zero && (place.train?.speed ?? 0) < 0.1 {
             quietSamples += 1
-            if quietSamples >= 7 && renderScale < 1.13 {
-                renderScale = min(1.13, renderScale + 0.08)
-                viewport.contentScaleFactor = renderScale
+            if quietSamples >= 7 && renderScale < ceiling {
+                setRenderScale(min(ceiling, renderScale + 0.08))
                 quietSamples = 0
                 cooldown = elapsed + 6
             }
