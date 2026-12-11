@@ -17,7 +17,7 @@ jobs:
           import json, plistlib, subprocess
           from pathlib import Path
           with open('simulator/LastLine.app/Info.plist','wb') as f:
-              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleShortVersionString='0.9', CFBundleVersion='27', MinimumOSVersion='16.0', CFBundleSupportedPlatforms=['iPhoneSimulator'], UIDeviceFamily=[1,2], UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
+              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleShortVersionString='0.9.1', CFBundleVersion='27', MinimumOSVersion='16.0', CFBundleSupportedPlatforms=['iPhoneSimulator'], UIDeviceFamily=[1,2], UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
           devices = json.loads(subprocess.check_output(['xcrun','simctl','list','devices','available','-j']))['devices']
           phone = next(d['udid'] for group in reversed(list(devices.values())) for d in group if d['name'].startswith('iPhone') and d['isAvailable'])
           Path('simulator/device').write_text(phone)

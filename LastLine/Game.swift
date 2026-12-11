@@ -78,6 +78,7 @@ final class GameController: UIViewController {
 
     private let diagnostic = ProcessInfo.processInfo.arguments.contains("--verify-rail09")
     private var diagnosticSamples: [FrameSample] = []
+    private var diagnosticFrames = 0
     private let world = RailWorld()
     private lazy var playerBody = PlayerBody(parent: world.scene.rootNode)
     private lazy var patrol = StationPatrol(parent: world.scene.rootNode)
@@ -94,9 +95,9 @@ final class GameController: UIViewController {
     private var renderScale: CGFloat = 1.0
     private var renderRate = 60
     private var thermalClamp = false
-    private var nextSample: Float = 0
+    private var nextSample: CFTimeInterval = 0
     private var quietSamples = 0
-    private var cooldown: Float = 0
+    private var cooldown: CFTimeInterval = 0
     private var nextWorldUpdate: Float = 0
     private let eye = SCNNode()
     private let hands = SCNNode()
@@ -284,7 +285,7 @@ final class GameController: UIViewController {
         step = 0
         nextReadout = 0
         arrivalCheck = 12
-        nextSample = 3
+        nextSample = CACurrentMediaTime() + 1.8
         nextWorldUpdate = 0
         quietSamples = 0
         cooldown = 0
@@ -708,8 +709,9 @@ final class GameController: UIViewController {
         setFrameRate(graphics == .detailed ? 30 : 60)
         eye.camera?.zFar = graphics == .fast ? 283 : 365
         world.setDetail(graphics)
-        nextSample = elapsed + 3
-        cooldown = elapsed + 2.8
+        let now = CACurrentMediaTime()
+        nextSample = now + 1.8
+        cooldown = now + 1.8
         quietSamples = 0
         thermalClamp = false
     }
@@ -729,8 +731,9 @@ final class GameController: UIViewController {
     }
 
     private func adaptFrameBudget() {
-        guard elapsed >= nextSample else { return }
-        nextSample = elapsed + 1.75
+        let now = CACurrentMediaTime()
+        guard now >= nextSample else { return }
+        nextSample = now + 1.75
         guard let sample = frameMonitor?.sample() else { return }
         if diagnostic { diagnosticSamples.append(sample) }
         let temperature = ProcessInfo.processInfo.thermalState
@@ -741,7 +744,7 @@ final class GameController: UIViewController {
                 world.adjustSnow(density: 0.47)
                 setFrameRate(30)
             }
-            cooldown = elapsed + 9
+            cooldown = now + 9
             return
         }
         if thermalClamp {
@@ -749,7 +752,7 @@ final class GameController: UIViewController {
             applyQuality()
             return
         }
-        guard graphics != .fast, elapsed >= cooldown else { return }
+        guard graphics != .fast, now >= cooldown else { return }
         let detailed = graphics == .detailed
         let floor: CGFloat = detailed ? 1.00 : 0.79
         let ceiling = min(traitCollection.displayScale, detailed ? graphics.initialScale : 1.13)
@@ -762,7 +765,7 @@ final class GameController: UIViewController {
             } else if renderRate == 60 {
                 setFrameRate(30)
             }
-            cooldown = elapsed + (detailed ? 2.8 : 6)
+            cooldown = now + (detailed ? 2.8 : 4.1)
             quietSamples = 0
         } else if sample.fps >= Double(renderRate) * 0.965 && sample.slowFrames == 0,
                   movement == .zero && (place.train?.speed ?? 0) < 0.1 {
@@ -770,7 +773,7 @@ final class GameController: UIViewController {
             if quietSamples >= 7 && renderScale < ceiling {
                 setRenderScale(min(ceiling, renderScale + 0.08))
                 quietSamples = 0
-                cooldown = elapsed + 6
+                cooldown = now + 6
             }
         } else { quietSamples = 0 }
     }
@@ -1196,6 +1199,7 @@ final class GameController: UIViewController {
         let dt: Float = lastTime == 0 ? 0 : Float(min(0.092, link.timestamp - lastTime))
         lastTime = link.timestamp
         guard dt > 0 else { return }
+        if diagnostic { diagnosticFrames += 1 }
         if panel == .settings { return }
         elapsed += dt
         if let recovery {
@@ -1685,6 +1689,8 @@ final class GameController: UIViewController {
     }
 
     private func updateVisibleBody(_ dt: Float) {
+        playerBody.root.isHidden = pitch > -0.22 && !isOnLadder && seated == nil && !escortSeated
+        guard !playerBody.root.isHidden else { return }
         let posture: PlayerBody.Posture
         if seated != nil || escortSeated { posture = .seated }
         else if isOnLadder { posture = .climbing }
@@ -1780,6 +1786,15 @@ extension GameController {
         func save(_ name: String) {
             try? viewport.snapshot().pngData()?.write(to: documents.appendingPathComponent(name + ".png"), options: .atomic)
         }
+        let checkBegan = CACurrentMediaTime()
+        while (elapsed < 2.3 || diagnosticSamples.isEmpty), CACurrentMediaTime() - checkBegan < 42 {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+        }
+        let warmup = CACurrentMediaTime() - checkBegan
+        diagnosticSamples.removeAll()
+        let beginning = elapsed
+        let frameCount = diagnosticFrames
+        let timerStarted = CACurrentMediaTime()
         let start = SCNVector3(11.25, 0.65, 43)
         feet = start
         cameraHeight = 2.27
@@ -1788,6 +1803,9 @@ extension GameController {
         movement = CGPoint(x: 0, y: -1)
         try? await Task.sleep(nanoseconds: 10_400_000_000)
         let walked = start.z - feet.z
+        let framesDuringWalk = diagnosticFrames - frameCount
+        let gameTime = elapsed - beginning
+        let wallTime = CACurrentMediaTime() - timerStarted
         movement = .zero
         walkingVelocity = .zero
         timer?.isPaused = true
@@ -1873,13 +1891,13 @@ extension GameController {
         let performance = diagnosticSamples.map { String(format: "%.2f/%d", $0.fps, $0.slowFrames) }.joined(separator: ",")
         let passed = allTracks.count == 5 && allTrains.count == 5 && platforms && sawDoor && sawAisle && sawTurn
             && seatedRiders >= 3 && seatsUnique && heights >= 3 && postures == 4 && faces && properSeat
-            && standStep.lift == 0 && swingStep.lift > 0.04 && jumped && landed && walked > 22
+            && standStep.lift == 0 && swingStep.lift > 0.04 && jumped && landed && walked > 22 && !diagnosticSamples.isEmpty
         let report = """
         trains=\(allTrains.count) tracks=\(allTracks.sorted()) platforms=\(platforms)
         door=\(sawDoor) aisle=\(sawAisle) sittingTransition=\(sawTurn) seated=\(seatedRiders) uniqueSeats=\(seatsUnique)
         heights=\(heights) seatedStyles=\(postures) faces=\(faces) kneesForward=\(properSeat)
         jump=\(jumped) landing=\(landed) gaitContact=\(standStep.lift == 0) gaitLift=\(swingStep.lift)
-        walked=\(walked) frameSamples=\(performance)
+        walked=\(walked) frameSamples=\(performance) warmup=\(warmup) walkFrames=\(framesDuringWalk) gameSeconds=\(gameTime) wallSeconds=\(wallTime)
         allPassed=\(passed)
         """
         try? report.write(to: documents.appendingPathComponent("rail09.txt"), atomically: true, encoding: .utf8)

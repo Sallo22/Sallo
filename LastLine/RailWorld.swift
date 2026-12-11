@@ -173,8 +173,8 @@ final class RailWorld {
 
     func setDetail(_ value: SceneQuality) {
         switch value {
-        case .fast: snowDensity = 0.46; fogLimit = 238; crowdDetail = 9
-        case .automatic: snowDensity = 0.74; fogLimit = 280; crowdDetail = 14
+        case .fast: snowDensity = 0.46; fogLimit = 238; crowdDetail = 6.5
+        case .automatic: snowDensity = 0.74; fogLimit = 280; crowdDetail = 9
         case .detailed: snowDensity = 1.0; fogLimit = 315; crowdDetail = 22
         }
         useLocalLights = value == .detailed

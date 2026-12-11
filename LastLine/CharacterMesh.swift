@@ -28,7 +28,7 @@ func shapedMesh(rings: [(Float, Float, Float, Float)], sides: Int, material: SCN
 
 @MainActor
 func characterHead(width: Float, length: Float, nose: Float, tint: Int, age: Int) -> SCNGeometry {
-    let slices = 42
+    let slices = 30
     let levels: [(Float, Float, Float, Float)] = [
         (-0.140, 0.008, 0.009, -0.037), (-0.124, 0.046, 0.043, -0.035),
         (-0.107, 0.063, 0.066, -0.017), (-0.083, 0.084, 0.088, -0.013),
@@ -64,6 +64,9 @@ func characterHead(width: Float, length: Float, nose: Float, tint: Int, age: Int
         }
     }
     let skin = railMaterial(tint, rough: 0.70)
+    skin.lightingModel = .blinn
+    skin.specular.contents = railColor(0x28272A)
+    skin.shininess = 14
     skin.diffuse.contents = skinTexture(tint: tint, age: age)
     skin.diffuse.mipFilter = .linear
     return bodyGeometry(vertices: vertices, uv: points, indices: indices, sides: slices, material: skin)

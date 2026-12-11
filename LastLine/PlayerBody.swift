@@ -11,6 +11,7 @@ final class PlayerBody {
     private struct Leg {
         let upper: SCNNode
         let lower: SCNNode
+        let knee: SCNNode
         let boot: SCNNode
     }
 
@@ -43,6 +44,11 @@ final class PlayerBody {
                                                              (0.53, 0.068, 0.071, 0)], sides: 15, material: trousers))
             let shin = SCNNode(geometry: shapedMesh(rings: [(-0.49, 0.069, 0.077, 0), (-0.08, 0.076, 0.073, 0), (0.28, 0.060, 0.061, 0),
                                                             (0.52, 0.054, 0.058, 0)], sides: 14, material: trousers))
+            let padding = SCNSphere(radius: 0.080)
+            padding.segmentCount = 12
+            padding.materials = [trousers]
+            let knee = SCNNode(geometry: padding)
+            knee.scale = SCNVector3(0.94, 1.13, 1.0)
             let pieces = SCNNode()
             railBox(pieces, SCNVector3(0, -0.006, -0.055), SCNVector3(0.155, 0.134, 0.285), leather, bevel: 0.049)
             railBox(pieces, SCNVector3(0, -0.054, -0.057), SCNVector3(0.169, 0.031, 0.300), rubber, bevel: 0.011)
@@ -53,11 +59,12 @@ final class PlayerBody {
                 knot.eulerAngles.z = lace.isMultiple(of: 2) ? 0.08 : -0.08
             }
             let boot = pieces.flattenedClone()
-            return Leg(upper: thigh, lower: shin, boot: boot)
+            return Leg(upper: thigh, lower: shin, knee: knee, boot: boot)
         }
         for leg in legs {
             root.addChildNode(leg.upper)
             root.addChildNode(leg.lower)
+            root.addChildNode(leg.knee)
             root.addChildNode(leg.boot)
         }
         parent.addChildNode(root)
@@ -104,6 +111,7 @@ final class PlayerBody {
                                forward: posture == .prone ? SIMD3<Float>(side * 0.47, 0.62, -0.4) : SIMD3<Float>(side * 0.10, 0, -1))
             drawLimb(legs[index].upper, from: hip, to: knee)
             drawLimb(legs[index].lower, from: knee, to: ankles)
+            legs[index].knee.simdPosition = knee
             legs[index].boot.simdPosition = ankles
             legs[index].boot.eulerAngles = SCNVector3(jump * 0.12 + stride.lift * effort * 0.76,
                                                       side * -0.077 - strafe * effort * 0.22, 0)
