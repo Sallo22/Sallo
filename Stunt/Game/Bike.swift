@@ -30,7 +30,7 @@ struct Tumbler {
     let restitution: CGFloat
     let friction: CGFloat
 
-    mutating func step(_ dt: CGFloat, _ terrain: Terrain) -> CGFloat {
+    @MainActor mutating func step(_ dt: CGFloat, _ terrain: Terrain) -> CGFloat {
         v.y -= gravity * dt
         p += v * dt
         a += w * dt
