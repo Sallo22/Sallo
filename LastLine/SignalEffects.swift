@@ -36,7 +36,7 @@ final class SignalEffects {
         for person in reactions {
             person.removeAction(forKey: "signal-reaction")
             person.eulerAngles.z = 0
-            person.userData?.removeObject(forKey: "signalDown")
+            person.name = RailPerson.standingName
         }
         reactions.removeAll()
     }
@@ -63,11 +63,9 @@ final class SignalEffects {
         mark(hit: hit)
         var ancestor: SCNNode? = hit.node
         while let node = ancestor {
-            if node.name == "rail-person" {
-                let flag = node.userData?.object(forKey: "signalDown") as? NSNumber
-                if flag?.boolValue != true {
-                    if node.userData == nil { node.userData = NSMutableDictionary() }
-                    node.userData?.setObject(NSNumber(value: true), forKey: "signalDown" as NSString)
+            if node.name == RailPerson.standingName || node.name == RailPerson.downName {
+                if node.name == RailPerson.standingName {
+                    node.name = RailPerson.downName
                     node.runAction(.rotateBy(x: 0, y: 0, z: 1.48, duration: 0.38), forKey: "signal-reaction")
                     reactions.append(node)
                 }
