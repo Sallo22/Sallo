@@ -596,7 +596,7 @@ final class RailTrain {
             taken.insert(seat)
             let person = RailPerson.traveler(seed + 5 + index * 2)
             let door = doorway(for: seat)
-            let clearAt = riders.filter { abs($0.doorway - door) < 0.01 }.map { rider in
+            let clearAt: Float = riders.filter { abs($0.doorway - door) < 0.01 }.map { rider -> Float in
                 let crossingTime = rider.boards ? 2.8 : rider.travelSeconds + 0.95
                 return rider.offset + crossingTime
             }.max() ?? 0
