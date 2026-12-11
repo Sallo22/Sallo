@@ -248,15 +248,21 @@ final class RailWorld {
             updatePlatformGlow(player)
         }
         for walker in walkers {
-            let progress = (time * 0.072 + walker.start).truncatingRemainder(dividingBy: 2)
-            let out = progress < 1
-            let distance = (out ? progress : 2 - progress) * 24
-            let position = SCNVector3(walker.side * 13.1, 0.65, walker.stop.z + walker.offset + distance)
+            let cycle = (time * (0.033 + walker.start * 0.010) + walker.start).truncatingRemainder(dividingBy: 1)
+            let outward = cycle < 0.46
+            let walking = cycle < 0.42 || (cycle >= 0.50 && cycle < 0.92)
+            let segment = min(1, max(0, (cycle - (outward ? 0 : 0.50)) / 0.42))
+            let distance = (outward ? segment : 1 - segment) * (18 + walker.start * 5)
+            let lane = walker.side * 13.1 - 0.64 + sin(distance * 0.15 + walker.start * 3) * 0.26
+            let position = SCNVector3(lane, 0.65, walker.stop.z + walker.offset + distance)
             let visible = abs(position.z - player.z) < 86 && abs(position.x - player.x) < 60
             if walker.person.node.isHidden == visible { walker.person.node.isHidden = !visible }
             if visible {
                 walker.person.detail(for: player, at: position, faceRange: crowdDetail)
-                walker.person.pose(at: position, angle: out ? .pi : 0, step: sin(time * 7.5 + walker.start * 9) * 0.49)
+                var heading: Float = outward ? .pi : 0
+                if cycle > 0.42 && cycle < 0.50 { heading = .pi * (1 - (cycle - 0.42) / 0.08) }
+                if cycle >= 0.92 { heading = .pi * ((cycle - 0.92) / 0.08) }
+                walker.person.pose(at: position, angle: heading, step: walking ? 0.27 : 0)
             }
         }
     }
