@@ -163,22 +163,19 @@ class Game {
       // air: lean drives rotation speed, ramping in after takeoff so a held
       // wheelie doesn't instantly snap into a flip
       this.offT = (this.offT || 0) + dt;
-      const ramp = clamp(0.3 + this.offT / 0.4, 0, 1);
-      const spin = 3.7 * b.spin * ramp;
+      const ramp = clamp(0.3 + this.offT / 0.3, 0, 1);
+      const spin = 5.2 * b.spin * ramp;
       let wt = lean * spin;
-      if (lean === 0) {
-        wt = w * 0.99;
-        // auto-level toward the slope ahead so landings are forgiving
-        const x = b.pos.x, vxl = ch.getLinearVelocity().x, ax = x + vxl * 0.3;
-        {
-          const slope = Math.atan2(this.L.heightAt(ax + 1) - this.L.heightAt(ax - 1), 2);
-          const err = wrapAngle(slope - ang);
-          if (Math.abs(err) < 1.3) wt = err * 4.5;
-        }
-      }
-      ch.setAngularVelocity(damp(w, wt, lean === 0 ? 4 : 7, dt));
+      // no input: the bike keeps the spin it left the ramp with, so the rider
+      // has to level it for the landing themselves
+      if (lean === 0) wt = w * 0.985;
+      // a spinning rear wheel kicks the nose up: holding gas through a jump
+      // loops you out, so the rider has to let go or push forward
+      if (I.gas && !this.air.cur && this.offT > 0.12) wt += lean === 0 ? 7 * dt : 1.8;
+      ch.setAngularVelocity(lean === 0 ? wt : damp(w, wt, 7, dt));
     }
-    // ramp assist: holding gas up a ramp always carries you to the landing
+    // ramp assist: full gas on the run-up carries you to the landing;
+    // what happens in the air is up to the rider
     if (I.gas && onGround) {
       for (const j of this.L.jumps) {
         if (b.pos.x < j.lip - 2.5 || b.pos.x > j.lip) continue;
@@ -242,7 +239,7 @@ class Game {
     if (onGround) this.ground.t = 0; else this.ground.t += dt;
     const ang = b.angle;
     if (!A.on && this.ground.t > 0.12) {
-      A.on = true; A.time = this.ground.t; A.rot = 0; A.lastA = ang; A.startY = b.pos.y; A.tricks = []; A.fam = { A: 0, B: 0 }; A.peak = b.pos.y;
+      A.on = true; A.time = this.ground.t; A.rot = 0; A.lastA = ang; A.startY = b.pos.y; A.tricks = []; A.fam = { A: 0, B: 0 }; A.peak = b.pos.y; A.cur = null;
       this.st.trick = null; this.st.tb = 0;
       // ending a wheelie by jumping keeps it in the combo
       this.endWheelie(); this.endStoppie();
@@ -260,15 +257,16 @@ class Game {
       }
       const held = A.cur && (A.curFam === 'A' ? I.gas : I.brake);
       if (A.cur && held) {
-        this.st.tb = Math.min(1, this.st.tb + dt * 5);
+        this.st.tb = Math.min(1, this.st.tb + dt * 9);
         if (this.st.tb >= 1) A.hold += dt;
-        if (!A.scored && A.hold > 0.18) {
+        if (!A.scored && A.hold > 0.08) {
           A.scored = true; A.tricks.push(A.cur.id);
+          this.airTricks = (this.airTricks || 0) + 1;
           this.addTrick(A.cur.name, A.cur.pts); this.tricksDone.add(A.cur.id);
         }
         if (A.scored && A.hold > 0.6) { this.combo.bank += Math.round(A.cur.pts * dt * 0.8); }
       } else {
-        this.st.tb = Math.max(0, this.st.tb - dt * 6);
+        this.st.tb = Math.max(0, this.st.tb - dt * 10);
         if (this.st.tb === 0) this.st.trick = null;
       }
       this.st.wave += dt * 14;
@@ -282,7 +280,15 @@ class Game {
     const ang = wrapAngle(b.angle), x = b.pos.x;
     const slope = Math.atan2(this.L.heightAt(x + 0.8) - this.L.heightAt(x - 0.8), 1.6);
     const rel = Math.abs(wrapAngle(ang - slope));
-    if (this.st.tb > 0.7) { this.crash('Не успел вернуться в седло!'); return; }
+    if (this.st.tb > 0.85) { this.crash('Не успел вернуться в седло!'); return; }
+    // landing must match the slope: nose-down or way past vertical means a crash
+    // judge against the flattest-fitting side so a deck edge or pit wall doesn't count as the slope
+    const hA = this.L.heightAt(x - 1.2), hB = this.L.heightAt(x), hC = this.L.heightAt(x + 1.2);
+    let relS = 9;
+    for (const sl of [Math.atan2(hC - hA, 2.4), Math.atan2(hB - hA, 1.2), Math.atan2(hC - hB, 1.2)]) {
+      const r = wrapAngle(ang - sl); if (Math.abs(r) < Math.abs(relS)) relS = r;
+    }
+    if (A.time > 0.55 && (relS < -0.6 || relS > 0.8)) { this.crash('Жёсткая посадка!'); return; }
     this.st.trick = null; this.st.tb = 0;
     const turns = Math.round(Math.abs(A.rot) / TAU - 0.12 + 0.12);
     const full = Math.floor((Math.abs(A.rot) + 0.9) / TAU);
@@ -386,6 +392,8 @@ class Game {
     // the rider leaves the bike: remove the rider sensors' effect by stopping motors
     b.rj.setMaxMotorTorque(0); b.fj.setMaxMotorTorque(0);
     this.popups.push({ text: msg, t: 0, life: 1.6, bad: true });
+    if (msg === 'Жёсткая посадка!' && (this.hardTips = (this.hardTips || 0) + 1) <= 2)
+      this.popups.push({ text: 'В прыжке отпусти газ и выровняй байк под склон', t: 0, life: 2.6, bad: true });
     this.shake = 1; this.flash = 0.6;
     Native.haptic('error');
     this.opts.onEvent && this.opts.onEvent('crash');
@@ -450,7 +458,7 @@ class Game {
     this.bankCombo();
     this.over = true;
     const res = {
-      ok, loc: this.loc, score: this.score, coins: this.coins + (ok ? this.loc.reward : 0), runCoins: this.coins, flips: this.flips, bestFlip: this.bestFlip,
+      ok, loc: this.loc, score: this.score, coins: this.coins + (ok ? this.loc.reward : 0), runCoins: this.coins, flips: this.flips, airTricks: (this.airTricks || 0) + this.flips, bestFlip: this.bestFlip,
       maxCombo: this.maxCombo, tricks: [...this.tricksDone], wheelie: this.bestWheelie, escapes: this.escapes, escapeStars: this.maxEscapeStars,
       coinCount: this.coinCount || 0, crashes: this.crashes, fines: this.police.fines, boss: this.rival ? this.rival.result() : null, time: this.t,
     };

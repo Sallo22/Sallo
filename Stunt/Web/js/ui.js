@@ -140,10 +140,10 @@ function startGame(li, boss) {
   window.G = G; Sfx.reset();
   bindControls(ctl);
   tap(ctl.querySelector('#pause'), showPause);
-  if (!Save.d.tutorial) {
-    const t = h(`<div class="hint">Справа <b>ГАЗ</b>, слева <b>ТОРМОЗ</b>. <b>НАЗАД</b> поднимает на заднее колесо и крутит сальто назад, <b>ВПЕРЁД</b> на переднее и сальто вперёд.<br>В воздухе газ и тормоз делают трюки. Не злите полицию!</div>`);
-    ctl.appendChild(t); setTimeout(() => { t.style.opacity = 0; setTimeout(() => t.remove(), 600); }, 6000);
-    Save.d.tutorial = true; Save.save();
+  if ((Save.d.tutorial | 0) < 2) {
+    const t = h(`<div class="hint">Справа <b>ГАЗ</b>, слева <b>ТОРМОЗ</b>. <b>НАЗАД</b>/<b>ВПЕРЁД</b> наклоняют байк и крутят сальто.<br>В прыжке <b>газ задирает нос</b> — отпусти его и выровняй байк под склон, иначе разобьёшься. Звёзды — за чистый заезд и сальто.</div>`);
+    ctl.appendChild(t); setTimeout(() => { t.style.opacity = 0; setTimeout(() => t.remove(), 600); }, 8000);
+    Save.d.tutorial = 2; Save.save();
   }
   lastT = performance.now();
 }
@@ -208,7 +208,10 @@ function showResult(r) {
   if (!G) return;
   const D = Save.d, L = r.loc, total = G.L.coins.length || 1;
   let stars = 0;
-  if (r.ok) { stars = 1; if (r.crashes <= 1) stars++; if (r.coinCount / total >= 0.5 || r.flips >= 3) stars++; }
+  // stars are earned by riding well, not just by reaching the finish
+  const needTricks = 3 + L.id;
+  const goals = [['Доехать до финиша', r.ok], ['Ни одного падения', r.ok && r.crashes === 0], [`Трюков в воздухе: ${r.airTricks}/${needTricks}`, r.ok && r.airTricks >= needTricks]];
+  if (r.ok) stars = goals.filter((g) => g[1]).length;
   const prevStars = D.stars[L.id] || 0, newBest = r.score > (D.best[L.id] || 0);
   D.coins += r.coins; D.stars[L.id] = Math.max(prevStars, stars);
   if (newBest) D.best[L.id] = r.score;
@@ -229,6 +232,7 @@ function showResult(r) {
     <h2>${r.ok ? (r.boss && !r.boss.won ? 'Финиш' : 'Финиш!') : 'Заезд окончен'}</h2>
     <div class="stars" style="font-size:34px">${starsHtml(stars)}</div>
     <div class="big">+${fmt(r.coins)} 🪙</div>
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:2px 0 6px;font-size:13px">${goals.map((g) => `<span style="padding:3px 9px;border-radius:10px;border:1px solid ${g[1] ? '#3ee08a' : 'rgba(255,255,255,.2)'};color:${g[1] ? '#3ee08a' : '#9aa3b2'}"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:${g[1] ? '#3ee08a' : 'transparent'};border:1px solid currentColor"></i>${g[0]}</span>`).join('')}</div>
     ${bossMsg ? `<p style="font-family:'Russo One';color:${r.boss.won ? '#3ee08a' : '#ff8a6b'}">${bossMsg}</p>` : ''}
     ${unlockMsg ? `<p style="font-family:'Russo One';color:#ffd23f">${unlockMsg}</p>` : ''}
     <div class="grid2">
