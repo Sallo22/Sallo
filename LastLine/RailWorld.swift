@@ -152,7 +152,7 @@ final class RailWorld {
     }
 
     func nearbyTraveler(_ player: SCNVector3) -> RailPerson.Traveler? {
-        for walker in walkers where abs(walker.stop.z - player.z) < 65 && !walker.person.node.isHidden {
+        for walker in walkers where abs(walker.stop.z - player.z) < 65 && !walker.person.node.isHidden && !walker.person.isDown {
             let point = walker.person.node.position
             if hypotf(point.x - player.x, point.z - player.z) < 1.8 { return walker.person.profile }
         }

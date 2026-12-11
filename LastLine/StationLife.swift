@@ -4,7 +4,7 @@ import UIKit
 
 struct PocketItem: Identifiable, Hashable {
     enum Tool: String, CaseIterable {
-        case lantern, binocular, gloves, warmer, tea, monocular, crowbar
+        case lantern, binocular, gloves, warmer, tea, monocular, crowbar, signal, keepsake
 
         var name: String {
             switch self {
@@ -15,6 +15,8 @@ struct PocketItem: Identifiable, Hashable {
             case .tea: "Термос"
             case .monocular: "Монокуляр"
             case .crowbar: "Лом"
+            case .signal: "Сигнальный пистолет"
+            case .keepsake: "Жетон смотрителя"
             }
         }
 
@@ -27,6 +29,8 @@ struct PocketItem: Identifiable, Hashable {
             case .tea: "cup.and.saucer.fill"
             case .monocular: "scope"
             case .crowbar: "wrench.adjustable"
+            case .signal: "sparkle"
+            case .keepsake: "circle.hexagongrid"
             }
         }
 
@@ -39,6 +43,8 @@ struct PocketItem: Identifiable, Hashable {
             case .tea: "На время согревает в мороз"
             case .monocular: "Узкий обзор с сильным приближением"
             case .crowbar: "Игровое действие у служебной двери"
+            case .signal: "Игровые сигнальные заряды выбивают стекло и сбивают персонажей с ног"
+            case .keepsake: "На обороте выбит номер старого маяка. Можно оставить в рюкзаке."
             }
         }
     }
@@ -69,6 +75,7 @@ final class StationLife {
     private var solids: [WalkingBarrier] = []
     private var gateUntil: Float = 0
     private var pursuitUntil: Float = 0
+    private var fareReportAt: Float?
     private var caught = false
     private var opened: Float = 0
     private var commuterAngle: Float = -.pi / 2
@@ -185,6 +192,7 @@ final class StationLife {
         } else {
             caught = false
             pursuitUntil = lastTime + 15
+            fareReportAt = lastTime + 8
         }
         return true
     }
@@ -200,7 +208,14 @@ final class StationLife {
 
     func settle() {
         pursuitUntil = 0
+        fareReportAt = nil
         caught = false
+    }
+
+    func takeFareReport(time: Float) -> Bool {
+        guard let fareReportAt, time >= fareReportAt else { return false }
+        self.fareReportAt = nil
+        return true
     }
 
     func inspectorNear(_ point: SCNVector3) -> Bool {
@@ -266,6 +281,7 @@ private extension Array where Element == PocketItem.Tool {
 
 @MainActor
 final class RailAudio {
+    var volume: Float = 0.8
     private var wind: AVAudioPlayer?
     private var wheels: AVAudioPlayer?
     private var tone: AVAudioPlayer?
@@ -279,15 +295,15 @@ final class RailAudio {
     }
 
     func update(wind air: Float, speed: Float) {
-        wind?.volume = min(0.43, air * 0.16)
-        wheels?.volume = min(0.31, speed / 164)
+        wind?.volume = min(0.43, air * 0.16) * volume
+        wheels?.volume = min(0.31, speed / 164) * volume
         wheels?.rate = min(1.8, 0.72 + speed / 61)
     }
 
     func start() { wind?.play(); wheels?.play() }
     func suspend() { wind?.pause(); wheels?.pause() }
-    func chime() { tone?.currentTime = 0; tone?.play() }
-    func footstep(outside: Bool) { step?.rate = outside ? 0.85 : 1.23; step?.currentTime = 0; step?.play() }
+    func chime() { tone?.volume = volume; tone?.currentTime = 0; tone?.play() }
+    func footstep(outside: Bool) { step?.volume = volume; step?.rate = outside ? 0.85 : 1.23; step?.currentTime = 0; step?.play() }
 
     private func makeSound(seconds: Double, looping: Bool, mode: Int) -> AVAudioPlayer? {
         let rate = 16_000

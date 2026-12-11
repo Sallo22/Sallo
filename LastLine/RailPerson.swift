@@ -2,7 +2,7 @@ import SceneKit
 
 @MainActor
 final class RailPerson {
-    enum Role: Hashable { case passenger, driver, inspector, attendant }
+    enum Role: Hashable { case passenger, driver, inspector, attendant, officer }
 
     struct Traveler {
         let name: String
@@ -59,6 +59,7 @@ final class RailPerson {
     private let farHead: SCNNode?
     private let distantBody: SCNNode?
     private let torso: SCNNode?
+    var isDown: Bool { node.userData?["signalDown"] as? Bool == true }
 
     static func traveler(_ id: Int) -> RailPerson {
         let index = abs(id) % travelers.count
@@ -81,6 +82,7 @@ final class RailPerson {
         }
         let person = template.clone()
         node = person
+        node.name = "rail-person"
         legs = person.childNodes.filter { $0.name == "thigh" }
         knees = legs.compactMap { $0.childNode(withName: "knee", recursively: false) }
         arms = person.childNodes.filter { $0.name == "arm" }
@@ -109,6 +111,7 @@ final class RailPerson {
     }
 
     func pose(at position: SCNVector3, angle: Float, step: Float) {
+        guard !isDown else { return }
         node.position = position
         node.eulerAngles.y = angle
         guard distantBody?.isHidden != false else { return }
@@ -123,6 +126,7 @@ final class RailPerson {
     }
 
     func seated() {
+        guard !isDown else { return }
         for leg in legs { leg.eulerAngles.x = -.pi / 2 }
         for knee in knees { knee.eulerAngles.x = .pi / 2 }
     }
@@ -154,6 +158,11 @@ final class RailPerson {
             railBox(torso, SCNVector3(-0.118, 1.32, -0.160), SCNVector3(0.045, 0.007, 0.006), pants)
         } else if role == .driver {
             railBox(torso, SCNVector3(0.105, 1.306, -0.151), SCNVector3(0.08, 0.055, 0.025), railMaterial(0xCCAA67), bevel: 0.008)
+        } else if role == .officer {
+            let badge = railMaterial(0xBAC3C5, metal: 0.48)
+            railBox(torso, SCNVector3(0.108, 1.30, -0.147), SCNVector3(0.081, 0.050, 0.026), badge, bevel: 0.012)
+            railBox(torso, SCNVector3(-0.109, 1.29, -0.152), SCNVector3(0.078, 0.106, 0.036), pants, bevel: 0.01)
+            railBox(torso, SCNVector3(0, 0.973, 0), SCNVector3(0.377, 0.066, 0.274), pants, bevel: 0.024)
         } else if style.features == 2 || style.features == 6 {
             railBox(torso, SCNVector3(0, 1.135, 0.181), SCNVector3(0.30, 0.40, 0.23), cap, bevel: 0.055)
             for side: Float in [-1, 1] {

@@ -7,14 +7,16 @@ final class RidePhoneState: ObservableObject {
         case map = "Карта"
         case speed = "Датчики"
         case radio = "Рейсы"
-        case camera = "Фото"
+        case camera = "Камера"
+        case wallet = "Проезд"
 
         var icon: String {
             switch self {
             case .map: "map.fill"
             case .speed: "gauge.with.dots.needle.67percent"
             case .radio: "antenna.radiowaves.left.and.right"
-            case .camera: "camera.fill"
+            case .camera: "camera"
+            case .wallet: "creditcard"
             }
         }
     }
@@ -47,7 +49,7 @@ final class RidePhoneState: ObservableObject {
         var title: String? = nil
     }
 
-    @Published var app = App.map
+    @Published var app: App?
     @Published var reading = Reading()
     @Published var wallet = 120
     @Published var items: [PocketItem] = []
@@ -57,127 +59,168 @@ final class RidePhoneState: ObservableObject {
     @Published var discoveries: [String] = []
     @Published var photos: [Photo] = []
     @Published var preview: UIImage?
+    @Published var ticket = "Следующая оплата у турникета"
+    @Published var cartridges = 0
+    @Published var quality = SceneQuality.automatic
+    @Published var volume = 0.8
+    @Published var sensitivity = 1.0
     var select: (PocketItem.Tool) -> Void = { _ in }
     var takePhoto: () -> Void = {}
     var share: (UIImage) -> Void = { _ in }
+    var close: () -> Void = {}
+    var restart: () -> Void = {}
+    var changeQuality: (SceneQuality) -> Void = { _ in }
+    var changeVolume: (Double) -> Void = { _ in }
+    var changeSensitivity: (Double) -> Void = { _ in }
 }
 
-struct RidePhone: View {
+enum RidePanelKind { case phone, bag, settings }
+
+private let panelPaper = Color(red: 0.94, green: 0.93, blue: 0.89)
+private let panelInk = Color(red: 0.13, green: 0.15, blue: 0.15)
+private let panelMuted = Color(red: 0.32, green: 0.34, blue: 0.32)
+private let panelRule = Color(red: 0.78, green: 0.78, blue: 0.73)
+private let panelAccent = Color(red: 0.50, green: 0.23, blue: 0.14)
+
+struct RidePanel: View {
     @ObservedObject var state: RidePhoneState
-    var packMode = false
-    @State private var selectedPhoto: UUID?
-    private let accent = Color(red: 0.63, green: 0.89, blue: 0.76)
-    private let surface = Color(red: 0.08, green: 0.13, blue: 0.16)
+    let kind: RidePanelKind
+    let version: String
 
     var body: some View {
         Group {
-            if packMode { pack }
-            else {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text(state.reading.clock).font(.caption.monospacedDigit().weight(.medium))
-                        Spacer()
-                        Capsule().fill(.black).frame(width: 50, height: 11)
-                        Spacer()
-                        Image(systemName: "battery.75percent").font(.caption)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 8)
-                    HStack {
-                        Text(state.app.rawValue).font(.title3.bold())
-                        Spacer()
-                        if state.app == .map { Text("Карта · \(state.wallet) ₽").font(.caption).foregroundStyle(accent) }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 9) {
-                            switch state.app {
-                            case .map: map
-                            case .speed: speed
-                            case .radio: radio
-                            case .camera: camera
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 4)
-                    }
-                    HStack(spacing: 2) {
-                        ForEach(RidePhoneState.App.allCases, id: \.self) { item in
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.18)) { state.app = item }
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Image(systemName: item.icon).font(.system(size: 15, weight: .semibold))
-                                    Text(item.rawValue).font(.caption2.weight(.semibold))
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 6)
-                                .background(state.app == item ? accent.opacity(0.13) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 9))
-                                .foregroundStyle(state.app == item ? accent : .white.opacity(0.72))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(state.app == item ? .isSelected : [])
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    Capsule().fill(.white.opacity(0.56)).frame(width: 76, height: 3).padding(.vertical, 5)
-                }
+            switch kind {
+            case .phone: RidePhone(state: state)
+            case .bag: RideBag(state: state)
+            case .settings: RideSettings(state: state, version: version)
             }
         }
-        .foregroundStyle(.white)
-        .background(LinearGradient(colors: [surface, .black], startPoint: .topLeading, endPoint: .bottomTrailing))
-        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.22), lineWidth: 3))
-        .preferredColorScheme(.dark)
+        .foregroundStyle(panelInk)
+        .background(panelPaper)
+        .preferredColorScheme(.light)
+        .environment(\.colorScheme, .light)
+        .tint(panelAccent)
+    }
+}
+
+private struct RidePhone: View {
+    @ObservedObject var state: RidePhoneState
+    @State private var selectedPhoto: UUID?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(state.reading.clock).font(.system(.caption, design: .monospaced).weight(.medium))
+                Spacer()
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                Image(systemName: "battery.75percent")
+            }
+            .font(.caption)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .foregroundStyle(panelPaper)
+            .background(panelInk)
+
+            HStack(spacing: 6) {
+                if state.app != nil {
+                    Button { state.app = nil } label: {
+                        Image(systemName: "chevron.left").frame(width: 38, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Домой")
+                }
+                Text(state.app?.rawValue ?? "Телефон").font(.headline)
+                Spacer()
+                closePanel(state.close)
+            }
+            .padding(.leading, state.app == nil ? 12 : 0)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    switch state.app {
+                    case .none: home
+                    case .map: map
+                    case .speed: speed
+                    case .radio: radio
+                    case .camera: camera
+                    case .wallet: wallet
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+            }
+        }
+        .background(panelPaper)
+        .padding(4)
+        .background(panelInk)
+    }
+
+    private var home: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(state.reading.location).font(.subheadline.weight(.semibold))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 6)], spacing: 6) {
+                ForEach(RidePhoneState.App.allCases, id: \.self) { app in
+                    Button { state.app = app } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: app.icon)
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(panelAccent)
+                            Text(app.rawValue).font(.caption.weight(.medium))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 53)
+                        .background(panelRule.opacity(0.35), in: RoundedRectangle(cornerRadius: 4))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if !state.announcement.isEmpty {
+                Divider()
+                Text(state.announcement).font(.caption).foregroundStyle(panelMuted)
+            }
+        }
     }
 
     private var map: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Label(state.reading.location, systemImage: "location.fill").font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 9) {
+            Label(state.reading.location, systemImage: "location").font(.subheadline.bold())
             GeometryReader { proxy in
                 let progress = min(1, max(0, CGFloat(state.reading.distance / 8.12)))
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.18)).frame(height: 3)
-                    Capsule().fill(accent.opacity(0.65)).frame(width: max(8, proxy.size.width * progress), height: 3)
-                    Circle().fill(accent).frame(width: 9, height: 9).offset(x: (proxy.size.width - 9) * progress)
+                    Rectangle().fill(panelRule).frame(height: 2)
+                    Circle().fill(panelAccent).frame(width: 8, height: 8).offset(x: (proxy.size.width - 8) * progress)
                 }
             }
-            .frame(height: 10)
+            .frame(height: 9)
             ForEach(Stop.route.indices, id: \.self) { index in
                 let stop = Stop.route[index]
                 HStack {
-                    Image(systemName: index == 0 ? "tree.fill" : "water.waves").foregroundStyle(accent)
                     Text(stop.name)
                     Spacer()
-                    Text(String(format: "%.1f км", abs(stop.z) / 1_000)).foregroundStyle(.secondary)
+                    Text(abs(stop.z) / 1_000, format: .number.precision(.fractionLength(1)))
+                        .monospacedDigit()
                 }
-                .font(.subheadline.monospacedDigit())
-            }
-            if !state.announcement.isEmpty {
-                Label(state.announcement, systemImage: "waveform").font(.caption).foregroundStyle(accent)
+                .font(.caption)
             }
             ForEach(state.discoveries, id: \.self) { title in
-                Label(title, systemImage: "mappin.circle.fill").font(.caption)
+                Label(title, systemImage: "mappin").font(.caption).foregroundStyle(panelAccent)
             }
         }
     }
 
     private var speed: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(state.reading.service ?? "Вне поезда").font(.subheadline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(state.reading.service ?? "Вне поезда").font(.caption).foregroundStyle(panelMuted)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(state.reading.speed, format: .number.precision(.fractionLength(1)))
-                    .font(.system(size: 46, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 42, weight: .semibold, design: .monospaced))
                 Text("км/ч").font(.subheadline)
             }
-            .foregroundStyle(accent)
-            HStack(spacing: 14) {
+            Divider()
+            HStack(spacing: 12) {
                 Label("\(state.reading.temperature) °C", systemImage: "thermometer.medium")
                 Label("\(state.reading.wind) км/ч", systemImage: "wind")
             }
-            .font(.caption.monospacedDigit())
+            .font(.caption)
         }
     }
 
@@ -187,86 +230,213 @@ struct RidePhone: View {
                 HStack {
                     Text(train.name).bold()
                     Spacer()
-                    Text(train.type).foregroundStyle(accent)
+                    Text(train.type).foregroundStyle(panelAccent)
                 }
-                Text(train.doorsOpen ? "\(train.location) · посадка" : train.location).foregroundStyle(.secondary)
-                Text(train.detail).foregroundStyle(.secondary)
+                Text(train.doorsOpen ? "\(train.location) · посадка" : train.location)
+                    .foregroundStyle(panelMuted)
+                Text(train.detail).foregroundStyle(panelMuted)
             }
             .font(.caption)
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 8))
+            Divider()
+        }
+    }
+
+    private var wallet: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Транспортная карта").font(.caption).foregroundStyle(panelMuted)
+            Text("\(state.wallet) ₽").font(.system(size: 32, weight: .semibold, design: .monospaced))
+            Divider()
+            Text(state.ticket).font(.subheadline.weight(.medium))
+            ForEach(Stop.route.indices, id: \.self) { index in
+                HStack {
+                    Text(Stop.route[index].name)
+                    Spacer()
+                    Text("\(index == 0 ? 32 : 38) ₽").monospacedDigit()
+                }
+                .font(.caption)
+                .foregroundStyle(panelMuted)
+            }
         }
     }
 
     private var camera: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if let picture = state.photos.first(where: { $0.id == selectedPhoto })?.image ?? state.preview {
-                Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill)
-                    .frame(height: 107).frame(maxWidth: .infinity).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
-            }
-            if let title = state.photos.first(where: { $0.id == selectedPhoto })?.title ?? state.photos.first?.title {
-                Text(title).font(.caption.weight(.semibold)).foregroundStyle(accent)
+        let photo = state.photos.first(where: { $0.id == selectedPhoto })
+        return VStack(alignment: .leading, spacing: 5) {
+            if let picture = photo?.image ?? state.preview {
+                GeometryReader { proxy in
+                    Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: proxy.size.width, height: proxy.size.height).clipped()
+                }
+                .frame(height: 76)
             }
             HStack {
                 Button {
                     selectedPhoto = nil
                     state.takePhoto()
                 } label: { Label("Снять", systemImage: "camera") }
-                .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+                .buttonStyle(.borderedProminent)
                 Spacer()
-                if let picture = state.photos.first(where: { $0.id == selectedPhoto })?.image ?? state.photos.first?.image {
-                    Button { state.share(picture) } label: { Image(systemName: "square.and.arrow.up") }
-                    .accessibilityLabel("Поделиться снимком")
+                if let picture = photo?.image ?? state.photos.first?.image {
+                    Button { state.share(picture) } label: { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 36) }
+                        .accessibilityLabel("Поделиться снимком")
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(state.photos) { photo in
-                        Button { selectedPhoto = photo.id } label: {
-                            Image(uiImage: photo.image).resizable().aspectRatio(contentMode: .fill)
-                                .frame(width: 48, height: 31).clipped()
-                                .overlay(.white.opacity(selectedPhoto == photo.id ? 0.5 : 0))
+            if !state.photos.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(state.photos) { photo in
+                            Button { selectedPhoto = photo.id } label: {
+                                Image(uiImage: photo.image).resizable().aspectRatio(contentMode: .fill)
+                                    .frame(width: 44, height: 29).clipped()
+                                    .overlay(Rectangle().strokeBorder(selectedPhoto == photo.id ? panelAccent : .clear, lineWidth: 2))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(photo.title ?? "Снимок")
                         }
-                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct RideBag: View {
+    @ObservedObject var state: RidePhoneState
+    @State private var selection: PocketItem.Tool?
+
+    private var tool: PocketItem.Tool? {
+        selection.flatMap { choice in state.items.contains { $0.tool == choice } ? choice : nil }
+            ?? state.equipped ?? state.items.first?.tool
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            panelTitle("Рюкзак", close: state.close)
+            HStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(state.items) { item in
+                            Button { selection = item.tool } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: item.tool.icon).frame(width: 18)
+                                    Text(item.tool.name).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    if state.quick == item.tool { Image(systemName: "pin.fill").font(.caption2) }
+                                }
+                                .font(.subheadline)
+                                .frame(height: 43)
+                                .padding(.horizontal, 8)
+                                .foregroundStyle(tool == item.tool ? panelAccent : panelInk)
+                                .background(tool == item.tool ? panelRule.opacity(0.52) : .clear)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(tool == item.tool ? .isSelected : [])
+                        }
+                    }
+                }
+                .frame(width: 142)
+                Divider()
+                ScrollView {
+                    if let tool {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(systemName: tool.icon).font(.title2).foregroundStyle(panelAccent)
+                            Text(tool.name).font(.headline)
+                            Text(tool.summary).font(.caption).foregroundStyle(panelMuted)
+                            if tool == .signal { Text("Заряды: \(state.cartridges)").font(.caption.monospacedDigit()) }
+                            if tool != .keepsake {
+                                Button(actionTitle(tool)) {
+                                    state.select(tool)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                Button(state.quick == tool ? "Убрать из быстрого слота" : "В быстрый слот") {
+                                    state.quick = state.quick == tool ? nil : tool
+                                }
+                                .font(.caption.weight(.medium))
+                                .padding(.vertical, 5)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
                     }
                 }
             }
         }
     }
 
-    private var pack: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Рюкзак", systemImage: "backpack.fill").font(.title3.bold())
+    private func actionTitle(_ tool: PocketItem.Tool) -> String {
+        if tool == .tea || tool == .warmer { return "Использовать" }
+        return state.equipped == tool ? "Убрать" : "Взять"
+    }
+}
+
+private struct RideSettings: View {
+    @ObservedObject var state: RidePhoneState
+    let version: String
+    @State private var confirmRestart = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            panelTitle("Настройки", close: state.close)
             ScrollView {
-                ForEach(state.items) { item in
-                    HStack(alignment: .center, spacing: 10) {
-                        Button { state.select(item.tool) } label: {
-                            HStack(alignment: .top) {
-                                Image(systemName: item.tool.icon).frame(width: 23).foregroundStyle(accent)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.tool.name).font(.subheadline.bold())
-                                    Text(item.tool.summary).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("Графика").font(.subheadline.bold())
+                    Picker("Графика", selection: $state.quality) {
+                        ForEach(SceneQuality.allCases, id: \.self) { mode in
+                            Text(mode.title).tag(mode)
                         }
-                        .buttonStyle(.plain)
-                        Button { state.quick = item.tool } label: {
-                            Image(systemName: state.quick == item.tool ? "pin.fill" : "pin")
-                                .foregroundStyle(accent)
-                                .padding(5)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Закрепить \(item.tool.name) в быстром слоте")
                     }
-                    .padding(9)
-                    .background(.white.opacity(state.equipped == item.tool ? 0.13 : 0.06),
-                                in: RoundedRectangle(cornerRadius: 8))
+                    .pickerStyle(.segmented)
+                    Text(graphicsHint).font(.caption).foregroundStyle(panelMuted)
+                    Divider()
+                    Text("Громкость").font(.subheadline.bold())
+                    Slider(value: $state.volume, in: 0...1).accessibilityLabel("Громкость")
+                    Text("Чувствительность обзора").font(.subheadline.bold())
+                    Slider(value: $state.sensitivity, in: 0.55...1.65).accessibilityLabel("Чувствительность обзора")
+                    Divider()
+                    HStack {
+                        Button("Начать заново") { confirmRestart = true }
+                        Spacer()
+                        Text(version).font(.caption).foregroundStyle(panelMuted)
+                    }
                 }
+                .padding(12)
             }
         }
-        .padding(15)
+        .onChange(of: state.quality, perform: state.changeQuality)
+        .onChange(of: state.volume, perform: state.changeVolume)
+        .onChange(of: state.sensitivity, perform: state.changeSensitivity)
+        .alert("Начать заново?", isPresented: $confirmRestart) {
+            Button("Отмена", role: .cancel) {}
+            Button("Начать", role: .destructive, action: state.restart)
+        } message: { Text("Текущая поездка и предметы будут сброшены.") }
     }
+
+    private var graphicsHint: String {
+        switch state.quality {
+        case .automatic: "Разрешение меняется по нагрузке. Цель — 60 кадров/с."
+        case .fast: "Меньше снега и дальних деталей. Цель — 60 кадров/с."
+        case .detailed: "Тени и дальние детали. Цель — 30 кадров/с."
+        }
+    }
+}
+
+private func panelTitle(_ title: String, close: @escaping () -> Void) -> some View {
+    VStack(spacing: 0) {
+        HStack {
+            Text(title).font(.headline)
+            Spacer()
+            closePanel(close)
+        }
+        .padding(.leading, 14)
+        Divider()
+    }
+}
+
+private func closePanel(_ close: @escaping () -> Void) -> some View {
+    Button(action: close) {
+        Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+            .frame(width: 44, height: 44)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Закрыть")
 }

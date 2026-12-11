@@ -203,7 +203,7 @@ final class RailTrain {
         let nearby = settled + riders.filter { $0.person.node.parent === node }.map { $0.person }
         let localZ = player.z - z, localX = player.x - track
         let matches = nearby.filter { person in
-            abs(person.node.position.x - localX) < 1.8 && abs(person.node.position.z - localZ) < 1.7
+            !person.isDown && abs(person.node.position.x - localX) < 1.8 && abs(person.node.position.z - localZ) < 1.7
         }
         return matches.min { abs($0.node.position.z - localZ) < abs($1.node.position.z - localZ) }?.profile
     }
@@ -697,7 +697,9 @@ final class RailTrain {
             let length = end - start
             railBox(body, SCNVector3(x, 1.36, z), SCNVector3(0.11, 0.76, length), steel)
             railBox(body, SCNVector3(x + side * 0.055, 1.48, z), SCNVector3(0.02, 0.21, length), trim)
-            railBox(body, SCNVector3(x, 2.23, z), SCNVector3(0.07, 0.98, length), glass)
+
+            let pane = railBox(node, SCNVector3(x, 2.23, z), SCNVector3(0.07, 0.98, length), glass)
+            pane.name = "breakable-pane"
             railBox(body, SCNVector3(x + side * 0.025, 1.77, z), SCNVector3(0.062, 0.14, length), windowFrost)
             railBox(body, SCNVector3(x + side * 0.055, 1.055, z), SCNVector3(0.016, 0.16, length), saltedSteel)
             railBox(body, SCNVector3(x, 2.99, z), SCNVector3(0.11, 0.55, length), steel)
@@ -717,7 +719,9 @@ final class RailTrain {
                 let panel = SCNNode()
                 panel.position = SCNVector3(x - 0.095 * side, 0, center)
                 railBox(panel, SCNVector3(0, 1.38, 0), SCNVector3(0.09, 0.79, 0.79), trim, bevel: 0.023)
-                railBox(panel, SCNVector3(0, 2.25, 0), SCNVector3(0.07, 0.97, 0.65), glass)
+
+                let pane = railBox(panel, SCNVector3(0, 2.25, 0), SCNVector3(0.07, 0.97, 0.65), glass)
+                pane.name = "breakable-pane"
                 railBox(panel, SCNVector3(0, 2.88, 0), SCNVector3(0.09, 0.29, 0.79), trim)
                 railBox(panel, SCNVector3(0, 1.944, direction * -0.399), SCNVector3(0.104, 1.90, 0.028), doorSeal, bevel: 0.006)
                 for edge: Float in [-0.36, 0.36] {
