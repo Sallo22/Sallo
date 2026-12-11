@@ -59,7 +59,10 @@ final class RailPerson {
     private let farHead: SCNNode?
     private let distantBody: SCNNode?
     private let torso: SCNNode?
-    var isDown: Bool { node.userData?["signalDown"] as? Bool == true }
+    var isDown: Bool {
+        let flag = node.userData?.object(forKey: "signalDown") as? NSNumber
+        return flag?.boolValue ?? false
+    }
 
     static func traveler(_ id: Int) -> RailPerson {
         let index = abs(id) % travelers.count

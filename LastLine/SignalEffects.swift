@@ -64,9 +64,10 @@ final class SignalEffects {
         var ancestor: SCNNode? = hit.node
         while let node = ancestor {
             if node.name == "rail-person" {
-                if node.userData?["signalDown"] as? Bool != true {
+                let flag = node.userData?.object(forKey: "signalDown") as? NSNumber
+                if flag?.boolValue != true {
                     if node.userData == nil { node.userData = NSMutableDictionary() }
-                    node.userData?["signalDown"] = true
+                    node.userData?.setObject(NSNumber(value: true), forKey: "signalDown" as NSString)
                     node.runAction(.rotateBy(x: 0, y: 0, z: 1.48, duration: 0.38), forKey: "signal-reaction")
                     reactions.append(node)
                 }
