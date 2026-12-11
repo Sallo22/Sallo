@@ -383,6 +383,7 @@ final class GameController: UIViewController {
             upper.eulerAngles.x = .pi / 2
             arm.addChildNode(upper)
             let elbow = SCNNode()
+            elbow.name = "player-elbow"
             elbow.position = SCNVector3(0, -0.026, 0.042)
             arm.addChildNode(elbow)
             let forearm = SCNNode(geometry: shapedMesh(rings: [
@@ -394,6 +395,7 @@ final class GameController: UIViewController {
             elbow.addChildNode(forearm)
             railBox(elbow, SCNVector3(0, 0.01, -0.107), SCNVector3(0.088, 0.075, 0.033), cuff, bevel: 0.011)
             let wrist = SCNNode()
+            wrist.name = "player-wrist"
             wrist.position.z = -0.125
             elbow.addChildNode(wrist)
             let stitching = railMaterial(0x758790)
@@ -1664,8 +1666,9 @@ final class GameController: UIViewController {
             hand.position = SCNVector3(train.track + ladderSide * 0.87 + side * 0.20, height,
                                        train.z + end * (RailTrain.halfLength + 0.24 + lift))
             hand.eulerAngles = SCNVector3(-0.28, end > 0 ? 0 : .pi, -side * 0.17)
-            hand.childNodes.last?.eulerAngles.x = -0.48 + lift
-            if let wrist = hand.childNodes.last?.childNodes.last {
+            let elbow = hand.childNode(withName: "player-elbow", recursively: false)
+            elbow?.eulerAngles.x = -0.48 + lift
+            if let wrist = elbow?.childNode(withName: "player-wrist", recursively: false) {
                 wrist.eulerAngles.x = 0.28 - lift
                 posePlayerGrip(wrist, curl: max(0, 1 - lift * 4))
             }

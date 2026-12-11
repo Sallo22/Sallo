@@ -61,6 +61,7 @@ final class RailPerson {
     }
 
     private static var models: [Appearance: SCNNode] = [:]
+    private static let skinTints = [0xC58F75, 0xAC765D, 0xD5A78C, 0x8B5540, 0xC3917D, 0xB88368]
     let node: SCNNode
     let profile: Traveler?
     private let rig: SCNNode
@@ -281,7 +282,8 @@ final class RailPerson {
         featured.name = "faceDetail"
         head.addChildNode(featured)
         let simple = SCNNode()
-        ellipsoid(simple, at: SCNVector3(0, 0, 0), size: SCNVector3(0.22, 0.29, 0.21), railMaterial(0xC8947C), segments: 8)
+        ellipsoid(simple, at: SCNVector3(0, 0, 0), size: SCNVector3(0.22, 0.29, 0.21),
+                  railMaterial(skinTints[style.features % skinTints.count]), segments: 8)
         ellipsoid(simple, at: SCNVector3(0, 0.101, 0.012), size: SCNVector3(0.24, 0.13, 0.23), cap, segments: 8)
         let farHead = simple.flattenedClone()
         farHead.name = "farHead"
@@ -380,18 +382,17 @@ final class RailPerson {
     private static func face(_ style: Appearance) -> SCNNode {
         let face = SCNNode()
         let tint = style.features % 6
-        let colors = [0xC58F75, 0xAC765D, 0xD5A78C, 0x8B5540, 0xC3917D, 0xB88368]
         let width: Float = [0.94, 0.82, 0.96, 1.03, 1.02, 1.09][tint]
         let length: Float = [1.01, 1.10, 1.01, 0.91, 0.95, 1.05][tint]
         let nose: Float = [0.040, 0.048, 0.035, 0.044, 0.033, 0.047][tint]
-        let skin = railMaterial(colors[tint], rough: 0.74)
+        let skin = railMaterial(skinTints[tint], rough: 0.74)
         let crease = railMaterial([0xA36057, 0x945A4A, 0xAA7062, 0x784337, 0x9C6156, 0xAA6E60][tint], rough: 0.82)
         let hair = railMaterial(style.role == .attendant || style.features == 9 ? 0x94877B : [0x382C28, 0x251C1A, 0x635042, 0x302320, 0x4C3830, 0x523B32][tint])
         let sclera = railMaterial(0xD8CFBF, rough: 0.52)
         let iris = railMaterial([0x63412E, 0x5E7259, 0x527588, 0x412C28, 0x586B67, 0x706356][tint], rough: 0.40)
         let trim = RailSurface.fabric.material(tint: style.cap, repeatU: 1.6, repeatV: 1.4)
         face.addChildNode(SCNNode(geometry: characterHead(width: width, length: length, nose: nose,
-                                                         tint: colors[tint], age: style.features % 4)))
+                                                         tint: skinTints[tint], age: style.features % 4)))
         ellipsoid(face, at: SCNVector3(0, -0.151, 0.010), size: SCNVector3(0.127, 0.12, 0.124), skin)
         let mouthWidth = Float(0.067 + Double(tint) * 0.0035)
         ellipsoid(face, at: SCNVector3(0, -0.079 * length, -0.108), size: SCNVector3(mouthWidth, 0.013, 0.024), crease)
