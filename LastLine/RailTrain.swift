@@ -55,6 +55,9 @@ final class RailTrain {
         let assignment: Seat
         let boards: Bool
         let path: [SCNVector3]
+        let segments: [Float]
+        let distance: Float
+        let doorway: Float
         let travelSeconds: Float
     }
 
@@ -592,15 +595,24 @@ final class RailTrain {
             let seat = seats[min(seats.count - 1, Int(random.next() * Float(seats.count)))]
             taken.insert(seat)
             let person = RailPerson.traveler(seed + 5 + index * 2)
-            let rider = makeRider(person, seat: seat, boards: true, delay: 4.05 + Float(index) * 0.94)
+            let door = doorway(for: seat)
+            let clearAt = riders.filter { abs($0.doorway - door) < 0.01 }.map { rider in
+                let crossingTime = rider.boards ? 2.8 : rider.travelSeconds + 0.95
+                return rider.offset + crossingTime
+            }.max() ?? 0
+            let rider = makeRider(person, seat: seat, boards: true, delay: max(clearAt, 4.05 + Float(index) * 0.94))
             node.addChildNode(person.node)
             if let start = rider.path.first { person.pose(at: start, angle: .pi / 2, step: 0) }
             riders.append(rider)
         }
     }
 
+    private func doorway(for seat: Seat) -> Float {
+        Self.doorways.min { abs($0 - seat.z) < abs($1 - seat.z) } ?? 6.8
+    }
+
     private func makeRider(_ person: RailPerson, seat: Seat, boards: Bool, delay: Float) -> Rider {
-        let door = Self.doorways.min { abs($0 - seat.z) < abs($1 - seat.z) } ?? 6.8
+        let door = doorway(for: seat)
         let approachZ = seat.z + (door < seat.z ? -0.24 : 0.24)
         let lane: Float = seat.side < 0 ? 0.16 : -0.16
         let points = [
@@ -613,12 +625,12 @@ final class RailTrain {
             SCNVector3(seat.side * 0.70, Self.floor, seat.z),
             seat.position,
         ]
-        let length = zip(points, points.dropFirst()).reduce(Float.zero) { total, pair in
-            total + hypotf(pair.1.x - pair.0.x, pair.1.z - pair.0.z)
-        }
+        let path = boards ? points : Array(points.reversed())
+        let segments = zip(path, path.dropFirst()).map { a, b in hypotf(b.x - a.x, b.z - a.z) }
+        let length = segments.reduce(0, +)
         let speed: Float = [1.32, 1.20, 1.41, 1.26][person.posture]
         return Rider(person: person, offset: delay, assignment: seat, boards: boards,
-                     path: boards ? points : Array(points.reversed()), travelSeconds: length / speed)
+                     path: path, segments: segments, distance: length, doorway: door, travelSeconds: length / speed)
     }
 
     private func updatePassengers(time: Float) {
@@ -650,7 +662,7 @@ final class RailTrain {
                 riders.remove(at: index)
                 continue
             }
-            let sample = location(along: rider.path, fraction: walked / rider.travelSeconds)
+            let sample = location(of: rider, fraction: walked / rider.travelSeconds)
             let angle = atan2f(-sample.direction.x, -sample.direction.z)
             let facing = rider.person.node.eulerAngles.y
             let turn = atan2f(sinf(angle - facing), cosf(angle - facing))
@@ -658,19 +670,18 @@ final class RailTrain {
         }
     }
 
-    private func location(along path: [SCNVector3], fraction: Float) -> (position: SCNVector3, direction: SCNVector3) {
-        let lengths = zip(path, path.dropFirst()).map { a, b in hypotf(b.x - a.x, b.z - a.z) }
-        var left = fraction * lengths.reduce(0, +)
-        for (index, length) in lengths.enumerated() {
-            let a = path[index], b = path[index + 1]
-            if left <= length || index == lengths.count - 1 {
+    private func location(of rider: Rider, fraction: Float) -> (position: SCNVector3, direction: SCNVector3) {
+        var left = fraction * rider.distance
+        for (index, length) in rider.segments.enumerated() {
+            let a = rider.path[index], b = rider.path[index + 1]
+            if left <= length || index == rider.segments.count - 1 {
                 let p = min(1, left / max(0.001, length))
                 let direction = SCNVector3(b.x - a.x, b.y - a.y, b.z - a.z)
                 return (SCNVector3(a.x + direction.x * p, a.y + direction.y * p, a.z + direction.z * p), direction)
             }
             left -= length
         }
-        return (path.last ?? SCNVector3Zero, SCNVector3(0, 0, -1))
+        return (rider.assignment.position, SCNVector3(0, 0, -1))
     }
 
     private func turnIntoSeat(_ rider: Rider, phase: Float) {
