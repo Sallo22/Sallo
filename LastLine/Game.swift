@@ -306,7 +306,7 @@ final class GameController: UIViewController {
         let safe = view.safeAreaLayoutGuide.layoutFrame.insetBy(dx: 10, dy: 8)
         viewport.frame = view.bounds
         lookArea.frame = view.bounds
-        status.frame = CGRect(x: safe.minX, y: safe.minY, width: min(390, safe.width - 170), height: 45)
+        status.frame = CGRect(x: safe.minX, y: safe.minY, width: min(350, safe.width / 2 - 105), height: 45)
         custodyStatus.frame = CGRect(x: safe.midX - 94, y: safe.minY, width: 188, height: 36)
         prompt.frame = CGRect(x: safe.midX - min(safe.width - 280, 348) / 2, y: safe.maxY - 38,
                               width: min(safe.width - 280, 348), height: 34)
@@ -536,6 +536,7 @@ final class GameController: UIViewController {
         let content = RidePanel(state: phone, kind: kind, version: release)
         if let host = phoneHost {
             host.rootView = content
+            host.view.layer.cornerRadius = kind == .phone ? 16 : 9
             view.setNeedsLayout()
             view.layoutIfNeeded()
             refreshPanelControls()

@@ -123,7 +123,8 @@ final class StationLife {
         attendant.pose(at: SCNVector3(gateX + 2.55, 0.41, gateZ + 3.5), angle: .pi / 2, step: 0)
         attendant.seated()
         solids.append(WalkingBarrier(area: RailRect(x: gateX + 2.67, z: gateZ + 3.5, halfWidth: 0.39, halfLength: 0.73), top: 1.04))
-        let candidates = PocketItem.Tool.allCases.filter { $0 != .crowbar }.shuffled(using: seed + (port ? 79 : 13))
+        let platformGear: [PocketItem.Tool] = [.lantern, .binocular, .gloves, .warmer, .tea, .monocular]
+        let candidates = platformGear.shuffled(using: seed + (port ? 79 : 13))
         let positions = [SCNVector3(12.1, 0.74, stop.z + 20), SCNVector3(22.7, 0.20, stop.z - 25),
                          SCNVector3(13.9, 0.74, stop.z - 38)]
         for (index, point) in positions.enumerated() {
@@ -202,6 +203,10 @@ final class StationLife {
     }
 
     func pay() {
+        if trackingPassenger {
+            settle()
+            return
+        }
         paidEntry = true
         gateUntil = lastTime + 5.5
     }

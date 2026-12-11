@@ -29,12 +29,12 @@ final class StationPatrol {
     private var car: PatrolCar?
     private var precinct: Precinct?
     private var phaseAt: Float = 0
+    private var walkToCar: Float = 6
     private var sentence: Float = 0
     private var nextReply: Float = 0
     private var extraTime = 0
     private var apprehendedAt = SCNVector3Zero
     private var groundHeight: Float = 0
-    private var witnessSearch: Float = 0
     private var nextSceneUpdate: Float = 0
     private(set) var event: Event?
     private(set) var gearTaken = false
@@ -65,7 +65,6 @@ final class StationPatrol {
         gearTaken = false
         tokenTaken = false
         chargesTaken = false
-        witnessSearch = 0
     }
 
     @discardableResult
@@ -183,7 +182,7 @@ final class StationPatrol {
             return
         }
         if car == nil, stationDistance < 105, abs(player.x) < 86 {
-            car = PatrolCar(parent: scene, at: SCNVector3(32, 0, report.stop.z + 60))
+            car = PatrolCar(parent: scene, at: parkingSpot(for: report.stop))
             addOfficers(amount: report.count)
         }
         guard !officers.isEmpty else { return }
@@ -193,8 +192,7 @@ final class StationPatrol {
             if phase == .pursuit { escape() }
             return
         }
-        if phase == .waiting, grounded, let nearest, nearest < 17,
-           stationDistance < 64, time >= witnessSearch {
+        if phase == .waiting, grounded, let nearest, nearest < 17, stationDistance < 64 {
             phase = .pursuit
             phaseAt = time
             event = .spotted
@@ -216,6 +214,7 @@ final class StationPatrol {
                 apprehendedAt = player
                 phase = .escort
                 phaseAt = time
+                if let car { walkToCar = min(13, max(4, distance(player, car.root.position) / 4.1)) }
                 event = .caught
                 groundHeight = player.y
                 let origin = SCNVector3(84, 0, report.stop.z + 68)
@@ -244,7 +243,7 @@ final class StationPatrol {
 
     private func addOfficers(amount: Int) {
         guard let stop = report?.stop, amount > officers.count else { return }
-        let positions: [(Float, Float)] = [(13, 8), (3.4, -10), (-11.6, 12)]
+        let positions: [(Float, Float)] = [(13, 15), (3.4, -10), (-11.6, 12)]
         for index in officers.count..<amount {
             let colors = [0x273745, 0x323C46, 0x364959]
             let officer = RailPerson(coat: colors[index], cap: 0x25343D, shorter: index == 1, role: .officer)
@@ -269,15 +268,18 @@ final class StationPatrol {
         report = nil
     }
 
+    private func parkingSpot(for stop: Stop) -> SCNVector3 { SCNVector3(23, 0, stop.z + 43) }
+
     private func escort(time: Float) -> EscortView? {
-        guard let car, let precinct else { return nil }
-        let t = time - phaseAt
-        let base = SCNVector3(32, 0, precinct.origin.z - 8)
+        guard let car, let precinct, let report else { return nil }
+        let elapsed = time - phaseAt
+        let t = elapsed - walkToCar + 3.55
+        let base = parkingSpot(for: report.stop)
         let door = car.at(1.63, 0, 0.80)
         let seat = car.at(0.44, 0.42, 0.78)
         if t < 4.5 {
             car.setDoor(2, open: min(1, max(0, (t - 3.55) * 2.25)))
-            let walking = min(1, max(0, (t - 0.95) / 2.95))
+            let walking = min(1, max(0, (elapsed - 0.95) / max(0.5, walkToCar - 0.56)))
             let point = mix(SCNVector3(apprehendedAt.x, groundHeight, apprehendedAt.z), door, walking)
             for (index, officer) in officers.enumerated() where !officer.isDown {
                 let position = mix(officer.node.position, SCNVector3(point.x - 0.9 + Float(index) * 0.76, point.y, point.z - 0.68), 0.16)
