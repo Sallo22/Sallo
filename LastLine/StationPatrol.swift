@@ -442,3 +442,7 @@ private final class PatrolCar {
         amberLamp.emission.intensity = blue ? 0.13 : 1
     }
 }
+
+extension StationPatrol {
+    var diagnosticOfficerCount: Int { officers.count }
+}

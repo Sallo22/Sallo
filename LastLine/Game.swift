@@ -1774,10 +1774,7 @@ extension GameController {
         let waitedAtNext = patrol.event == nil && next?.z == south.stop.z
         _ = patrol.tick(player: player, grounded: true, time: 20, dt: 0.04, world: world)
         let spotted = patrol.event == .spotted
-        let squad = world.scene.rootNode.childNodes.filter {
-            $0.name == "rail-person" && abs($0.position.z - south.stop.z) < 20 &&
-            [13 as Float, 3.4, -11.6].contains($0.position.x)
-        }.count
+        let squad = patrol.diagnosticOfficerCount
         let runner = SCNVector3(110, 0, south.stop.z + 55)
         _ = patrol.tick(player: runner, grounded: true, time: 30, dt: 0.04, world: world)
         let escaped = patrol.event == .escaped
