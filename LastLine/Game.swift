@@ -1819,6 +1819,8 @@ extension GameController {
         let people = [standing, short, medium, tall]
         let heights = Set(people.map { $0.node.scale.y }).count
         let postures = Set(people.map(\.posture)).count
+        tall.seated()
+        let properSeat = tall.diagnosticKneesForward
         let faces = people.allSatisfy { $0.node.childNode(withName: "faceDetail", recursively: true) != nil }
 
         feet = SCNVector3(12.85, 0.65, 24.9)
@@ -1870,12 +1872,12 @@ extension GameController {
 
         let performance = diagnosticSamples.map { String(format: "%.2f/%d", $0.fps, $0.slowFrames) }.joined(separator: ",")
         let passed = allTracks.count == 5 && allTrains.count == 5 && platforms && sawDoor && sawAisle && sawTurn
-            && seatedRiders >= 3 && seatsUnique && heights >= 3 && postures == 4 && faces
+            && seatedRiders >= 3 && seatsUnique && heights >= 3 && postures == 4 && faces && properSeat
             && standStep.lift == 0 && swingStep.lift > 0.04 && jumped && landed && walked > 22
         let report = """
         trains=\(allTrains.count) tracks=\(allTracks.sorted()) platforms=\(platforms)
         door=\(sawDoor) aisle=\(sawAisle) sittingTransition=\(sawTurn) seated=\(seatedRiders) uniqueSeats=\(seatsUnique)
-        heights=\(heights) seatedStyles=\(postures) faces=\(faces)
+        heights=\(heights) seatedStyles=\(postures) faces=\(faces) kneesForward=\(properSeat)
         jump=\(jumped) landing=\(landed) gaitContact=\(standStep.lift == 0) gaitLift=\(swingStep.lift)
         walked=\(walked) frameSamples=\(performance)
         allPassed=\(passed)

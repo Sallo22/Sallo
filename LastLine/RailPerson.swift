@@ -460,3 +460,9 @@ final class RailPerson {
         return node
     }
 }
+
+extension RailPerson {
+    var diagnosticKneesForward: Bool {
+        legs.allSatisfy { $0.eulerAngles.x > 1 } && knees.allSatisfy { $0.eulerAngles.x < -1 }
+    }
+}
