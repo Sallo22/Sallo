@@ -76,7 +76,7 @@ final class GameController: UIViewController {
         let newGrip: Float
     }
 
-    private let world = RailWorld()
+    private lazy var world = RailWorld()
     private lazy var playerBody = PlayerBody(parent: world.scene.rootNode)
     private lazy var patrol = StationPatrol(parent: world.scene.rootNode)
     private lazy var signalEffects = SignalEffects(parent: world.scene.rootNode)
@@ -87,6 +87,8 @@ final class GameController: UIViewController {
     private let custodyStatus = UILabel()
     private var cuffs: [SCNNode] = []
     private let viewport = SCNView()
+    private var sceneReady = false
+    private weak var loadingCover: UIView?
     private var frameMonitor: SceneFrameMonitor?
     private var graphics = SceneQuality(rawValue: UserDefaults.standard.string(forKey: "lastLineGraphics") ?? "") ?? .automatic
     private var renderScale: CGFloat = 1.0
@@ -96,6 +98,7 @@ final class GameController: UIViewController {
     private var quietSamples = 0
     private var cooldown: CFTimeInterval = 0
     private var nextWorldUpdate: Float = 0
+    private var nextTrainModel: Float = 0
     private let eye = SCNNode()
     private let hands = SCNNode()
     private let leftHand = SCNNode()
@@ -174,6 +177,14 @@ final class GameController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = railColor(0x263945)
+        showSceneLoading()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 45_000_000)
+            self?.prepareSession()
+        }
+    }
+
+    private func prepareSession() {
         configureCamera()
         configureControls()
         phone.select = { [weak self] item in self?.equip(item) }
@@ -198,7 +209,9 @@ final class GameController: UIViewController {
         }
         phone.changeSensitivity = { value in defaults.set(value, forKey: "lastLineSensitivity") }
         startSession()
-        showSceneLoading()
+        if let loadingCover { view.bringSubviewToFront(loadingCover) }
+        view.setNeedsLayout()
+        sceneReady = true
     }
 
     private func showSceneLoading() {
@@ -223,6 +236,7 @@ final class GameController: UIViewController {
             status.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
         ])
         view.addSubview(cover)
+        loadingCover = cover
         let listener = SceneFrameMonitor { [weak cover] in
             DispatchQueue.main.async {
                 guard let cover else { return }
@@ -284,6 +298,7 @@ final class GameController: UIViewController {
         arrivalCheck = 12
         nextSample = CACurrentMediaTime() + 1.8
         nextWorldUpdate = 0
+        nextTrainModel = 0
         quietSamples = 0
         cooldown = 0
         warmthUntil = 0
@@ -1186,6 +1201,7 @@ final class GameController: UIViewController {
     }
 
     @objc private func frame(_ link: CADisplayLink) {
+        guard sceneReady else { return }
         let dt: Float = lastTime == 0 ? 0 : Float(min(0.092, link.timestamp - lastTime))
         lastTime = link.timestamp
         guard dt > 0 else { return }
@@ -1197,6 +1213,7 @@ final class GameController: UIViewController {
         }
         let carried = place.train
         let previousZ = carried?.z
+        prepareNearbyTrain()
         for train in trains { train.update(dt, time: elapsed, player: feet) }
         if let carried, let previousZ { feet.z += carried.z - previousZ }
         if let carried, carried.speed > 2 {
@@ -1354,6 +1371,14 @@ final class GameController: UIViewController {
             train.redirect(to: stop, offset: 342, time: elapsed)
             phone.announcement = "\(train.name) подходит к станции «\(stop.name)»"
         }
+    }
+
+    private func prepareNearbyTrain() {
+        guard elapsed >= nextTrainModel else { return }
+        let nearby = trains.filter { $0.needsModel(near: feet) }
+        guard let train = nearby.min(by: { hypotf($0.z - feet.z, $0.track - feet.x) < hypotf($1.z - feet.z, $1.track - feet.x) }) else { return }
+        nextTrainModel = elapsed + 0.32
+        train.prepareModel()
     }
 
     private func roofWind(_ dt: Float) {

@@ -101,6 +101,7 @@ final class RailWorld {
     private var rooms: [RailRect] = []
     private var fixtures: [WalkingBarrier] = []
     private var destinations: [StationDetails] = []
+    private var loadedStations: Set<Int> = []
     private var platforms: [RailRect] = []
     private var walkers: [Walker] = []
     private let timber = RailSurface.boards.material(tint: 0xCDBAA2)
@@ -122,12 +123,9 @@ final class RailWorld {
         buildTerrain()
         buildTileTemplates()
         makeFootprints()
-        for (index, stop) in Stop.route.enumerated() { buildStation(stop, index: index) }
+        loadStation(at: 0)
         buildLandmarks()
         for vista in RideVista.allCases { vista.install(in: scene) }
-        destinations = Stop.route.enumerated().map { index, stop in
-            StationDetails(stop: stop, port: index == 1, parent: scene.rootNode)
-        }
         configureSnow()
         update(around: SCNVector3(12, 0, 18), time: 0)
     }
@@ -214,6 +212,9 @@ final class RailWorld {
     }
 
     func update(around player: SCNVector3, time: Float, slipstream: Float = 0) {
+        for index in Stop.route.indices where !loadedStations.contains(index) && abs(player.z - Stop.route[index].z) < 540 {
+            loadStation(at: index)
+        }
         let tile = Int(floorf(player.z / tileLength))
         if tile != lastTile {
             lastTile = tile
@@ -575,6 +576,13 @@ final class RailWorld {
         let fixture = SCNNode(geometry: plate)
         fixture.position = SCNVector3(x, 2.64, z)
         group.addChildNode(fixture)
+    }
+
+    private func loadStation(at index: Int) {
+        guard loadedStations.insert(index).inserted else { return }
+        let stop = Stop.route[index]
+        buildStation(stop, index: index)
+        destinations.append(StationDetails(stop: stop, port: index == 1, parent: scene.rootNode))
     }
 
     private func addLamp(_ group: SCNNode, x: Float, z: Float) {
