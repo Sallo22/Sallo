@@ -40,7 +40,7 @@ final class RailTrain {
         let side: Float
         let z: Float
 
-        var position: SCNVector3 { SCNVector3(side * 1.02, RailTrain.floor, z) }
+        @MainActor var position: SCNVector3 { SCNVector3(side * 1.02, RailTrain.floor, z) }
         var facing: Float { side * .pi / 2 }
     }
 
@@ -576,7 +576,7 @@ final class RailTrain {
         if initialPassengers {
             initialPassengers = false
             for (index, car) in Self.cars.enumerated() {
-                let row = limit < 90 ? 3.35 : (index.isMultiple(of: 2) ? 2.4 : -2.7)
+                let row: Float = limit < 90 ? 3.35 : (index.isMultiple(of: 2) ? 2.4 : -2.7)
                 let seat = Seat(side: index.isMultiple(of: 2) ? -1 : 1, z: car + row)
                 settle(RailPerson.traveler(seed + index), in: seat)
             }
