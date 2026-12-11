@@ -1794,7 +1794,8 @@ extension GameController {
         let platforms = [-30.45 as Float, -23.5].allSatisfy {
             world.floor(at: SCNVector3($0, 0, Stop.route[0].z)) > 0.5
         }
-        let train = trains[0]
+        let sandbox = SCNNode()
+        let train = RailTrain(name: "Полюс", limit: 80, track: 7, tint: 0xA45B42, calls: [0, 1], initial: 0, dwell: 36, parent: sandbox)
         let origin = elapsed
         var sawTurn = false
         var sawDoor = false
@@ -1808,9 +1809,9 @@ extension GameController {
         }
         let seatedRiders = train.diagnosticSeatedCount
         let seatsUnique = train.diagnosticSeatsUnique
-        let standing = RailPerson.traveler(7)
+        let standing = RailPerson.traveler(0)
         let short = RailPerson.traveler(11)
-        let medium = RailPerson.traveler(4)
+        let medium = RailPerson.traveler(6)
         let tall = RailPerson.traveler(9)
         let people = [standing, short, medium, tall]
         let heights = Set(people.map { $0.node.scale.y }).count
@@ -1866,7 +1867,7 @@ extension GameController {
 
         let performance = diagnosticSamples.map { String(format: "%.2f/%d", $0.fps, $0.slowFrames) }.joined(separator: ",")
         let passed = allTracks.count == 5 && allTrains.count == 5 && platforms && sawDoor && sawAisle && sawTurn
-            && seatedRiders >= 3 && seatsUnique && heights >= 3 && postures >= 3 && faces
+            && seatedRiders >= 3 && seatsUnique && heights >= 3 && postures == 4 && faces
             && standStep.lift == 0 && swingStep.lift > 0.04 && jumped && landed && walked > 22
         let report = """
         trains=\(allTrains.count) tracks=\(allTracks.sorted()) platforms=\(platforms)
