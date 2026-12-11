@@ -59,10 +59,9 @@ final class RailPerson {
     private let farHead: SCNNode?
     private let distantBody: SCNNode?
     private let torso: SCNNode?
-    var isDown: Bool {
-        let flag = node.userData?.object(forKey: "signalDown") as? NSNumber
-        return flag?.boolValue ?? false
-    }
+    var isDown: Bool { node.name == Self.downName }
+    static let standingName = "rail-person"
+    static let downName = "rail-person-down"
 
     static func traveler(_ id: Int) -> RailPerson {
         let index = abs(id) % travelers.count
@@ -85,7 +84,7 @@ final class RailPerson {
         }
         let person = template.clone()
         node = person
-        node.name = "rail-person"
+        node.name = Self.standingName
         legs = person.childNodes.filter { $0.name == "thigh" }
         knees = legs.compactMap { $0.childNode(withName: "knee", recursively: false) }
         arms = person.childNodes.filter { $0.name == "arm" }
