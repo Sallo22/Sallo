@@ -1,4 +1,5 @@
 import SceneKit
+import simd
 
 @MainActor
 final class RailTrain {
@@ -9,6 +10,23 @@ final class RailTrain {
     static let halfWidth: Float = 1.44
     static let halfLength: Float = 37.38
     static let ladderMask = 1 << 4
+    static let rungStart: Float = 0.51
+    static let rungStep: Float = 0.32
+    static let rungCount = 10
+    static let cabWall: Float = 33.2
+    static var topRung: Float { rungStart + Float(rungCount - 1) * rungStep }
+
+    enum Amenity: String {
+        case radio = "Послушать радио"
+        case kettle = "Взять горячий чай"
+        case bulletin = "Читать бортовой журнал"
+    }
+
+    private struct CabDoor {
+        let panel: SCNNode
+        var open: Float = 0
+        var opening = false
+    }
     static let cars: [Float] = [-25, 0, 25]
     static let doorways = cars.flatMap { [$0 - 6.8, $0 + 6.8] }
 
@@ -35,6 +53,13 @@ final class RailTrain {
     private let body = SCNNode()
     private let furnishings = SCNNode()
     private var interiorMesh: SCNNode?
+    private var outerMesh: SCNNode?
+    private var cabDoors: [CabDoor] = []
+    private var wheelHubs: [SCNNode] = []
+    private var spin: Float = 0
+    private var collector: SCNNode?
+    private var driverOffset: Float = 0
+    private var nextAppearanceUpdate: Float = -1
     let name: String
     let limit: Float
     let track: Float
@@ -67,6 +92,7 @@ final class RailTrain {
     private var shownDoorTravel: Float = 0
     private(set) var manual = false
     var lever: Float = 0
+    var boostActive: Bool { manual && lever > 1.01 }
     var doorWarning: Bool { phase == .warning }
     var arrivalMinutes: Float { abs(nextStop.z - z) / max(8, speed) / 60 }
     var wheelJolt: Float { acceleration }
@@ -80,8 +106,12 @@ final class RailTrain {
     }
     private let rearMarker: SCNMaterial
     private let trim: SCNMaterial
-    private let steel = RailSurface.steel.material(tint: 0xD8E9EF, repeatU: 2, repeatV: 5, shiny: true)
+    private let steel = RailSurface.steel.material(tint: 0xD8E9EF, repeatU: 2, repeatV: 5, shiny: true, relief: true)
     private let dark = railMaterial(0x2B3D47, metal: 0.18)
+    private let saltedSteel = RailSurface.saltSteel.material(tint: 0xC2CACC, repeatU: 2, repeatV: 9)
+    private let windowFrost = RailSurface.ice.material(tint: 0xD5F1F4, repeatU: 1, repeatV: 5)
+    private let doorSeal = railMaterial(0x273238)
+    private let seatTrim: SCNMaterial
     private let cabin = RailSurface.concrete.material(tint: 0xCBD3CB, repeatU: 2, repeatV: 8)
     private let glass = railMaterial(0x96BBCC, metal: 0.05, rough: 0.20)
     private let lamp = railMaterial(0xF9DA9B, light: 0xD5A562)
@@ -106,11 +136,14 @@ final class RailTrain {
         routeDirection = target > call ? 1 : -1
         self.dwell = dwell
         trim = railMaterial(tint, metal: 0.14, rough: 0.42)
+        seatTrim = RailSurface.fabric.material(tint: limit < 90 ? 0x879B94 : tint, repeatU: 2, repeatV: 2)
         rearMarker = railMaterial(0xECBD63, metal: 0.16)
         node.position = SCNVector3(track, 0, Stop.route[calls[initial]].z)
         parent.addChildNode(node)
         glass.transparency = 0.24
         glass.writesToDepthBuffer = false
+        windowFrost.transparency = 0.37
+        windowFrost.writesToDepthBuffer = false
         buildBody()
         planPassengers()
         positionDriver()
@@ -125,9 +158,9 @@ final class RailTrain {
     }
 
     func ladderNear(_ point: SCNVector3) -> Float? {
-        guard abs(point.x - track - 0.62) < 0.87 else { return nil }
+        guard abs(abs(point.x - track) - 0.87) < 0.73 else { return nil }
         let offset = point.z - z
-        return abs(abs(offset) - Self.halfLength) < 0.98 ? (offset < 0 ? -1 : 1) : nil
+        return abs(abs(offset) - Self.halfLength) < 1.02 ? (offset < 0 ? -1 : 1) : nil
     }
 
     func removeFromScene() {
@@ -135,8 +168,35 @@ final class RailTrain {
         node.removeFromParentNode()
     }
 
+    func withinCab(_ player: SCNVector3) -> Bool {
+        abs(player.x - track) < 1.44 && abs(player.z - z) > Self.cabWall + 0.16
+    }
+
     func driverNear(_ player: SCNVector3) -> Bool {
-        abs(player.x - track) < 1.44 && abs(player.z - z) >= Self.halfLength - 5.3
+        withinCab(player) && (manual || (player.z - z) * travelSign > 0)
+    }
+
+    func closedCabDoor(near player: SCNVector3) -> Float? {
+        let offset = player.z - z
+        guard abs(abs(offset) - Self.cabWall) < 1.48, abs(player.x - track) < 1.21,
+              cabDoors.count == 2 else { return nil }
+        let side: Float = offset < 0 ? -1 : 1
+        return cabDoors[side < 0 ? 0 : 1].open < 0.87 ? side : nil
+    }
+
+    func openCabDoor(_ side: Float) {
+        guard cabDoors.count == 2 else { return }
+        cabDoors[side < 0 ? 0 : 1].opening = true
+    }
+
+    func amenityNear(_ player: SCNVector3) -> Amenity? {
+        let localZ = player.z - z
+        let localX = player.x - track
+        guard localX > 0.26 else { return nil }
+        if abs(localZ - Self.cars[0] - 11.1) < 0.92 { return .radio }
+        if abs(localZ - Self.cars[1] - 11.1) < 0.92 { return .kettle }
+        if abs(localZ - Self.cars[2] + 11.1) < 0.92 { return .bulletin }
+        return nil
     }
 
     func nearestTraveler(_ player: SCNVector3) -> RailPerson.Traveler? {
@@ -150,6 +210,16 @@ final class RailTrain {
 
     func permitsInterior(from old: SCNVector3, to new: SCNVector3) -> Bool {
         let local = new.z - z
+        if cabDoors.count == 2 {
+            for (index, side) in ([-1 as Float, 1]).enumerated() {
+                let bulkhead = z + side * Self.cabWall
+                let doorWidth: Float = cabDoors[index].open >= 0.87 ? 0.49 : 0
+                if abs(new.x - track) > doorWidth {
+                    let wall = RailRect(x: track, z: bulkhead, halfWidth: 1.42, halfLength: 0.105)
+                    if !WalkingBarrier(area: wall, top: 3.2).letsThrough(from: old, to: new, padding: 0.13) { return false }
+                }
+            }
+        }
         for car in Self.cars where abs(local - car) < 12.6 {
             let seats: [Float] = limit < 90 ? [-3.35, 3.35] : [-9.5, -4.4, -2.7, -1.0, 0.7, 2.4, 4.1, 9.1]
             for row in seats {
@@ -175,8 +245,8 @@ final class RailTrain {
         return SCNVector3(track + (player.x < track ? -0.95 : 0.95), Self.floor, nearest)
     }
 
-    func rungPosition(_ y: Float, end: Float) -> SCNVector3 {
-        SCNVector3(track + 0.62, y, z + end * (Self.halfLength + 0.20))
+    func rungPosition(_ y: Float, end: Float, side: Float) -> SCNVector3 {
+        SCNVector3(track + side * 0.87, y, z + end * (Self.halfLength + 0.20))
     }
 
     func nearDoor(_ player: SCNVector3) -> Bool {
@@ -191,7 +261,6 @@ final class RailTrain {
     func setManual(_ enabled: Bool) {
         manual = enabled
         lever = 0
-        positionDriver()
     }
 
     func requestDoor(emergency useEmergency: Bool) {
@@ -268,7 +337,15 @@ final class RailTrain {
         let animatePeople = player.map { abs($0.z - z) < 78 && abs($0.x - track) < 47 } ?? true
         let showInterior = player.map { abs($0.z - z) < 75 && abs($0.x - track) < 22 } ?? true
         if let interiorMesh, interiorMesh.isHidden == showInterior { interiorMesh.isHidden = !showInterior }
-        if let player, animatePeople { updatePeopleDetail(near: player) }
+        let animateCosmetics = time >= nextAppearanceUpdate || time < nextAppearanceUpdate - 1
+        if animateCosmetics {
+            nextAppearanceUpdate = time + 0.085
+            if let player, animatePeople { updatePeopleDetail(near: player) }
+        }
+        if visual {
+            let canSeeWheels = player.map { abs($0.z - z) < 70 && abs($0.x - track) > 1.65 && abs($0.x - track) < 26 } ?? true
+            animateRolling(dt: dt, time: time, showInterior: showInterior, showWheels: canSeeWheels)
+        }
         let blocked = player.map(nearDoor) ?? false
         switch phase {
         case .stopped:
@@ -300,13 +377,15 @@ final class RailTrain {
         case .running:
             let distanceLeft = abs(nextStop.z - z)
             let distanceFromStop = abs(currentStop.z - z)
-            let cruise = (limit - 2.2 + sin(time * 0.12 + track) * 2.2) / 3.6
+            let extra = boostActive ? min(1, (lever - 1) / 0.60) : 0
+            let runningLimit = limit * (1 + 0.42 * extra)
+            let cruise = (runningLimit - 2.2 + sin(time * 0.12 + track) * 2.2) / 3.6
             let approach = 10 + distanceFromStop * 0.25
             let anticipatedDistance = max(0, distanceLeft - speed * 0.80)
             let approachBrake = sqrt(2 * 0.82 * anticipatedDistance)
             let brakeSpeed = min(approachBrake, max(0.14, distanceLeft * 0.68))
             let desired = min(cruise, min(approach, brakeSpeed))
-            let traction = 0.57 + 0.42 * max(0, 1 - speed / (limit / 3.6))
+            let traction = (0.57 + 0.42 * max(0, 1 - speed / (runningLimit / 3.6))) * (1 + 0.42 * extra)
             let demand: Float
             if emergency > 0 {
                 emergency = max(0, emergency - dt)
@@ -370,7 +449,7 @@ final class RailTrain {
 
     private func prepareDeparture() {
         phase = .running
-        // The waiting and alighting actors only use train-local positions during a stop.
+        // Keep only passengers who are actually on board.
         for rider in riders where rider.person.node.parent === node {
             if rider.person.node.position.x >= Self.halfWidth - 0.04 {
                 rider.person.node.removeFromParentNode()
@@ -398,6 +477,31 @@ final class RailTrain {
         guard doorTravel != progress else { return }
         doorTravel = progress
         if visual { showDoors() }
+    }
+
+    private func animateRolling(dt: Float, time: Float, showInterior: Bool, showWheels: Bool) {
+        if wheelHubs.first?.isHidden == showWheels {
+            for hub in wheelHubs { hub.isHidden = !showWheels }
+        }
+        if showWheels {
+            spin = (spin + speed * dt / 0.39 * travelSign).truncatingRemainder(dividingBy: 2 * .pi)
+            for hub in wheelHubs { hub.eulerAngles.x = spin }
+        }
+        if showInterior {
+            let movement = min(1, speed / 59)
+            outerMesh?.eulerAngles.z = sin(time * 9.2) * movement * 0.0019
+            collector?.eulerAngles.z = sin(time * 7.7) * movement * 0.008
+        }
+        let target: Float = manual ? 1 : 0
+        if abs(driverOffset - target) > 0.005 {
+            driverOffset += (target - driverOffset) * min(1, dt * 7)
+            positionDriver()
+        }
+        for index in cabDoors.indices where cabDoors[index].opening && cabDoors[index].open < 1 {
+            cabDoors[index].open = min(1, cabDoors[index].open + dt * 1.44)
+            let amount = cabDoors[index].open
+            cabDoors[index].panel.position.x = 1.13 * amount * amount * (3 - 2 * amount)
+        }
     }
 
     private func showDoors() {
@@ -459,13 +563,14 @@ final class RailTrain {
     }
 
     private func positionDriver() {
-        let position = SCNVector3(manual ? 0.92 : -0.50, Self.floor, travelSign * (Self.halfLength - (manual ? 2.0 : 1.13)))
+        let position = SCNVector3(-0.50 + driverOffset * 1.35, Self.floor,
+                                  travelSign * (Self.halfLength - 1.15 - driverOffset * 0.59))
         driver.pose(at: position, angle: travelSign < 0 ? 0 : .pi, step: 0)
     }
 
     private func buildBody() {
         for car in Self.cars {
-            railBox(body, SCNVector3(0, 0.75, car), SCNVector3(2.98, 0.45, 24.86), dark, bevel: 0.11)
+            railBox(body, SCNVector3(0, 0.75, car), SCNVector3(2.98, 0.45, 24.86), saltedSteel, bevel: 0.11)
             railBox(body, SCNVector3(0, Self.floor - 0.042, car), SCNVector3(2.81, 0.083, 24.96), cabin)
             railBox(body, SCNVector3(0, 3.33, car), SCNVector3(2.97, 0.30, 24.85), steel, bevel: 0.13)
             railBox(furnishings, SCNVector3(0, 3.173, car), SCNVector3(0.15, 0.04, 20.25), lamp, bevel: 0.022)
@@ -479,24 +584,18 @@ final class RailTrain {
             for side: Float in [-1, 1] {
                 buildSide(car: car, side: side)
                 for z: Float in [-8.9, -7.5, 7.5, 8.9] {
-                    let wheel = SCNCylinder(radius: 0.39, height: 0.18)
-                    wheel.radialSegmentCount = 14
-                    wheel.materials = [dark]
-                    let wheelNode = SCNNode(geometry: wheel)
-                    wheelNode.position = SCNVector3(0.76 * side, 0.43, car + z)
-                    wheelNode.eulerAngles.z = .pi / 2
-                    body.addChildNode(wheelNode)
+                    buildWheel(at: SCNVector3(side * 0.76, 0.43, car + z), side: side)
                 }
                 if limit < 90 {
                     for z: Float in [-3.35, 3.35] {
-                        railBox(furnishings, SCNVector3(side * 1.06, 1.43, car + z), SCNVector3(0.57, 0.16, 3.54), trim, bevel: 0.055)
-                        railBox(furnishings, SCNVector3(side * 1.29, 1.72, car + z), SCNVector3(0.15, 0.58, 3.54), trim, bevel: 0.055)
+                        railBox(furnishings, SCNVector3(side * 1.06, 1.43, car + z), SCNVector3(0.57, 0.16, 3.54), seatTrim, bevel: 0.055)
+                        railBox(furnishings, SCNVector3(side * 1.29, 1.72, car + z), SCNVector3(0.15, 0.58, 3.54), seatTrim, bevel: 0.055)
                     }
                     continue
                 }
                 for z: Float in [-9.5, -4.4, -2.7, -1.0, 0.7, 2.4, 4.1, 9.1] {
-                    railBox(furnishings, SCNVector3(side * 1.015, 1.42, car + z), SCNVector3(0.48, 0.16, 0.82), trim, bevel: 0.045)
-                    railBox(furnishings, SCNVector3(side * 1.28, 1.70, car + z), SCNVector3(0.17, 0.60, 0.82), trim, bevel: 0.045)
+                    railBox(furnishings, SCNVector3(side * 1.015, 1.42, car + z), SCNVector3(0.48, 0.16, 0.82), seatTrim, bevel: 0.045)
+                    railBox(furnishings, SCNVector3(side * 1.28, 1.70, car + z), SCNVector3(0.17, 0.60, 0.82), seatTrim, bevel: 0.045)
                     railBox(furnishings, SCNVector3(side * 1.03, 1.17, car + z), SCNVector3(0.10, 0.36, 0.21), dark)
                     if limit > 180 {
                         railBox(furnishings, SCNVector3(side * 1.15, 2.86, car + z), SCNVector3(0.26, 0.065, 0.5), lamp, bevel: 0.023)
@@ -512,7 +611,10 @@ final class RailTrain {
             }
         }
         for sign: Float in [-1, 1] { buildCab(at: sign * Self.halfLength, sign: sign) }
-        node.addChildNode(body.flattenedClone())
+        buildAmenities()
+        let exterior = body.flattenedClone()
+        outerMesh = exterior
+        node.addChildNode(exterior)
         let interior = furnishings.flattenedClone()
         interiorMesh = interior
         node.addChildNode(interior)
@@ -520,18 +622,71 @@ final class RailTrain {
         if limit < 190 { buildCurrentCollector() }
     }
 
-    private func buildCurrentCollector() {
-        railBox(node, SCNVector3(0, 3.55, -0.65), SCNVector3(0.94, 0.18, 1.7), dark, bevel: 0.05)
-        for side: Float in [-1, 1] {
-            let low = railBox(node, SCNVector3(side * 0.25, 3.88, -0.61), SCNVector3(0.07, 0.64, 0.08), rearMarker)
-            low.eulerAngles.x = side * 0.69
-            let high = railBox(node, SCNVector3(side * 0.25, 4.35, -0.61), SCNVector3(0.07, 0.62, 0.08), rearMarker)
-            high.eulerAngles.x = -side * 0.69
+    private func buildWheel(at center: SCNVector3, side: Float) {
+        let wheel = SCNCylinder(radius: 0.39, height: 0.17)
+        wheel.radialSegmentCount = 14
+        wheel.materials = [dark]
+        let fixed = SCNNode(geometry: wheel)
+        fixed.position = center
+        fixed.eulerAngles.z = .pi / 2
+        body.addChildNode(fixed)
+        let hub = SCNNode()
+        hub.position = SCNVector3(center.x + side * 0.093, center.y, center.z)
+        for angle: Float in [0, .pi / 2, .pi, .pi * 1.5] {
+            let spoke = railBox(hub, SCNVector3(0, cos(angle) * 0.19, sin(angle) * 0.19),
+                                SCNVector3(0.034, 0.28, 0.036), steel, bevel: 0.008)
+            spoke.eulerAngles.x = angle
         }
-        railBox(node, SCNVector3(0, 4.73, -0.61), SCNVector3(1.02, 0.065, 0.22), steel)
+        let rim = railBox(hub, SCNVector3Zero, SCNVector3(0.072, 0.18, 0.18), dark, bevel: 0.035)
+        rim.name = "wheel-hub"
+        let rotatingHub = hub.flattenedClone()
+        node.addChildNode(rotatingHub)
+        wheelHubs.append(rotatingHub)
+        railBox(body, SCNVector3(center.x + side * 0.19, center.y + 0.28, center.z),
+                SCNVector3(0.18, 0.21, 0.23), saltedSteel, bevel: 0.05)
+    }
+
+    private func buildCurrentCollector() {
+        let stand = SCNNode()
+        stand.position = SCNVector3(0, 0, -0.65)
+        railBox(stand, SCNVector3(0, 3.55, 0), SCNVector3(0.94, 0.18, 1.7), dark, bevel: 0.05)
+        for x: Float in [-0.19, 0.19] {
+            for side: Float in [-1, 1] {
+                let knee = SIMD3<Float>(x, 4.12, side * 0.46)
+                let foot = SIMD3<Float>(x, 3.66, 0)
+                let apex = SIMD3<Float>(x, 4.70, 0)
+                addCollectorRod(to: stand, from: foot, to: knee)
+                addCollectorRod(to: stand, from: knee, to: apex)
+                railBox(stand, SCNVector3(knee.x, knee.y, knee.z), SCNVector3(0.125, 0.09, 0.095), dark, bevel: 0.019)
+            }
+        }
+        railBox(stand, SCNVector3(0, 4.737, 0), SCNVector3(1.02, 0.062, 0.18), steel)
+        railBox(stand, SCNVector3(0, 4.775, 0), SCNVector3(0.87, 0.020, 0.15), dark)
+        node.addChildNode(stand)
+        collector = stand
         let glow = railMaterial(0xDBF6FF, light: 0xFFFFFF)
-        spark = railBox(node, SCNVector3(0.04, 4.79, -0.61), SCNVector3(0.17, 0.16, 0.09), glow, bevel: 0.055)
+        spark = railBox(node, SCNVector3(0.04, 4.80, -0.65), SCNVector3(0.17, 0.16, 0.09), glow, bevel: 0.055)
         spark?.opacity = 0
+    }
+
+    private func addCollectorRod(to group: SCNNode, from start: SIMD3<Float>, to end: SIMD3<Float>) {
+        let delta = end - start
+        let cylinder = SCNCylinder(radius: 0.033, height: CGFloat(simd_length(delta)))
+        cylinder.radialSegmentCount = 8
+        cylinder.materials = [rearMarker]
+        let rod = SCNNode(geometry: cylinder)
+        rod.simdPosition = (start + end) / 2
+        rod.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: simd_normalize(delta))
+        group.addChildNode(rod)
+    }
+
+    private func buildAmenities() {
+        for (index, place) in zip(Self.cars.indices, [-13.9 as Float, 11.1, 13.9]) {
+            let colors = [0x81B9A6, 0xD6AC73, 0xDAE9E8]
+            let caseMaterial = railMaterial(colors[index], light: colors[index] >> 2 & 0x3F3F3F)
+            railBox(furnishings, SCNVector3(1.28, 1.84, place), SCNVector3(0.19, 0.26, 0.34), dark, bevel: 0.031)
+            railBox(furnishings, SCNVector3(1.174, 1.84, place), SCNVector3(0.018, 0.12, 0.23), caseMaterial, bevel: 0.018)
+        }
     }
 
     private func buildSide(car: Float, side: Float) {
@@ -543,6 +698,8 @@ final class RailTrain {
             railBox(body, SCNVector3(x, 1.36, z), SCNVector3(0.11, 0.76, length), steel)
             railBox(body, SCNVector3(x + side * 0.055, 1.48, z), SCNVector3(0.02, 0.21, length), trim)
             railBox(body, SCNVector3(x, 2.23, z), SCNVector3(0.07, 0.98, length), glass)
+            railBox(body, SCNVector3(x + side * 0.025, 1.77, z), SCNVector3(0.062, 0.14, length), windowFrost)
+            railBox(body, SCNVector3(x + side * 0.055, 1.055, z), SCNVector3(0.016, 0.16, length), saltedSteel)
             railBox(body, SCNVector3(x, 2.99, z), SCNVector3(0.11, 0.55, length), steel)
             let sections = Int(length / 1.58)
             for section in 0...sections {
@@ -562,6 +719,7 @@ final class RailTrain {
                 railBox(panel, SCNVector3(0, 1.38, 0), SCNVector3(0.09, 0.79, 0.79), trim, bevel: 0.023)
                 railBox(panel, SCNVector3(0, 2.25, 0), SCNVector3(0.07, 0.97, 0.65), glass)
                 railBox(panel, SCNVector3(0, 2.88, 0), SCNVector3(0.09, 0.29, 0.79), trim)
+                railBox(panel, SCNVector3(0, 1.944, direction * -0.399), SCNVector3(0.104, 1.90, 0.028), doorSeal, bevel: 0.006)
                 for edge: Float in [-0.36, 0.36] {
                     railBox(panel, SCNVector3(0, 2.23, edge), SCNVector3(0.10, 1.01, 0.07), trim)
                 }
@@ -578,14 +736,44 @@ final class RailTrain {
         railBox(body, SCNVector3(0, 2.22, end), SCNVector3(0.11, 1.18, 0.12), dark)
         railBox(body, SCNVector3(-0.49, 1.61, end - sign * 0.54), SCNVector3(1.09, 0.21, 0.42), dark, bevel: 0.045)
         railBox(body, SCNVector3(-0.49, 1.73, end - sign * 0.54), SCNVector3(0.46, 0.03, 0.16), lamp)
+        let divider = sign * Self.cabWall
+        let frame = SCNNode()
+        for side: Float in [-1, 1] {
+            railBox(frame, SCNVector3(side * 0.973, 2.08, divider), SCNVector3(0.88, 2.16, 0.17), cabin)
+            railBox(frame, SCNVector3(side * 0.535, 2.05, divider), SCNVector3(0.092, 2.13, 0.21), doorSeal, bevel: 0.013)
+        }
+        railBox(frame, SCNVector3(0, 3.085, divider), SCNVector3(1.10, 0.19, 0.17), dark, bevel: 0.016)
+        railBox(frame, SCNVector3(0, 3.01, divider - sign * 0.098), SCNVector3(0.42, 0.065, 0.019), lamp)
+        furnishings.addChildNode(frame.flattenedClone())
+        let panel = SCNNode()
+        panel.position.z = divider
+        railBox(panel, SCNVector3(0, 1.72, 0), SCNVector3(1.07, 1.46, 0.12), dark, bevel: 0.028)
+        railBox(panel, SCNVector3(0, 2.59, 0), SCNVector3(0.82, 0.38, 0.085), glass, bevel: 0.025)
+        railBox(panel, SCNVector3(0.433, 2.59, 0), SCNVector3(0.16, 0.45, 0.13), dark, bevel: 0.017)
+        railBox(panel, SCNVector3(-0.433, 2.59, 0), SCNVector3(0.16, 0.45, 0.13), dark, bevel: 0.017)
+        railBox(panel, SCNVector3(0, 2.857, 0), SCNVector3(1.07, 0.14, 0.12), dark, bevel: 0.026)
+        railBox(panel, SCNVector3(0.36, 1.98, -sign * 0.09), SCNVector3(0.16, 0.035, 0.068), steel, bevel: 0.014)
+        let doorMesh = panel.flattenedClone()
+        node.addChildNode(doorMesh)
+        cabDoors.append(CabDoor(panel: doorMesh))
+        for index in 0..<4 {
+            let c = railMaterial(index.isMultiple(of: 2) ? 0x8EC6A6 : 0xD4A56B, light: index.isMultiple(of: 2) ? 0x518167 : 0x886141)
+            railBox(furnishings, SCNVector3(-0.83 + Float(index) * 0.15, 1.747, end - sign * 0.61),
+                    SCNVector3(0.07, 0.016, 0.054), c, bevel: 0.009)
+        }
         for side: Float in [-1, 1] {
             railBox(body, SCNVector3(side * 0.99, 1.34, end + sign * 0.12), SCNVector3(0.33, 0.19, 0.11), lamp, bevel: 0.038)
-            railBox(body, SCNVector3(0.62 + side * 0.24, 2.13, end + sign * 0.16), SCNVector3(0.065, 3.48, 0.07), rearMarker)
-        }
-        for step in 0..<11 {
-            let bar = railBox(node, SCNVector3(0.62, 0.55 + Float(step) * 0.34, end + sign * 0.19),
-                              SCNVector3(0.47, 0.093, 0.095), rearMarker, bevel: 0.018)
-            bar.categoryBitMask = Self.ladderMask | 1
+            let middle = side * 0.87
+            for edge: Float in [-0.22, 0.22] {
+                railBox(body, SCNVector3(middle + edge, 1.93, end + sign * 0.19), SCNVector3(0.056, 3.01, 0.07), rearMarker)
+            }
+            let ladder = SCNNode()
+            for step in 0..<Self.rungCount {
+                let y = Self.rungStart + Float(step) * Self.rungStep
+                railBox(ladder, SCNVector3(middle, y, end + sign * 0.19),
+                        SCNVector3(0.45, 0.086, 0.090), rearMarker, bevel: 0.016)
+            }
+            node.addChildNode(ladder.flattenedClone())
         }
     }
 }

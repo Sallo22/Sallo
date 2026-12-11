@@ -23,10 +23,11 @@ final class SceneFrameMonitor: NSObject, SCNSceneRendererDelegate {
         firstFrame = nil
         if let previous {
             let delta = now - previous
-            if delta < 1 {
+            if delta < 3 {
                 elapsed += delta
                 intervals += 1
-                if delta > 0.050 { slow += 1 }
+                if delta > 0.135 { slow += 3 }
+                else if delta > 0.044 { slow += 1 }
             }
         }
         previous = now
@@ -68,7 +69,13 @@ enum SceneQuality: String, CaseIterable {
 
 @MainActor
 enum RailSurface: String, CaseIterable {
-    case boards, concrete, steel, snow, ballast, fabric
+    case boards, concrete, steel, snow, ballast, fabric, needles, ice, sky, saltSteel
+
+    private static let normalMaps: [RailSurface: UIImage] = Dictionary(uniqueKeysWithValues: allCases.compactMap { surface in
+        guard let path = Bundle.main.path(forResource: surface.rawValue + "-normal", ofType: "png", inDirectory: "Materials"),
+              let picture = UIImage(contentsOfFile: path) else { return nil }
+        return (surface, picture)
+    })
 
     private static let maps: [RailSurface: UIImage] = Dictionary(uniqueKeysWithValues: allCases.compactMap { surface in
         guard let path = Bundle.main.path(forResource: surface.rawValue, ofType: "jpg", inDirectory: "Materials"),
@@ -76,7 +83,10 @@ enum RailSurface: String, CaseIterable {
         return (surface, picture)
     })
 
-    func material(tint: Int, repeatU: Float = 1, repeatV: Float = 1, shiny: Bool = false) -> SCNMaterial {
+    var image: UIImage? { Self.maps[self] }
+
+    func material(tint: Int, repeatU: Float = 1, repeatV: Float = 1, shiny: Bool = false,
+                  relief: Bool = false) -> SCNMaterial {
         let material = railMaterial(tint)
         if let image = Self.maps[self] {
             material.diffuse.contents = image
@@ -86,6 +96,15 @@ enum RailSurface: String, CaseIterable {
             material.diffuse.mipFilter = .linear
             material.diffuse.maxAnisotropy = 3
             material.multiply.contents = railColor(tint)
+        }
+        if relief, let normal = Self.normalMaps[self] {
+            material.normal.contents = normal
+            material.normal.wrapS = .mirror
+            material.normal.wrapT = .mirror
+            material.normal.contentsTransform = SCNMatrix4MakeScale(repeatU, repeatV, 1)
+            material.normal.mipFilter = .linear
+            material.normal.intensity = 0.63
+            material.lightingModel = .blinn
         }
         if shiny {
             material.lightingModel = .blinn

@@ -4,7 +4,7 @@ import UIKit
 
 struct PocketItem: Identifiable, Hashable {
     enum Tool: String, CaseIterable {
-        case lantern, binocular, gloves, warmer, tea, monocular
+        case lantern, binocular, gloves, warmer, tea, monocular, crowbar
 
         var name: String {
             switch self {
@@ -14,6 +14,7 @@ struct PocketItem: Identifiable, Hashable {
             case .warmer: "Грелка"
             case .tea: "Термос"
             case .monocular: "Монокуляр"
+            case .crowbar: "Лом"
             }
         }
 
@@ -25,6 +26,7 @@ struct PocketItem: Identifiable, Hashable {
             case .warmer: "sun.max"
             case .tea: "cup.and.saucer.fill"
             case .monocular: "scope"
+            case .crowbar: "wrench.adjustable"
             }
         }
 
@@ -36,6 +38,7 @@ struct PocketItem: Identifiable, Hashable {
             case .warmer: "Согревает руки на ветру"
             case .tea: "На время согревает в мороз"
             case .monocular: "Узкий обзор с сильным приближением"
+            case .crowbar: "Игровое действие у служебной двери"
             }
         }
     }
@@ -113,7 +116,7 @@ final class StationLife {
         attendant.pose(at: SCNVector3(gateX + 2.55, 0.41, gateZ + 3.5), angle: .pi / 2, step: 0)
         attendant.seated()
         solids.append(WalkingBarrier(area: RailRect(x: gateX + 2.67, z: gateZ + 3.5, halfWidth: 0.39, halfLength: 0.73), top: 1.04))
-        let candidates = PocketItem.Tool.allCases.shuffled(using: seed + (port ? 79 : 13))
+        let candidates = PocketItem.Tool.allCases.filter { $0 != .crowbar }.shuffled(using: seed + (port ? 79 : 13))
         let positions = [SCNVector3(12.1, 0.74, stop.z + 20), SCNVector3(22.7, 0.20, stop.z - 25),
                          SCNVector3(13.9, 0.74, stop.z - 38)]
         for (index, point) in positions.enumerated() {

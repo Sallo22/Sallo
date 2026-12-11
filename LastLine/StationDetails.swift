@@ -159,7 +159,7 @@ final class StationDetails {
     }
 
     private func buildLookout() {
-        let wood = RailSurface.boards.material(tint: 0xD4B49A, repeatU: 13, repeatV: 3)
+        let wood = RailSurface.boards.material(tint: 0xD4B49A, repeatU: 13, repeatV: 3, relief: true)
         let snow = railMaterial(0xC8D7DA)
         floorStrip(from: 32, to: 48, width: 3.40, z: 31, low: 0, high: 0, finish: wood, railings: false)
         floorStrip(from: 48, to: 61, width: 3.40, z: 31, low: 0, high: 2.45, finish: wood, railings: true)
@@ -198,7 +198,7 @@ final class StationDetails {
     }
 
     private func buildHarbor() {
-        let dock = RailSurface.concrete.material(tint: 0xD3DFDF, repeatU: 18, repeatV: 3)
+        let dock = RailSurface.concrete.material(tint: 0xD3DFDF, repeatU: 18, repeatV: 3, relief: true)
         let crate = RailSurface.boards.material(tint: 0xE3B486, repeatU: 2, repeatV: 2)
         floorStrip(from: 32, to: 46, width: 4.4, z: -16, low: 0, high: 0.58, finish: dock, railings: false)
         floorStrip(from: 46, to: 87, width: 4.4, z: -16, low: 0.58, high: 0.58, finish: dock, railings: true)
@@ -236,6 +236,18 @@ final class StationDetails {
         solidBox(40, 0.52, -18.85, SCNVector3(1.42, 1.04, 0.91), iron, bevel: 0.05)
         railBox(root, SCNVector3(40, 1.07, -18.85), SCNVector3(0.72, 0.05, 0.49), ivory, bevel: 0.031)
         sign("ЖУРНАЛ ПРИЧАЛА", x: 40, y: 1.60, z: -18.77, rotation: 0)
+        for x: Float in [57.1, 68.6, 81.7] {
+            let chain = SCNTorus(ringRadius: 0.15, pipeRadius: 0.025)
+            chain.ringSegmentCount = 12
+            chain.pipeSegmentCount = 5
+            chain.materials = [iron]
+            for index in 0..<3 {
+                let link = SCNNode(geometry: chain)
+                link.position = SCNVector3(x + Float(index) * 0.24, 0.63, -17.5 + Float(index) * 0.071)
+                link.eulerAngles.z = index.isMultiple(of: 2) ? 0.03 : 0.30
+                root.addChildNode(link)
+            }
+        }
         places.append(Place(point: .manifest, position: SCNVector3(40, 0, stationZ - 17.20)))
         places.append(Place(point: .beacon, position: SCNVector3(81.5, 0.58, stationZ - 16.02)))
     }

@@ -168,6 +168,13 @@ final class RailPerson {
             ellipsoid(torso, at: SCNVector3(0, 1.381, 0.096), size: SCNVector3(0.29, 0.19, 0.20), coat)
             railBox(torso, SCNVector3(0.11, 1.18, -0.15), SCNVector3(0.083, 0.015, 0.018), railMaterial(0xB3C5BD))
         }
+        if style.features == 0 || style.features == 2 || style.features == 6 {
+            for i in 0..<4 {
+                let height = 0.99 + Float(i) * 0.09
+                let width = 0.27 + Float(i) * 0.021
+                railBox(torso, SCNVector3(0, height, -0.139), SCNVector3(width, 0.012, 0.016), coat, bevel: 0.004)
+            }
+        }
         let torsoMesh = torso.flattenedClone()
         torsoMesh.name = "torso"
         root.addChildNode(torsoMesh)
@@ -262,6 +269,15 @@ final class RailPerson {
             let brow = ellipsoid(face, at: SCNVector3(side * 0.052, 0.045, -0.107), size: SCNVector3(0.049, 0.014, 0.016), hair)
             brow.eulerAngles.z = -side * 0.14
             ellipsoid(face, at: SCNVector3(side * 0.095, 0.068, 0.018), size: SCNVector3(0.060, 0.11, 0.165), hair)
+        }
+        if style.features == 1 || style.features == 4 || style.role == .attendant {
+            for side: Float in [-1, 1] {
+                for i in 0..<2 {
+                    let fold = ellipsoid(face, at: SCNVector3(side * (0.064 + Float(i) * 0.011), -0.006 - Float(i) * 0.008, -0.111),
+                                         size: SCNVector3(0.019, 0.004, 0.008), cheek, segments: 7)
+                    fold.eulerAngles.z = side * 0.18
+                }
+            }
         }
         if style.features == 3 || style.features == 7, style.role == .passenger {
             ellipsoid(face, at: SCNVector3(0, -0.105, -0.057), size: SCNVector3(0.167, 0.077, 0.14), hair)
