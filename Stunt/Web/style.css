@@ -1,0 +1,62 @@
+@font-face{font-family:'Russo One';src:url(fonts/RussoOne.ttf)}
+@font-face{font-family:'Rubik';src:url(fonts/Rubik.ttf)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b1020;color:#fff;font-family:'Rubik',sans-serif;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;inset:0;pointer-events:none}
+#ui>*{pointer-events:auto}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));background:radial-gradient(120% 90% at 70% 0%,#3b2a6b 0%,#151b38 55%,#0a0e1f 100%)}
+.scr.dim{background:rgba(6,9,20,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.top{display:flex;align-items:center;gap:12px;min-height:46px}
+.title{font-family:'Russo One';font-size:30px;letter-spacing:1px;text-shadow:0 3px 0 #e8442e,0 6px 14px rgba(0,0,0,.5);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coins{font-family:'Russo One';font-size:22px;color:#ffd23f;background:rgba(0,0,0,.35);border-radius:22px;padding:6px 14px 6px 10px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.coins i{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3a8,#ffc21a 55%,#c98a00);display:inline-block;box-shadow:inset 0 -2px 0 rgba(0,0,0,.2)}
+.btn{font-family:'Russo One';font-size:19px;color:#fff;border:0;border-radius:14px;padding:12px 20px;background:linear-gradient(#ff6a3d,#e0381f);box-shadow:0 5px 0 #9c2412,0 8px 16px rgba(0,0,0,.35);white-space:nowrap}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #9c2412}
+.btn.blue{background:linear-gradient(#4f9cff,#2563eb);box-shadow:0 5px 0 #173f99,0 8px 16px rgba(0,0,0,.35)}
+.btn.green{background:linear-gradient(#3ee08a,#16a34a);box-shadow:0 5px 0 #0d6b30,0 8px 16px rgba(0,0,0,.35)}
+.btn.gray{background:linear-gradient(#6b7280,#4b5563);box-shadow:0 5px 0 #2b313b}
+.btn.sm{font-size:15px;padding:8px 14px;border-radius:11px}
+.btn[disabled]{opacity:.45}
+.row{display:flex;gap:12px;align-items:center}
+.cards{flex:1;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;padding:12px 2px 14px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.cards::-webkit-scrollbar{display:none}
+.card{flex:0 0 200px;scroll-snap-align:start;border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04));border:2px solid rgba(255,255,255,.14);padding:10px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden}
+.card.sel{border-color:#ffd23f;box-shadow:0 0 0 2px #ffd23f inset,0 0 18px rgba(255,210,63,.35)}
+.card.lock{filter:grayscale(.85) brightness(.7)}
+.card canvas{position:static;width:100%;height:96px;border-radius:12px;background:linear-gradient(#5aa0e8,#b9dcf7)}
+.card h3{margin:0;font-family:'Russo One';font-size:16px;line-height:1.15;min-height:37px}
+.card p{margin:0;font-size:12.5px;line-height:1.25;opacity:.82;flex:1}
+.stars{font-family:-apple-system,'DejaVu Sans',sans-serif;color:#ffd23f;font-size:17px;letter-spacing:2px}
+.stars s{text-decoration:none;color:rgba(255,255,255,.22)}
+.tag{position:absolute;top:8px;right:8px;font-family:'Russo One';font-size:12px;background:#e8442e;border-radius:8px;padding:3px 7px}
+.stat{display:flex;align-items:center;gap:6px;font-size:11.5px}
+.stat b{flex:0 0 62px;font-weight:500;opacity:.8}
+.stat u{flex:1;height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;text-decoration:none}
+.stat u i{display:block;height:100%;background:linear-gradient(90deg,#ffd23f,#ff7a2f)}
+.tabs{display:flex;gap:8px}
+.tab{font-family:'Russo One';font-size:15px;padding:7px 14px;border-radius:10px;background:rgba(255,255,255,.1);border:0;color:#fff}
+.tab.on{background:#ffd23f;color:#1b1b1b}
+.panel{margin:auto;width:min(560px,100%);max-height:100%;overflow:auto;background:linear-gradient(170deg,#24305e,#141a36);border:2px solid rgba(255,255,255,.16);border-radius:22px;padding:16px 20px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.panel h2{font-family:'Russo One';font-size:30px;margin:0 0 4px}
+.panel .big{font-family:'Russo One';font-size:40px;color:#ffd23f}
+.panel ul{list-style:none;padding:0;margin:8px 0;text-align:left;font-size:15px}
+.panel li{padding:4px 0;display:flex;gap:8px}
+.ok{color:#3ee08a}.no{color:rgba(255,255,255,.4)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;text-align:left;font-size:14px;margin:6px 0 10px}
+.grid2 b{float:right;font-family:'Russo One'}
+#ctl{position:absolute;inset:0;pointer-events:none}
+#ctl .pad{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:12px;pointer-events:auto}
+#ctl .l{left:max(16px,env(safe-area-inset-left))}
+#ctl .r{right:max(16px,env(safe-area-inset-right))}
+.k{width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.14);border:3px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;flex-direction:column;font-family:'Russo One';font-size:12px;color:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.k svg{width:34px;height:34px;fill:#fff;margin-bottom:2px}
+.k.gas{width:100px;height:100px;background:rgba(62,224,138,.28);border-color:rgba(62,224,138,.75)}
+.k.brk{background:rgba(232,68,46,.25);border-color:rgba(232,68,46,.7)}
+.k.on{transform:scale(.92);background:rgba(255,255,255,.4)}
+#pause{position:absolute;top:max(64px,calc(env(safe-area-inset-top) + 54px));right:max(16px,env(safe-area-inset-right));width:44px;height:44px;border-radius:12px;border:0;background:rgba(0,0,0,.35);color:#fff;font-family:'Russo One';font-size:18px;pointer-events:auto}
+.hint{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:min(620px,80%);text-align:center;font-size:16px;line-height:1.4;background:rgba(0,0,0,.55);border-radius:16px;padding:12px 18px;pointer-events:none;transition:opacity .5s}
+.boss{display:flex;gap:10px;align-items:center;font-size:13px;margin-top:2px;opacity:.9}
+.stars{display:inline-flex;gap:3px;align-items:center}
+.stars svg.st{width:1em;height:1em;fill:rgba(255,255,255,.2)}
+.stars svg.st.on{fill:#ffd23f;filter:drop-shadow(0 1px 0 #b77d00)}

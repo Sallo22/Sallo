@@ -17,6 +17,8 @@ jobs:
           set -euo pipefail
           app=Payload/Stunt.app
           mkdir -p "$app"
+          cp -R Stunt/Web "$app/Web"
+          test -f "$app/Web/index.html"
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
           xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target arm64-apple-ios16.0 \
             $(find Stunt -name '*.swift' | sort) -o "$app/Stunt"
