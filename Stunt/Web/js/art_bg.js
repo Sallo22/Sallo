@@ -111,7 +111,7 @@ function drawSky(ctx, W, H, pal, cam, t, sc) {
 
 // ---------- Parallax layers ----------
 function drawLayers(ctx, W, H, L, pal, sc, cam, t) {
-  const n = sc.layers.length;
+  const n = sc.layers.length, d = ctx.getTransform().a; // device pixel ratio set by caller
   sc.layers.forEach((layer, i) => {
     const sp = layer.spec, k = cam.z * sp.s;
     const col = pal[['far', 'mid', 'near'][i]];
@@ -135,17 +135,17 @@ function drawLayers(ctx, W, H, L, pal, sc, cam, t) {
     for (const e of layer.els) {
       const px = ox + e.x * k;
       if (px > W + 40 || px + e.w * k < -40 * k) continue;
-      ctx.setTransform(k, 0, 0, -k, px, baseY);
+      ctx.setTransform(k * d, 0, 0, -k * d, px * d, baseY * d);
       drawItem(ctx, e, col, pal, i, t);
     }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.fillStyle = col; ctx.fillRect(0, baseY - 1, W, H - baseY + 1);
     // atmospheric haze between layers
     const hz = ctx.createLinearGradient(0, baseY - H * 0.35, 0, baseY + 4);
     hz.addColorStop(0, hexA(pal.fog, 0)); hz.addColorStop(1, hexA(pal.fog, pal.moon ? 0.12 : 0.28 - i * 0.06));
     ctx.fillStyle = hz; ctx.fillRect(0, baseY - H * 0.35, W, H * 0.35 + 4);
   });
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
 }
 
 function windows(ctx, x0, y0, w, h, cols, rows, pal, seed, lit, frame) {

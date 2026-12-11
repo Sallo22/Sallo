@@ -52,7 +52,7 @@ class Game {
     this.rotR = 0; this.rotF = 0;
   }
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2); // 3x Retina canvas is too heavy for 60 fps
     const W = this.cv.clientWidth || window.innerWidth, H = this.cv.clientHeight || window.innerHeight;
     this.cv.width = Math.round(W * dpr); this.cv.height = Math.round(H * dpr);
     this.W = W; this.H = H; this.dpr = dpr;
