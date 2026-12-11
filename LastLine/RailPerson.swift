@@ -161,13 +161,13 @@ final class RailPerson {
             let down = legs[index].position.y - y
             let reach = min(upper + lower - 0.0004, hypotf(down, z))
             let bend = .pi - acosf(min(1, max(-1, (upper * upper + lower * lower - reach * reach) / (2 * upper * lower))))
-            let hipAngle = -atan2f(z, down) - bend / 2
+            let hipAngle = -atan2f(z, down) + bend / 2
             legs[index].eulerAngles.x = hipAngle
             legs[index].eulerAngles.z = 0
-            knees[index].eulerAngles.x = bend
-            boots[index].eulerAngles = SCNVector3(-(hipAngle + bend), 0, 0)
+            knees[index].eulerAngles.x = -bend
+            boots[index].eulerAngles = SCNVector3(-(hipAngle - bend), 0, 0)
             arms[index].eulerAngles.x = -hipAngle * (posture == 1 ? 0.44 : 0.76)
-            elbows[index].eulerAngles.x = -0.15 - max(0, -hipAngle * 0.36)
+            elbows[index].eulerAngles.x = 0.15 + max(0, hipAngle * 0.36)
         }
         head?.eulerAngles = SCNVector3(0, sin(stepPhase * 2 * .pi) * 0.055 * gaitBlend, 0)
     }
@@ -188,13 +188,13 @@ final class RailPerson {
             arms[index].isHidden = false
             let side: Float = index == 0 ? -1 : 1
             let variation: Float = posture == 3 && index == 0 ? -0.14 : posture == 1 ? side * 0.10 : 0
-            let thighAngle = (-1.47 + variation) * ease
-            let bend = (1.55 + (posture == 3 ? variation : 0)) * ease
+            let thighAngle = (1.47 + variation) * ease
+            let bend = -(1.55 + (posture == 3 ? variation : 0)) * ease
             legs[index].eulerAngles = SCNVector3(thighAngle, 0, side * (posture == 1 ? 0.19 : 0.075) * ease)
             knees[index].eulerAngles.x = bend
             boots[index].eulerAngles = SCNVector3(-(thighAngle + bend), side * 0.12 * ease, 0)
-            arms[index].eulerAngles.x = [-0.62, -0.34, -0.86, -0.47][posture] * ease
-            elbows[index].eulerAngles.x = (-0.20 - (posture == 2 ? 0.77 : 0.35)) * ease
+            arms[index].eulerAngles.x = [0.35, 0.21, 0.55, 0.39][posture] * ease
+            elbows[index].eulerAngles.x = (0.20 + (posture == 2 ? 0.77 : 0.35)) * ease
         }
     }
 
