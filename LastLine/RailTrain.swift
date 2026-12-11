@@ -70,6 +70,8 @@ final class RailTrain {
     let node = SCNNode()
     private let body = SCNNode()
     private let furnishings = SCNNode()
+    private let distantShell = SCNNode()
+    private var modelReady = false
     private var interiorMesh: SCNNode?
     private var outerMesh: SCNNode?
     private var cabDoors: [CabDoor] = []
@@ -171,11 +173,37 @@ final class RailTrain {
         glass.writesToDepthBuffer = false
         windowFrost.transparency = 0.37
         windowFrost.writesToDepthBuffer = false
-        buildBody()
+        buildDistantShell()
         allSeats = Self.cars.flatMap { car in
             seatRows.flatMap { row in [-1 as Float, 1].map { Seat(side: $0, z: car + row) } }
         }
         positionDriver()
+    }
+
+    func needsModel(near player: SCNVector3) -> Bool {
+        !modelReady && abs(player.x - track) < 17 && abs(player.z - z) < 79
+    }
+
+    func prepareModel() {
+        guard !modelReady else { return }
+        modelReady = true
+        buildBody()
+        positionDriver()
+        shownDoorTravel = -1
+        showDoors()
+        distantShell.removeFromParentNode()
+    }
+
+    private func buildDistantShell() {
+        let mesh = SCNNode()
+        for car in Self.cars {
+            railBox(mesh, SCNVector3(0, 1.24, car), SCNVector3(2.82, 1.38, 24.62), trim, bevel: 0.10)
+            railBox(mesh, SCNVector3(0, 2.37, car), SCNVector3(2.83, 0.95, 24.63), dark, bevel: 0.09)
+            railBox(mesh, SCNVector3(0, 3.13, car), SCNVector3(2.88, 0.61, 24.65), trim, bevel: 0.12)
+            railBox(mesh, SCNVector3(0, 0.52, car), SCNVector3(2.37, 0.48, 23.8), dark, bevel: 0.065)
+        }
+        distantShell.addChildNode(mesh.flattenedClone())
+        node.addChildNode(distantShell)
     }
 
     func containsBody(_ position: SCNVector3, margin: Float = 0) -> Bool {
@@ -375,15 +403,15 @@ final class RailTrain {
             node.isHidden = !nearby
             if nearby { showDoors() }
         }
-        let animatePeople = player.map { abs($0.z - z) < 66 && abs($0.x - track) < 13 } ?? true
+        let animatePeople = modelReady && (player.map { abs($0.z - z) < 66 && abs($0.x - track) < 13 } ?? true)
         let showInterior = player.map { abs($0.z - z) < 75 && abs($0.x - track) < 22 } ?? true
         if let interiorMesh, interiorMesh.isHidden == showInterior { interiorMesh.isHidden = !showInterior }
         let animateCosmetics = time >= nextAppearanceUpdate || time < nextAppearanceUpdate - 1
         if animateCosmetics {
             nextAppearanceUpdate = time + 0.085
-            if let player, visual { updatePeopleDetail(near: player) }
+            if let player, visual && modelReady { updatePeopleDetail(near: player) }
         }
-        if visual {
+        if visual && modelReady {
             let canSeeWheels = player.map { abs($0.z - z) < 70 && abs($0.x - track) > 1.65 && abs($0.x - track) < 26 } ?? true
             animateRolling(dt: dt, time: time, showInterior: showInterior, showWheels: canSeeWheels)
         }
@@ -942,6 +970,7 @@ final class RailTrain {
 }
 
 extension RailTrain {
+    var diagnosticModelReady: Bool { modelReady }
     var diagnosticAtDoor: Bool { riders.contains { abs($0.person.node.position.x - Self.halfWidth) < 0.21 } }
     var diagnosticInAisle: Bool {
         riders.contains { $0.boards && abs($0.person.node.position.x) < 0.41 &&

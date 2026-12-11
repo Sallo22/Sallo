@@ -79,7 +79,9 @@ final class GameController: UIViewController {
     private let diagnostic = ProcessInfo.processInfo.arguments.contains("--verify-rail09")
     private var diagnosticSamples: [FrameSample] = []
     private var diagnosticFrames = 0
-    private let world = RailWorld()
+    private let diagnosticLaunch = CACurrentMediaTime()
+    private var diagnosticFirstRender: CFTimeInterval?
+    private lazy var world = RailWorld()
     private lazy var playerBody = PlayerBody(parent: world.scene.rootNode)
     private lazy var patrol = StationPatrol(parent: world.scene.rootNode)
     private lazy var signalEffects = SignalEffects(parent: world.scene.rootNode)
@@ -90,6 +92,8 @@ final class GameController: UIViewController {
     private let custodyStatus = UILabel()
     private var cuffs: [SCNNode] = []
     private let viewport = SCNView()
+    private var sceneReady = false
+    private weak var loadingCover: UIView?
     private var frameMonitor: SceneFrameMonitor?
     private var graphics = SceneQuality(rawValue: UserDefaults.standard.string(forKey: "lastLineGraphics") ?? "") ?? .automatic
     private var renderScale: CGFloat = 1.0
@@ -99,6 +103,7 @@ final class GameController: UIViewController {
     private var quietSamples = 0
     private var cooldown: CFTimeInterval = 0
     private var nextWorldUpdate: Float = 0
+    private var nextTrainModel: Float = 0
     private let eye = SCNNode()
     private let hands = SCNNode()
     private let leftHand = SCNNode()
@@ -177,6 +182,14 @@ final class GameController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = railColor(0x263945)
+        showSceneLoading()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 45_000_000)
+            self?.prepareSession()
+        }
+    }
+
+    private func prepareSession() {
         configureCamera()
         configureControls()
         phone.select = { [weak self] item in self?.equip(item) }
@@ -201,7 +214,9 @@ final class GameController: UIViewController {
         }
         phone.changeSensitivity = { value in defaults.set(value, forKey: "lastLineSensitivity") }
         startSession()
-        showSceneLoading()
+        if let loadingCover { view.bringSubviewToFront(loadingCover) }
+        view.setNeedsLayout()
+        sceneReady = true
     }
 
     private func showSceneLoading() {
@@ -226,8 +241,11 @@ final class GameController: UIViewController {
             status.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
         ])
         view.addSubview(cover)
-        let listener = SceneFrameMonitor { [weak cover] in
+        loadingCover = cover
+        let listener = SceneFrameMonitor { [weak self, weak cover] in
+            let renderedAt = CACurrentMediaTime()
             DispatchQueue.main.async {
+                self?.diagnosticFirstRender = renderedAt
                 guard let cover else { return }
                 UIView.animate(withDuration: 0.20, animations: { cover.alpha = 0 }) { _ in
                     cover.removeFromSuperview()
@@ -287,6 +305,7 @@ final class GameController: UIViewController {
         arrivalCheck = 12
         nextSample = CACurrentMediaTime() + 1.8
         nextWorldUpdate = 0
+        nextTrainModel = 0
         quietSamples = 0
         cooldown = 0
         warmthUntil = 0
@@ -1196,6 +1215,7 @@ final class GameController: UIViewController {
     }
 
     @objc private func frame(_ link: CADisplayLink) {
+        guard sceneReady else { return }
         let dt: Float = lastTime == 0 ? 0 : Float(min(0.092, link.timestamp - lastTime))
         lastTime = link.timestamp
         guard dt > 0 else { return }
@@ -1208,6 +1228,7 @@ final class GameController: UIViewController {
         }
         let carried = place.train
         let previousZ = carried?.z
+        prepareNearbyTrain()
         for train in trains { train.update(dt, time: elapsed, player: feet) }
         if let carried, let previousZ { feet.z += carried.z - previousZ }
         if let carried, carried.speed > 2 {
@@ -1365,6 +1386,14 @@ final class GameController: UIViewController {
             train.redirect(to: stop, offset: 342, time: elapsed)
             phone.announcement = "\(train.name) подходит к станции «\(stop.name)»"
         }
+    }
+
+    private func prepareNearbyTrain() {
+        guard elapsed >= nextTrainModel else { return }
+        let nearby = trains.filter { $0.needsModel(near: feet) }
+        guard let train = nearby.min(by: { hypotf($0.z - feet.z, $0.track - feet.x) < hypotf($1.z - feet.z, $1.track - feet.x) }) else { return }
+        nextTrainModel = elapsed + 0.32
+        train.prepareModel()
     }
 
     private func roofWind(_ dt: Float) {
@@ -1791,15 +1820,23 @@ extension GameController {
             try? await Task.sleep(nanoseconds: 350_000_000)
         }
         let warmup = CACurrentMediaTime() - checkBegan
-        diagnosticSamples.removeAll()
-        let beginning = elapsed
-        let frameCount = diagnosticFrames
-        let timerStarted = CACurrentMediaTime()
+        let modelsAtLaunch = trains.filter(\.diagnosticModelReady).count
+        let firstFrame = diagnosticFirstRender.map { $0 - diagnosticLaunch } ?? -1
         let start = SCNVector3(11.25, 0.65, 43)
         feet = start
         cameraHeight = 2.27
         yaw = 0
         pitch = 0
+        movement = .zero
+        let preloading = CACurrentMediaTime()
+        while !trains[0].diagnosticModelReady && CACurrentMediaTime() - preloading < 18 {
+            try? await Task.sleep(nanoseconds: 320_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        diagnosticSamples.removeAll()
+        let beginning = elapsed
+        let frameCount = diagnosticFrames
+        let timerStarted = CACurrentMediaTime()
         movement = CGPoint(x: 0, y: -1)
         try? await Task.sleep(nanoseconds: 10_400_000_000)
         let walked = start.z - feet.z
@@ -1817,6 +1854,7 @@ extension GameController {
         }
         let sandbox = SCNNode()
         let train = RailTrain(name: "Полюс", limit: 80, track: 7, tint: 0xA45B42, calls: [0, 1], initial: 0, dwell: 36, parent: sandbox)
+        train.prepareModel()
         let origin = elapsed
         var sawTurn = false
         var sawDoor = false
@@ -1883,6 +1921,7 @@ extension GameController {
         pitch = -0.03
         graphics = .detailed
         applyQuality()
+        trains.first { $0.track == -20 }?.prepareModel()
         world.update(around: feet, time: elapsed)
         updateCamera(0.10)
         try? await Task.sleep(nanoseconds: 700_000_000)
@@ -1891,12 +1930,13 @@ extension GameController {
         let performance = diagnosticSamples.map { String(format: "%.2f/%d", $0.fps, $0.slowFrames) }.joined(separator: ",")
         let passed = allTracks.count == 5 && allTrains.count == 5 && platforms && sawDoor && sawAisle && sawTurn
             && seatedRiders >= 3 && seatsUnique && heights >= 3 && postures == 4 && faces && properSeat
-            && standStep.lift == 0 && swingStep.lift > 0.04 && jumped && landed && walked > 22 && !diagnosticSamples.isEmpty
+            && firstFrame > 0 && modelsAtLaunch < 3 && standStep.lift == 0 && swingStep.lift > 0.04 && jumped && landed && walked > 22 && !diagnosticSamples.isEmpty
         let report = """
         trains=\(allTrains.count) tracks=\(allTracks.sorted()) platforms=\(platforms)
         door=\(sawDoor) aisle=\(sawAisle) sittingTransition=\(sawTurn) seated=\(seatedRiders) uniqueSeats=\(seatsUnique)
         heights=\(heights) seatedStyles=\(postures) faces=\(faces) kneesForward=\(properSeat)
         jump=\(jumped) landing=\(landed) gaitContact=\(standStep.lift == 0) gaitLift=\(swingStep.lift)
+        firstFrame=\(firstFrame) playAreaModelsAtLaunch=\(modelsAtLaunch)
         walked=\(walked) frameSamples=\(performance) warmup=\(warmup) walkFrames=\(framesDuringWalk) gameSeconds=\(gameTime) wallSeconds=\(wallTime)
         allPassed=\(passed)
         """
