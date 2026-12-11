@@ -152,6 +152,14 @@ final class GameController: UIViewController {
     private var ladderSide: Float = 1
     private var elapsed: Float = 0
     private var lastTime: CFTimeInterval = 0
+    private let checkMode = ProcessInfo.processInfo.arguments.first { $0.hasPrefix("--check-") }
+    private var checkReady = false
+    private var checkStarted: Float?
+    private var checkFinished = false
+    private var checkSamples: [FrameSample] = []
+    private var checkStage = 0
+    private var cabStartedClosed = false
+    private var cabOpens = false
     private var nextReadout: Float = 0
     private var step: Float = 0
     private var isGrounded = true
@@ -191,8 +199,9 @@ final class GameController: UIViewController {
             status.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
         ])
         view.addSubview(cover)
-        let listener = SceneFrameMonitor { [weak cover] in
+        let listener = SceneFrameMonitor { [weak self, weak cover] in
             DispatchQueue.main.async {
+                self?.checkReady = true
                 guard let cover else { return }
                 UIView.animate(withDuration: 0.20, animations: { cover.alpha = 0 }) { _ in
                     cover.removeFromSuperview()
@@ -257,6 +266,34 @@ final class GameController: UIViewController {
         phone.equipped = nil
         heldItem.childNodes.forEach { $0.removeFromParentNode() }
         phone.announcement = "Северная бухта · посадка на Полюс"
+        if let checkMode {
+            switch checkMode {
+            case "--check-platform":
+                graphics = .automatic
+                applyQuality()
+                feet = SCNVector3(11.25, 0.65, 43)
+                yaw = 0
+                pitch = 0.01
+            case "--check-cab":
+                graphics = .automatic
+                applyQuality()
+                let train = trains[0]
+                place = .inside(train)
+                feet = SCNVector3(train.track, RailTrain.floor, train.z - RailTrain.cabWall + 0.51)
+                yaw = 0
+                pitch = 0
+                let crossing = SCNVector3(train.track, RailTrain.floor, train.z - RailTrain.cabWall - 0.04)
+                cabStartedClosed = !train.permitsInterior(from: feet, to: crossing)
+            default:
+                graphics = .detailed
+                applyQuality()
+                viewport.contentScaleFactor = min(2, traitCollection.displayScale)
+                feet = SCNVector3(68.9, 2.45, 31.7)
+                yaw = 1.19
+                pitch = -0.13
+            }
+            cameraHeight = feet.y + 1.62
+        }
         message("v\(release) · у входа — поезд, за станцией — лесная тропа", duration: 6)
         updateReadouts()
     }
@@ -633,7 +670,9 @@ final class GameController: UIViewController {
     private func adaptFrameBudget() {
         guard elapsed >= nextSample else { return }
         nextSample = elapsed + 1.75
-        guard let sample = frameMonitor?.sample(), graphics != .detailed else { return }
+        guard let sample = frameMonitor?.sample() else { return }
+        if checkStarted != nil && !checkFinished { checkSamples.append(sample) }
+        guard graphics != .detailed else { return }
         let temperature = ProcessInfo.processInfo.thermalState
         if temperature == .critical || temperature == .serious {
             if !thermalClamp {
@@ -1114,6 +1153,7 @@ final class GameController: UIViewController {
         else { world.setSnowHidden(world.indoors(feet)) }
         updateCamera(dt)
         adaptFrameBudget()
+        runtimeCheck()
         scheduleArrivals()
         if elapsed >= nextReadout {
             nextReadout = elapsed + 0.16
@@ -1122,6 +1162,43 @@ final class GameController: UIViewController {
         let cameraOpen = phoneHost != nil && !packOpen && phone.app == .camera
         if cameraOpen && !cameraPreviewReady { phone.preview = snapshot() }
         cameraPreviewReady = cameraOpen
+    }
+
+    private func runtimeCheck() {
+        guard checkReady && !checkFinished, let checkMode else { return }
+        if checkStarted == nil {
+            checkStarted = elapsed
+            nextSample = elapsed + 1.8
+            if checkMode == "--check-platform" { movement = CGPoint(x: 0, y: -1) }
+        }
+        let since = elapsed - (checkStarted ?? elapsed)
+        if checkMode == "--check-cab" {
+            let train = trains[0]
+            if checkStage == 0 && since >= 1.8 {
+                checkStage = 1
+                interactNow()
+            }
+            if checkStage == 1 && since >= 3.2 {
+                checkStage = 2
+                let crossing = SCNVector3(train.track, RailTrain.floor, train.z - RailTrain.cabWall - 0.04)
+                cabOpens = train.permitsInterior(from: feet, to: crossing)
+                move(to: SCNVector3(train.track, RailTrain.floor, train.z - RailTrain.cabWall - 1.05))
+                resistantTrain = train
+                resistance = 0
+                interactNow()
+                interactNow()
+                for _ in 0..<8 { increasePower() }
+            }
+        }
+        let duration: Float = checkMode == "--check-lookout" ? 2.7 : 12.5
+        guard since >= duration, let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        checkFinished = true
+        movement = .zero
+        let name = String(checkMode.dropFirst("--check-".count))
+        let fps = checkSamples.map { String(format: "%.2f fps / %d slow", $0.fps, $0.slowFrames) }.joined(separator: " ; ")
+        let report = "scene=\(name) moved=\(43 - feet.z) target=\(renderRate) scale=\(renderScale) frames=[\(fps)] cabInitiallyClosed=\(cabStartedClosed) cabOpened=\(cabOpens) manual=\(currentDriver != nil) boost=\(currentDriver?.boostActive ?? false) speed=\(currentDriver?.speedKMH ?? 0)"
+        try? report.write(to: directory.appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
+        try? snapshot().pngData()?.write(to: directory.appendingPathComponent(name + ".png"), options: .atomic)
     }
 
     private func scheduleArrivals() {

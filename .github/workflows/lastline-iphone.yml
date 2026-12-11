@@ -1,38 +1,58 @@
 name: LastLine iPhone
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['LastLine/**', '.github/workflows/lastline-iphone.yml']
 permissions:
   contents: read
 jobs:
-  build:
+  game-frames:
     runs-on: macos-26-intel
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Compile device executable and package IPA
+      - name: Capture the game's SceneKit render on iPhone Simulator
         run: |
           set -euo pipefail
-          mkdir -p Payload/LastLine.app
-          cp -R LastLine/Materials Payload/LastLine.app/Materials
-          sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
-          xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target arm64-apple-ios16.0 LastLine/*.swift -o Payload/LastLine.app/LastLine
+          mkdir -p simulator/LastLine.app simulator/frames
           python3 - <<'PY'
-          import os
-          import plistlib
-          with open('Payload/LastLine.app/Info.plist','wb') as f:
-              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleDisplayName='Линия: Зима', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0', CFBundleVersion=os.environ['GITHUB_RUN_NUMBER'], CFBundleShortVersionString='0.7', MinimumOSVersion='16.0', UIDeviceFamily=[1,2], LSRequiresIPhoneOS=True, UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
+          import json, plistlib, subprocess
+          from pathlib import Path
+          with open('simulator/LastLine.app/Info.plist','wb') as f:
+              plistlib.dump(dict(CFBundleIdentifier='studio.lastline.prototype', CFBundleName='LastLine', CFBundleExecutable='LastLine', CFBundlePackageType='APPL', CFBundleShortVersionString='0.7', CFBundleVersion='18', MinimumOSVersion='16.0', CFBundleSupportedPlatforms=['iPhoneSimulator'], UIDeviceFamily=[1,2], UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight']),f)
+          devices = json.loads(subprocess.check_output(['xcrun','simctl','list','devices','available','-j']))['devices']
+          phone = next(d['udid'] for group in reversed(list(devices.values())) for d in group if d['name'].startswith('iPhone') and d['isAvailable'])
+          Path('simulator/device').write_text(phone)
           PY
-          plutil -lint Payload/LastLine.app/Info.plist
-          xcrun lipo Payload/LastLine.app/LastLine -verify_arch arm64
-          codesign --force --sign - Payload/LastLine.app
-          codesign --verify Payload/LastLine.app
-          zip -qr LastLine.ipa Payload
-          unzip -t LastLine.ipa
+          device="$(cat simulator/device)"
+          xcrun simctl boot "$device"
+          cp -R LastLine/Materials simulator/LastLine.app/Materials
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target x86_64-apple-ios16.0-simulator LastLine/*.swift -o simulator/LastLine.app/LastLine
+          codesign --force --sign - simulator/LastLine.app
+          python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1],"-b"],check=True,timeout=390)' "$device"
+          xcrun simctl install "$device" simulator/LastLine.app
+          app_data="$(xcrun simctl get_app_container "$device" studio.lastline.prototype data)"
+          for scene in platform cab lookout; do
+            xcrun simctl launch "$device" studio.lastline.prototype "--check-$scene"
+            for attempt in $(seq 1 70); do
+              if test -s "$app_data/Documents/$scene.png"; then break; fi
+              sleep 1
+            done
+            if test -s "$app_data/Documents/$scene.png"; then
+              cp "$app_data/Documents/$scene.png" "simulator/frames/$scene.png"
+            else
+              xcrun simctl io "$device" screenshot "simulator/frames/$scene-display.png"
+            fi
+            if test -s "$app_data/Documents/$scene.txt"; then
+              cp "$app_data/Documents/$scene.txt" "simulator/frames/$scene.txt"
+              cat "simulator/frames/$scene.txt"
+            fi
+            xcrun simctl terminate "$device" studio.lastline.prototype || true
+          done
+          grep -q 'cabInitiallyClosed=true cabOpened=true manual=true boost=true' simulator/frames/cab.txt
+          python3 -c 'from pathlib import Path; import re; report=Path("simulator/frames/platform.txt").read_text(); assert float(re.search(r"moved=([0-9.]+)", report)[1]) > 25'
+          ls -lh simulator/frames
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: LastLine-iPhone
-          path: LastLine.ipa
-          if-no-files-found: error
+          name: LastLine-cab-performance-and-frame
+          path: simulator/frames/*
