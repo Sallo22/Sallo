@@ -36,11 +36,26 @@ final class RailTrain {
         let direction: Float
     }
 
+    private struct Seat: Hashable {
+        let side: Float
+        let z: Float
+
+        var position: SCNVector3 { SCNVector3(side * 1.02, RailTrain.floor, z) }
+        var facing: Float { side * .pi / 2 }
+    }
+
+    private struct Sitter {
+        let person: RailPerson
+        let seat: Seat
+    }
+
     private struct Rider {
         let person: RailPerson
-        let door: Float
         let offset: Float
+        let assignment: Seat
         let boards: Bool
+        let path: [SCNVector3]
+        let travelSeconds: Float
     }
 
     private struct PlatformGuest {
@@ -75,7 +90,10 @@ final class RailTrain {
     private var sliders: [Slider] = []
     private var riders: [Rider] = []
     private var shore: [PlatformGuest] = []
-    private var settled: [RailPerson] = []
+    private var settled: [Sitter] = []
+    private var allSeats: [Seat] = []
+    private var initialPassengers = true
+    private var playerSeat: Seat?
     private let driver = RailPerson(coat: 0x294456, cap: 0x172C3A, uniform: true)
     private var complaint: RailPerson?
     private var complaintUntil: Float = 0
@@ -96,11 +114,17 @@ final class RailTrain {
     var doorWarning: Bool { phase == .warning }
     var arrivalMinutes: Float { abs(nextStop.z - z) / max(8, speed) / 60 }
     var wheelJolt: Float { acceleration }
-    var type: String { limit < 90 ? "Электричка" : limit < 180 ? "Региональный" : "Экспресс" }
+    var type: String {
+        if limit == 115 { return "Местный" }
+        if limit == 210 { return "Межгород" }
+        return limit < 90 ? "Электричка" : limit < 180 ? "Региональный" : "Экспресс"
+    }
     var character: String {
         switch type {
         case "Электричка": "Широкие двери, общий салон и мягкий разгон."
         case "Региональный": "Электропоезд с мягкими сиденьями и тихими тамбурами."
+        case "Местный": "Короткий пригородный рейс с охристой полосой и багажными полками."
+        case "Межгород": "Зелёный состав с низкими боковыми юбками и отдельными светильниками."
         default: "Меньше времени в пути. Шум и качка сильнее ощущаются в тамбуре."
         }
     }
@@ -145,6 +169,9 @@ final class RailTrain {
         windowFrost.transparency = 0.37
         windowFrost.writesToDepthBuffer = false
         buildBody()
+        allSeats = Self.cars.flatMap { car in
+            seatRows.flatMap { row in [-1 as Float, 1].map { Seat(side: $0, z: car + row) } }
+        }
         planPassengers()
         positionDriver()
     }
@@ -173,7 +200,7 @@ final class RailTrain {
     }
 
     func driverNear(_ player: SCNVector3) -> Bool {
-        withinCab(player) && (manual || (player.z - z) * travelSign > 0)
+        !driver.isDown && withinCab(player) && (manual || (player.z - z) * travelSign > 0)
     }
 
     func closedCabDoor(near player: SCNVector3) -> Float? {
@@ -200,12 +227,16 @@ final class RailTrain {
     }
 
     func nearestTraveler(_ player: SCNVector3) -> RailPerson.Traveler? {
-        let nearby = settled + riders.filter { $0.person.node.parent === node }.map { $0.person }
+        let nearby = settled.map(\.person) + riders.filter { $0.person.node.parent === node }.map { $0.person }
         let localZ = player.z - z, localX = player.x - track
         let matches = nearby.filter { person in
             !person.isDown && abs(person.node.position.x - localX) < 1.8 && abs(person.node.position.z - localZ) < 1.7
         }
         return matches.min { abs($0.node.position.z - localZ) < abs($1.node.position.z - localZ) }?.profile
+    }
+
+    private var seatRows: [Float] {
+        limit < 90 ? [-3.35, 3.35] : [-9.5, -4.4, -2.7, -1.0, 0.7, 2.4, 4.1, 9.1]
     }
 
     func permitsInterior(from old: SCNVector3, to new: SCNVector3) -> Bool {
@@ -221,8 +252,7 @@ final class RailTrain {
             }
         }
         for car in Self.cars where abs(local - car) < 12.6 {
-            let seats: [Float] = limit < 90 ? [-3.35, 3.35] : [-9.5, -4.4, -2.7, -1.0, 0.7, 2.4, 4.1, 9.1]
-            for row in seats {
+            for row in seatRows {
                 for side: Float in [-1, 1] {
                     let seat = RailRect(x: track + side * 1.075, z: z + car + row,
                                         halfWidth: 0.30, halfLength: limit < 90 ? 1.77 : 0.43)
@@ -239,11 +269,20 @@ final class RailTrain {
 
     func seatNear(_ player: SCNVector3) -> SCNVector3? {
         guard abs(player.x - track) < 1.3, !driverNear(player) else { return nil }
-        let row: [Float] = limit < 90 ? [-3.35, 3.35] : [-9.5, -4.4, -2.7, -1.0, 0.7, 4.1, 9.1]
-        let seats = Self.cars.flatMap { car in row.map { z + car + $0 } }
-        guard let nearest = seats.min(by: { abs($0 - player.z) < abs($1 - player.z) }), abs(nearest - player.z) < 1.25 else { return nil }
-        return SCNVector3(track + (player.x < track ? -0.95 : 0.95), Self.floor, nearest)
+        let side: Float = player.x < track ? -1 : 1
+        let occupied = Set(settled.map(\.seat) + riders.filter(\.boards).map(\.assignment))
+        let localZ = player.z - z
+        guard let candidate = allSeats.filter({ $0.side == side && abs($0.z - localZ) < 1.07 && !occupied.contains($0) })
+            .min(by: { abs($0.z - localZ) < abs($1.z - localZ) }) else { return nil }
+        return SCNVector3(track + candidate.position.x, Self.floor, z + candidate.z)
     }
+
+    func reservePlayerSeat(at point: SCNVector3) {
+        let side: Float = point.x < track ? -1 : 1
+        playerSeat = allSeats.first { $0.side == side && abs($0.z - (point.z - z)) < 0.02 }
+    }
+
+    func releasePlayerSeat() { playerSeat = nil }
 
     func rungPosition(_ y: Float, end: Float, side: Float) -> SCNVector3 {
         SCNVector3(track + side * 0.87, y, z + end * (Self.halfLength + 0.20))
@@ -313,7 +352,7 @@ final class RailTrain {
     private func updatePeopleDetail(near player: SCNVector3) {
         let local = SCNVector3(player.x - track, player.y, player.z - z)
         driver.detail(for: local, at: driver.node.position)
-        for person in settled { person.detail(for: local, at: person.node.position) }
+        for sitter in settled { sitter.person.detail(for: local, at: sitter.person.node.position) }
         for rider in riders where rider.person.node.parent === node {
             rider.person.detail(for: local, at: rider.person.node.position)
         }
@@ -334,7 +373,7 @@ final class RailTrain {
             node.isHidden = !nearby
             if nearby { showDoors() }
         }
-        let animatePeople = player.map { abs($0.z - z) < 78 && abs($0.x - track) < 47 } ?? true
+        let animatePeople = player.map { abs($0.z - z) < 76 && abs($0.x - track) < 19 } ?? true
         let showInterior = player.map { abs($0.z - z) < 75 && abs($0.x - track) < 22 } ?? true
         if let interiorMesh, interiorMesh.isHidden == showInterior { interiorMesh.isHidden = !showInterior }
         let animateCosmetics = time >= nextAppearanceUpdate || time < nextAppearanceUpdate - 1
@@ -346,7 +385,11 @@ final class RailTrain {
             let canSeeWheels = player.map { abs($0.z - z) < 70 && abs($0.x - track) > 1.65 && abs($0.x - track) < 26 } ?? true
             animateRolling(dt: dt, time: time, showInterior: showInterior, showWheels: canSeeWheels)
         }
-        let blocked = player.map(nearDoor) ?? false
+        let riderAtDoor = animatePeople && riders.contains { rider in
+            let x = abs(rider.person.node.position.x)
+            return x > Self.halfWidth - 0.25 && x < Self.halfWidth + 0.24
+        }
+        let blocked = player.map(nearDoor) == true || riderAtDoor
         switch phase {
         case .stopped:
             dwell -= dt
@@ -356,13 +399,16 @@ final class RailTrain {
                 if passengersNeedReset {
                     passengersNeedReset = false
                     planPassengers(time: time)
-                } else { updatePassengers(time: time) }
+                }
+                updatePassengers(time: time)
             }
             if (manual ? lever > 0.12 : dwell <= 0) {
                 phase = .warning
                 warning = 1.7
             }
         case .warning:
+            dwellElapsed += dt
+            if animatePeople { updatePassengers(time: time) }
             warning -= dt
             if warning <= 0 { phase = .closing }
         case .closing:
@@ -373,7 +419,7 @@ final class RailTrain {
                 return
             }
             setDoorTravel(max(0, doorTravel - dt * 0.79))
-            if doorTravel == 0 { prepareDeparture() }
+            if doorTravel == 0 { prepareDeparture(time: time) }
         case .running:
             let distanceLeft = abs(nextStop.z - z)
             let distanceFromStop = abs(currentStop.z - z)
@@ -447,14 +493,17 @@ final class RailTrain {
         }
     }
 
-    private func prepareDeparture() {
+    private func prepareDeparture(time: Float) {
         phase = .running
-        // Keep only passengers who are actually on board.
-        for rider in riders where rider.person.node.parent === node {
-            if rider.person.node.position.x >= Self.halfWidth - 0.04 {
-                rider.person.node.removeFromParentNode()
+        for rider in riders {
+            let inside = abs(rider.person.node.position.x) < Self.halfWidth
+            if inside {
+                settle(rider.person, in: rider.assignment)
+            } else {
+                continueOnPlatform(rider.person, time: time)
             }
         }
+        riders.removeAll(keepingCapacity: true)
     }
 
     private func arrive(showPassengers: Bool, time: Float) {
@@ -512,54 +561,138 @@ final class RailTrain {
     }
 
     private func planPassengers(time: Float = 0) {
-        for rider in riders { rider.person.node.removeFromParentNode() }
-        for passenger in settled { passenger.node.removeFromParentNode() }
-        settled.removeAll()
+        guard !allSeats.isEmpty else { return }
         shore.removeAll { guest in
             guard abs(guest.startingPoint.z - currentStop.z) < 70 else { return false }
             guest.person.node.removeFromParentNode()
             return true
         }
         lastArrival += 1
-        let locations: [Float] = [-18.2, 6.8, 18.2, 31.8]
-        let group = (Int(limit) / 19 + call * 2 + lastArrival * 3) % RailPerson.travelers.count
-        riders = locations.enumerated().map { index, door in
-            let person = RailPerson.traveler(group + index)
+        let seed = Int(limit) + call * 13 + lastArrival * 23
+        var random = RailRandom(seed: seed)
+        if initialPassengers {
+            initialPassengers = false
+            for (index, car) in Self.cars.enumerated() {
+                let row = limit < 90 ? 3.35 : (index.isMultiple(of: 2) ? 2.4 : -2.7)
+                let seat = Seat(side: index.isMultiple(of: 2) ? -1 : 1, z: car + row)
+                settle(RailPerson.traveler(seed + index), in: seat)
+            }
+        }
+        let leaving = Array(settled.filter { !$0.person.isDown }.prefix(lastArrival.isMultiple(of: 2) ? 1 : 2))
+        settled.removeAll { sitter in leaving.contains { $0.person === sitter.person } }
+        for (index, sitter) in leaving.enumerated() {
+            riders.append(makeRider(sitter.person, seat: sitter.seat, boards: false, delay: 1.30 + Float(index) * 1.05))
+        }
+        var taken = Set(settled.map(\.seat) + leaving.map(\.seat))
+        if let playerSeat { taken.insert(playerSeat) }
+        for index in 0..<3 {
+            let car = Self.cars[(index + lastArrival) % Self.cars.count]
+            let seats = allSeats.filter { abs($0.z - car) < 10 && !taken.contains($0) }
+            guard !seats.isEmpty else { continue }
+            let seat = seats[min(seats.count - 1, Int(random.next() * Float(seats.count)))]
+            taken.insert(seat)
+            let person = RailPerson.traveler(seed + 5 + index * 2)
+            let rider = makeRider(person, seat: seat, boards: true, delay: 4.05 + Float(index) * 0.94)
             node.addChildNode(person.node)
-            return Rider(person: person, door: door, offset: index.isMultiple(of: 2) ? 5.2 + Float(index) * 0.5 : 1.6 + Float(index) * 0.76, boards: index.isMultiple(of: 2))
+            if let start = rider.path.first { person.pose(at: start, angle: .pi / 2, step: 0) }
+            riders.append(rider)
         }
-        for (index, car) in Self.cars.enumerated() {
-            let passenger = RailPerson.traveler(group + 4 + index)
-            node.addChildNode(passenger.node)
-            let side: Float = index.isMultiple(of: 2) ? -1 : 1
-            let seatZ: Float = limit < 90 ? 3.35 : 2.4
-            passenger.pose(at: SCNVector3(side * 1.03, Self.floor - 0.37, car + seatZ), angle: -side * .pi / 2, step: 0)
-            passenger.seated()
-            settled.append(passenger)
+    }
+
+    private func makeRider(_ person: RailPerson, seat: Seat, boards: Bool, delay: Float) -> Rider {
+        let door = Self.doorways.min { abs($0 - seat.z) < abs($1 - seat.z) } ?? 6.8
+        let approachZ = seat.z + (door < seat.z ? -0.24 : 0.24)
+        let lane: Float = seat.side < 0 ? 0.16 : -0.16
+        let points = [
+            SCNVector3(3.20, 0.65, door + (boards ? -0.64 : 0.72)),
+            SCNVector3(2.07, 0.65, door),
+            SCNVector3(1.38, Self.floor - 0.12, door),
+            SCNVector3(0.82, Self.floor, door),
+            SCNVector3(lane, Self.floor, door),
+            SCNVector3(lane, Self.floor, approachZ),
+            SCNVector3(seat.side * 0.70, Self.floor, seat.z),
+            seat.position,
+        ]
+        let length = zip(points, points.dropFirst()).reduce(Float.zero) { total, pair in
+            total + hypotf(pair.1.x - pair.0.x, pair.1.z - pair.0.z)
         }
-        updatePassengers(time: time)
+        let speed: Float = [1.32, 1.20, 1.41, 1.26][person.posture]
+        return Rider(person: person, offset: delay, assignment: seat, boards: boards,
+                     path: boards ? points : Array(points.reversed()), travelSeconds: length / speed)
     }
 
     private func updatePassengers(time: Float) {
-        for rider in riders where rider.person.node.parent === node {
-            let raw = (dwellElapsed - rider.offset) / 4.7
-            let progress = min(1, max(0, raw))
-            let crossing = rider.boards ? 1 - progress : progress
-            let x = 0.63 + 2.51 * crossing
-            let y = Self.floor - (Self.floor - 0.65) * min(1, max(0, crossing * 2 - 0.45))
-            let bend = max(0, crossing - 0.67) * 2.7
-            let z = rider.door - bend
-            let nextX: Float = rider.boards ? -1 : 1
-            let nextZ: Float = crossing > 0.67 ? -nextX * 0.86 : 0
-            let yaw = atan2f(-nextX, -nextZ)
-            rider.person.pose(at: SCNVector3(x, y, z), angle: yaw, step: raw > 0 && raw < 1 ? sin(time * 9) * 0.51 : 0)
-            if progress == 1, !rider.boards, let root = node.parent {
-                let world = node.convertPosition(rider.person.node.position, to: root)
-                root.addChildNode(rider.person.node)
-                rider.person.node.position = world
-                shore.append(PlatformGuest(person: rider.person, startingPoint: world, arrived: time))
+        guard !riders.isEmpty else { return }
+        for index in riders.indices.reversed() {
+            let rider = riders[index]
+            let age = dwellElapsed - rider.offset
+            guard age >= 0 else { continue }
+            if rider.person.isDown {
+                if abs(rider.person.node.position.x) > Self.halfWidth { continueOnPlatform(rider.person, time: time) }
+                else { settled.append(Sitter(person: rider.person, seat: rider.assignment)) }
+                riders.remove(at: index)
+                continue
             }
+            if !rider.boards && age < 0.73 {
+                rider.person.seated(progress: 1 - age / 0.73)
+                continue
+            }
+            let walked = age - (rider.boards ? 0 : 0.73)
+            if walked >= rider.travelSeconds {
+                if rider.boards {
+                    let p = min(1, (walked - rider.travelSeconds) / 0.76)
+                    turnIntoSeat(rider, phase: p)
+                    if p < 1 { continue }
+                    settle(rider.person, in: rider.assignment)
+                } else {
+                    continueOnPlatform(rider.person, time: time)
+                }
+                riders.remove(at: index)
+                continue
+            }
+            let sample = location(along: rider.path, fraction: walked / rider.travelSeconds)
+            let angle = atan2f(-sample.direction.x, -sample.direction.z)
+            let facing = rider.person.node.eulerAngles.y
+            let turn = atan2f(sinf(angle - facing), cosf(angle - facing))
+            rider.person.pose(at: sample.position, angle: facing + turn * 0.18, step: 0.28)
         }
+    }
+
+    private func location(along path: [SCNVector3], fraction: Float) -> (position: SCNVector3, direction: SCNVector3) {
+        let lengths = zip(path, path.dropFirst()).map { a, b in hypotf(b.x - a.x, b.z - a.z) }
+        var left = fraction * lengths.reduce(0, +)
+        for (index, length) in lengths.enumerated() {
+            let a = path[index], b = path[index + 1]
+            if left <= length || index == lengths.count - 1 {
+                let p = min(1, left / max(0.001, length))
+                let direction = SCNVector3(b.x - a.x, b.y - a.y, b.z - a.z)
+                return (SCNVector3(a.x + direction.x * p, a.y + direction.y * p, a.z + direction.z * p), direction)
+            }
+            left -= length
+        }
+        return (path.last ?? SCNVector3Zero, SCNVector3(0, 0, -1))
+    }
+
+    private func turnIntoSeat(_ rider: Rider, phase: Float) {
+        let side = rider.assignment.side
+        let angle = -side * .pi / 2 + side * .pi * min(1, phase * 1.62)
+        rider.person.pose(at: rider.assignment.position, angle: angle, step: 0)
+        rider.person.seated(progress: max(0, (phase - 0.28) / 0.72), height: 0.52)
+    }
+
+    private func settle(_ person: RailPerson, in seat: Seat) {
+        if person.node.parent !== node { node.addChildNode(person.node) }
+        person.pose(at: seat.position, angle: seat.facing, step: 0)
+        person.seated(height: 0.52)
+        settled.append(Sitter(person: person, seat: seat))
+    }
+
+    private func continueOnPlatform(_ person: RailPerson, time: Float) {
+        guard let parent = node.parent else { return }
+        let position = node.convertPosition(person.node.position, to: parent)
+        parent.addChildNode(person.node)
+        person.node.position = position
+        shore.append(PlatformGuest(person: person, startingPoint: position, arrived: time))
     }
 
     private func positionDriver() {
@@ -574,6 +707,22 @@ final class RailTrain {
             railBox(body, SCNVector3(0, Self.floor - 0.042, car), SCNVector3(2.81, 0.083, 24.96), cabin)
             railBox(body, SCNVector3(0, 3.33, car), SCNVector3(2.97, 0.30, 24.85), steel, bevel: 0.13)
             railBox(furnishings, SCNVector3(0, 3.173, car), SCNVector3(0.15, 0.04, 20.25), lamp, bevel: 0.022)
+            if limit == 210 {
+                for side: Float in [-1, 1] {
+                    railBox(body, SCNVector3(side * 1.355, 0.67, car), SCNVector3(0.30, 0.30, 24.44), trim, bevel: 0.085)
+                    railBox(body, SCNVector3(side * 1.49, 0.78, car), SCNVector3(0.028, 0.048, 23.88), rearMarker, bevel: 0.008)
+                }
+            } else if limit == 115 {
+                for z: Float in [-5.0, 4.6] {
+                    for band in 0..<4 {
+                        railBox(body, SCNVector3(0, 3.509 + Float(band) * 0.004, car + z + Float(band) * 0.178),
+                                SCNVector3(1.09, 0.12, 0.10), saltedSteel, bevel: 0.025)
+                    }
+                }
+                for side: Float in [-1, 1] {
+                    railBox(furnishings, SCNVector3(side * 1.17, 2.59, car), SCNVector3(0.40, 0.074, 16.0), dark, bevel: 0.026)
+                }
+            }
             railBox(body, SCNVector3(0, 3.52, car - 2), SCNVector3(0.76, 0.16, 1.9), dark, bevel: 0.055)
             for i in 0..<7 {
                 railBox(body, SCNVector3(0, 3.61, car - 2.65 + Float(i) * 0.20), SCNVector3(0.61, 0.025, 0.046), steel)

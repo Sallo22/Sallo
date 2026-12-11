@@ -73,6 +73,7 @@ final class RailWorld {
         let start: Float
     }
 
+    private static let runningTracks: [Float] = [-27, -20, -7, 0, 7]
     let scene = SCNScene()
     let snow = SCNParticleSystem()
     private let snowNode = SCNNode()
@@ -331,13 +332,13 @@ final class RailWorld {
     private func buildTerrain() {
         let root = scene.rootNode
         railBox(root, SCNVector3(0, -0.30, -4_080), SCNVector3(775, 0.60, 8_970), powder)
-        for track: Float in [-7, 0, 7] {
+        for track in Self.runningTracks {
             railBox(root, SCNVector3(track, 0.015, -4_080), SCNVector3(3.0, 0.04, 8_525), ballast)
             for side: Float in [-1, 1] {
                 railBox(root, SCNVector3(track + side * 0.73, 0.16, -4_080), SCNVector3(0.085, 0.12, 8_525), metal)
             }
         }
-        for x: Float in [0, 7] {
+        for x: Float in [-20, 0, 7] {
             railBox(root, SCNVector3(x, 4.81, -4_080), SCNVector3(0.041, 0.048, 8_525), metal)
         }
         root.addChildNode(tiles)
@@ -347,11 +348,20 @@ final class RailWorld {
         let rails = SCNNode()
         let tie = SCNBox(width: 2.26, height: 0.10, length: 0.26, chamferRadius: 0)
         tie.materials = [timber]
-        for track: Float in [-7, 0, 7] {
+        let clamp = SCNBox(width: 0.21, height: 0.041, length: 0.25, chamferRadius: 0.009)
+        clamp.materials = [railMaterial(0x5E4E46, metal: 0.24)]
+        for track in Self.runningTracks {
             for step in 0..<72 {
                 let node = SCNNode(geometry: tie)
                 node.position = SCNVector3(track, 0.075, Float(step) * 2.15)
                 rails.addChildNode(node)
+                if step.isMultiple(of: 3) {
+                    for side: Float in [-1, 1] {
+                        let fastener = SCNNode(geometry: clamp)
+                        fastener.position = SCNVector3(track + side * 0.73, 0.135, node.position.z)
+                        rails.addChildNode(fastener)
+                    }
+                }
             }
         }
         sleepers = rails.flattenedClone()
@@ -374,7 +384,7 @@ final class RailWorld {
         for _ in 0..<34 {
             let z = random.next() * tileLength
             let side: Float = random.next() < 0.5 ? -1 : 1
-            let x = side * ((byStation ? 107 : 16) + random.next() * 109)
+            let x = side * ((byStation ? 107 : side < 0 ? 34 : 16) + random.next() * 109)
             let height = 4.4 + random.next() * 7.2
             let tree = SCNNode()
             tree.position = SCNVector3(x, 0, z)
@@ -409,6 +419,11 @@ final class RailWorld {
                 let x: Float = i.isMultiple(of: 2) ? 10.1 : -10.1
                 railBox(tile, SCNVector3(x, 0.57, z), SCNVector3(0.10, 1.14, 0.115), trackside)
                 railBox(tile, SCNVector3(x, 1.04, z), SCNVector3(0.14, 0.17, 0.14), icyNeedles)
+                if i.isMultiple(of: 2) {
+                    railBox(tile, SCNVector3(-17.3, 2.77, z), SCNVector3(0.14, 5.54, 0.16), trackside)
+                    railBox(tile, SCNVector3(-18.69, 5.16, z), SCNVector3(2.94, 0.11, 0.13), metal)
+                    railBox(tile, SCNVector3(-20, 4.99, z), SCNVector3(0.09, 0.39, 0.09), metal)
+                }
             }
         }
         return tile.flattenedClone()
@@ -444,8 +459,9 @@ final class RailWorld {
             mound.scale = SCNVector3(1.0, 0.37, 2.7)
             group.addChildNode(mound)
         }
-        for x: Float in [-13, -3.5, 3.5, 13] {
-            let width: Float = abs(x) > 10 ? 7.6 : 2.5
+        let deckWidths: [(Float, Float)] = [(-30.45, 3.25), (-23.5, 2.84), (-13.64, 8.86),
+                                             (-3.5, 2.5), (3.5, 2.5), (13, 7.6)]
+        for (x, width) in deckWidths {
             platforms.append(RailRect(x: x, z: stop.z, halfWidth: width / 2, halfLength: 56))
             railBox(group, SCNVector3(x, 0.30, 0), SCNVector3(width, 0.60, 112), stone, bevel: 0.07)
             railBox(group, SCNVector3(x, 0.626, 0), SCNVector3(width - 0.12, 0.05, 111.8), packedSnow)
@@ -454,7 +470,10 @@ final class RailWorld {
             }
         }
         for z: Float in [-54, 54] {
-            railBox(group, SCNVector3(0, 0.10, z), SCNVector3(31, 0.16, 2.4), timber)
+            railBox(group, SCNVector3(-7.3, 0.10, z), SCNVector3(50, 0.16, 2.65), timber)
+            for x: Float in [-30.3, -23.45, -16.3, -9.1] {
+                railBox(group, SCNVector3(x, 0.191, z), SCNVector3(0.65, 0.021, 2.51), markings)
+            }
         }
         for x: Float in [-13, 13] {
             for z: Float in [-39, -19, 5, 29, 48] {
@@ -476,6 +495,7 @@ final class RailWorld {
                                       offset: Float(i) * 18 - 45, start: Float(i) * 0.33 + 0.18))
             }
         }
+        addWestPlatforms(to: group, stop: stop)
         buildRoom(group, at: stop.z, x: 21.2, z: 8, width: 9.4, length: 26, skin: boards, sign: stop.name)
         buildRoom(group, at: stop.z, x: 20.2, z: -25, width: 6.2, length: 10, skin: boards, sign: "Пункт связи")
         railBox(group, SCNVector3(16.7, 4.25, 8), SCNVector3(6, 0.25, 18), roof, bevel: 0.07)
@@ -484,6 +504,71 @@ final class RailWorld {
             railBox(group, SCNVector3(14.1, 2.22, z), SCNVector3(0.18, 3.66, 0.18), metal)
         }
         scene.rootNode.addChildNode(group.flattenedClone())
+    }
+
+    private func addWestPlatforms(to group: SCNNode, stop: Stop) {
+        let signalDark = railMaterial(0x323837, metal: 0.38)
+        let red = railMaterial(0xA74537, light: 0x7C3029)
+        let green = railMaterial(0x74A38C, light: 0x4C775E)
+        let rust = railMaterial(0x744C40, metal: 0.23)
+        let cream = railMaterial(0xDBCDB6)
+        for (index, x) in [-30.45 as Float, -23.5].enumerated() {
+            for z: Float in [-36, -4, 28, 48] {
+                addLamp(group, x: x, z: z)
+                block(x, stop.z + z, width: 0.15, length: 0.15, top: 4.62)
+            }
+            railBox(group, SCNVector3(x, 3.31, 12.6), SCNVector3(index == 0 ? 2.92 : 2.10, 0.16, 10.1), roof, bevel: 0.06)
+            for z: Float in [8.2, 17.0] {
+                railBox(group, SCNVector3(x, 1.98, z), SCNVector3(0.14, 2.73, 0.15), trackside)
+                block(x, stop.z + z, width: 0.16, length: 0.18, top: 3.46)
+            }
+            railBox(group, SCNVector3(x - 0.42, 1.08, 12.6), SCNVector3(0.50, 0.12, 2.4), timber, bevel: 0.035)
+            railBox(group, SCNVector3(x - 0.64, 1.40, 12.6), SCNVector3(0.12, 0.43, 2.4), timber)
+            for z: Float in [11.77, 13.42] {
+                railBox(group, SCNVector3(x - 0.42, 0.86, z), SCNVector3(0.18, 0.39, 0.17), signalDark)
+            }
+            block(x - 0.44, stop.z + 12.6, width: 0.62, length: 2.4, top: 1.61)
+            addTrackSign(to: group, x: x + 0.22, z: 16.91, label: index == 0 ? "ПУТЬ  5" : "ПУТИ  4–5")
+        }
+        for (index, track) in Self.runningTracks.enumerated() {
+            let x = track + 1.81
+            let z: Float = index.isMultiple(of: 2) ? -61.5 : 63
+            railBox(group, SCNVector3(x, 0.15, z), SCNVector3(0.62, 0.25, 0.56), stone, bevel: 0.039)
+            railBox(group, SCNVector3(x, 1.27, z), SCNVector3(0.123, 2.45, 0.13), trackside)
+            railBox(group, SCNVector3(x, 2.31, z), SCNVector3(0.43, 0.65, 0.17), signalDark, bevel: 0.063)
+            let sign: Float = index.isMultiple(of: 2) ? 1 : -1
+            railBox(group, SCNVector3(x, 2.42, z + sign * 0.106), SCNVector3(0.14, 0.14, 0.033), index < 3 ? green : red, bevel: 0.06)
+            railBox(group, SCNVector3(x, 2.21, z + sign * 0.108), SCNVector3(0.14, 0.14, 0.033), signalDark, bevel: 0.06)
+            railBox(group, SCNVector3(x, 1.51, z + sign * 0.084), SCNVector3(0.27, 0.16, 0.033), cream, bevel: 0.012)
+            block(x, stop.z + z, width: 0.35, length: 0.34, top: 2.7)
+            let cabinet = railBox(group, SCNVector3(track - 2.30, 0.44, z - sign * 3.26), SCNVector3(0.60, 0.85, 0.41), rust, bevel: 0.048)
+            railBox(cabinet, SCNVector3(0, 0.29, 0.219), SCNVector3(0.29, 0.09, 0.025), cream, bevel: 0.005)
+            block(track - 2.3, stop.z + z - sign * 3.26, width: 0.60, length: 0.41, top: 0.9)
+        }
+    }
+
+    private func addTrackSign(to group: SCNNode, x: Float, z: Float, label: String) {
+        let size = CGSize(width: 300, height: 96)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            railColor(0x46534F).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            (label as NSString).draw(in: CGRect(x: 0, y: 25, width: size.width, height: 47), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 33, weight: .semibold),
+                .foregroundColor: railColor(0xEEE8D6), .paragraphStyle: style,
+            ])
+        }
+        let material = railMaterial(0xE2DFD1, light: 0x35413E)
+        material.diffuse.contents = image
+        material.isDoubleSided = true
+        let plate = SCNPlane(width: 1.24, height: 0.41)
+        plate.materials = [material]
+        let fixture = SCNNode(geometry: plate)
+        fixture.position = SCNVector3(x, 2.64, z)
+        group.addChildNode(fixture)
     }
 
     private func addLamp(_ group: SCNNode, x: Float, z: Float) {

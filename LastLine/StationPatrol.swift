@@ -295,14 +295,14 @@ final class StationPatrol {
                 let z: Float = index == 2 ? 0.78 : -0.78
                 let timer = t - 5.45 - Float(index) * 0.16
                 let nearDoor = car.at(side * 1.40, 0, z)
-                let officerSeat = car.at(side * 0.52, 0.39, z)
+                let officerSeat = car.at(side * 0.52, 0.34, z)
                 if timer < 0.55 {
                     officer.pose(at: mix(officer.node.position, nearDoor, 0.13), angle: heading(from: nearDoor, to: officerSeat), step: sin(t * 12) * 0.42)
                 } else {
                     let progress = min(1, (timer - 0.55) / 0.82)
                     car.setDoor(index == 0 ? 0 : index == 1 ? 1 : 3, open: sin(progress * .pi))
                     officer.pose(at: mix(nearDoor, officerSeat, progress), angle: -.pi / 2, step: 0)
-                    if progress > 0.6 { officer.seated() }
+                    if progress > 0.6 { officer.seated(progress: (progress - 0.6) / 0.4, height: 0.47) }
                 }
             }
             return EscortView(feet: mix(door, seat, entering), heading: -.pi / 2, seated: entering > 0.45)
@@ -314,7 +314,7 @@ final class StationPatrol {
             for (index, officer) in officers.enumerated() where !officer.isDown {
                 let location = car.at(index == 1 ? 0.52 : -0.52, 0.39, index == 2 ? 0.78 : -0.78)
                 officer.pose(at: location, angle: -.pi / 2, step: 0)
-                officer.seated()
+                officer.seated(height: 0.47)
             }
             return EscortView(feet: car.at(0.44, 0.42, 0.78), heading: -.pi / 2, seated: true)
         }

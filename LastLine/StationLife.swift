@@ -120,7 +120,7 @@ final class StationLife {
         addInspectorSign()
         railBox(root, SCNVector3(gateX + 2.6, 0.43, gateZ + 3.5), SCNVector3(0.64, 0.13, 1.45), body, bevel: 0.04)
         railBox(root, SCNVector3(gateX + 2.9, 0.76, gateZ + 3.5), SCNVector3(0.12, 0.62, 1.45), body)
-        attendant.pose(at: SCNVector3(gateX + 2.55, 0.41, gateZ + 3.5), angle: .pi / 2, step: 0)
+        attendant.pose(at: SCNVector3(gateX + 2.55, 0, gateZ + 3.5), angle: .pi / 2, step: 0)
         attendant.seated()
         solids.append(WalkingBarrier(area: RailRect(x: gateX + 2.67, z: gateZ + 3.5, halfWidth: 0.39, halfLength: 0.73), top: 1.04))
         let platformGear: [PocketItem.Tool] = [.lantern, .binocular, .gloves, .warmer, .tea, .monocular]
@@ -156,6 +156,7 @@ final class StationLife {
         let wantsOpen: Float = time < gateUntil ? 1 : 0
         opened += (wantsOpen - opened) * min(1, dt * 9)
         for (index, flap) in gateFlaps.enumerated() { flap.eulerAngles.y = opened * (index == 0 ? -.pi / 2 : .pi / 2) }
+        guard !inspector.isDown else { return }
         let destination = trackingPassenger ? player : inspectorRest
         let current = inspector.node.position
         let dx = destination.x - current.x, dz = destination.z - current.z
@@ -224,7 +225,7 @@ final class StationLife {
     }
 
     func inspectorNear(_ point: SCNVector3) -> Bool {
-        inspectorDistance(point) < 2.30
+        !inspector.isDown && inspectorDistance(point) < 2.30
     }
 
     private func inspectorDistance(_ point: SCNVector3) -> Float {

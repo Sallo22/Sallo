@@ -50,7 +50,7 @@ final class SignalEffects {
         guard let hit = hits.first(where: { hit in
             var ancestor: SCNNode? = hit.node
             while let node = ancestor {
-                if node === eye { return false }
+                if node === eye || node.name == "player-body" { return false }
                 ancestor = node.parent
             }
             return true

@@ -77,6 +77,7 @@ final class GameController: UIViewController {
     }
 
     private let world = RailWorld()
+    private lazy var playerBody = PlayerBody(parent: world.scene.rootNode)
     private lazy var patrol = StationPatrol(parent: world.scene.rootNode)
     private lazy var signalEffects = SignalEffects(parent: world.scene.rootNode)
     private var escortSeated = false
@@ -252,6 +253,8 @@ final class GameController: UIViewController {
             RailTrain(name: "Полюс", limit: 80, track: 7, tint: 0xA45B42, calls: [0, 1], initial: 0, dwell: 36, parent: root),
             RailTrain(name: "Прилив", limit: 160, track: 0, tint: 0x4F7987, calls: [0, 1], initial: 1, dwell: 22, parent: root),
             RailTrain(name: "Стриж", limit: 250, track: -7, tint: 0x596D9A, calls: [0, 1], initial: 0, dwell: 68, parent: root),
+            RailTrain(name: "Рубеж", limit: 115, track: -20, tint: 0x927748, calls: [0, 1], initial: 0, dwell: 53, parent: root),
+            RailTrain(name: "Северный", limit: 210, track: -27, tint: 0x3E6A62, calls: [0, 1], initial: 1, dwell: 41, parent: root),
         ]
         place = .ground
         feet = stations[0].spawn
@@ -366,31 +369,36 @@ final class GameController: UIViewController {
         world.scene.rootNode.addChildNode(eye)
         viewport.pointOfView = eye
         eye.addChildNode(hands)
-        let sleeve = RailSurface.fabric.material(tint: 0x7A9FB9, repeatU: 2, repeatV: 4)
-        let mitten = RailSurface.fabric.material(tint: 0xA69A88, repeatU: 2, repeatV: 3)
+        let sleeve = RailSurface.fabric.material(tint: 0x576971, repeatU: 1.4, repeatV: 1.3)
+        let mitten = railMaterial(0x88705B, rough: 0.78)
         let cuff = railMaterial(0x192A34)
         for (index, arm) in [leftHand, rightHand].enumerated() {
             let side: Float = index == 0 ? -1 : 1
             arm.eulerAngles = SCNVector3(-0.2, -side * 0.26, side * 0.22)
-            railBox(arm, SCNVector3(0, -0.035, 0.12), SCNVector3(0.097, 0.091, 0.17), sleeve, bevel: 0.038)
+            let upper = SCNNode(geometry: shapedMesh(rings: [
+                (-0.145, 0.060, 0.055, 0), (-0.05, 0.055, 0.051, 0), (0.03, 0.052, 0.045, 0),
+                (0.145, 0.056, 0.048, 0),
+            ], sides: 16, material: sleeve))
+            upper.position = SCNVector3(0, -0.028, 0.142)
+            upper.eulerAngles.x = .pi / 2
+            arm.addChildNode(upper)
             let elbow = SCNNode()
             elbow.position = SCNVector3(0, -0.026, 0.042)
             arm.addChildNode(elbow)
-            railBox(elbow, SCNVector3(0, 0.009, -0.052), SCNVector3(0.09, 0.080, 0.14), sleeve, bevel: 0.035)
+            let forearm = SCNNode(geometry: shapedMesh(rings: [
+                (-0.075, 0.039, 0.037, 0), (-0.02, 0.045, 0.041, 0), (0.043, 0.050, 0.043, 0),
+                (0.096, 0.048, 0.045, 0),
+            ], sides: 16, material: sleeve))
+            forearm.position = SCNVector3(0, 0.009, -0.051)
+            forearm.eulerAngles.x = .pi / 2
+            elbow.addChildNode(forearm)
             railBox(elbow, SCNVector3(0, 0.01, -0.107), SCNVector3(0.088, 0.075, 0.033), cuff, bevel: 0.011)
             let wrist = SCNNode()
             wrist.position.z = -0.125
             elbow.addChildNode(wrist)
-            railBox(wrist, SCNVector3(0, 0.008, -0.029), SCNVector3(0.070, 0.046, 0.075), mitten, bevel: 0.020)
             let stitching = railMaterial(0x758790)
-            railBox(elbow, SCNVector3(0, 0.061, -0.106), SCNVector3(0.074, 0.006, 0.014), stitching, bevel: 0.002)
-            for i in 0..<4 {
-                let finger = railBox(wrist, SCNVector3(Float(i) * 0.016 - 0.024, 0.001, -0.073),
-                        SCNVector3(0.014, 0.026, 0.036 - (i == 3 ? 0.008 : 0)), mitten, bevel: 0.006)
-                finger.name = "finger"
-                finger.eulerAngles.x = -0.10 - Float(i) * 0.05
-            }
-            railBox(wrist, SCNVector3(-side * 0.040, -0.012, -0.031), SCNVector3(0.024, 0.029, 0.040), mitten, bevel: 0.010)
+            railBox(elbow, SCNVector3(0, 0.047, -0.104), SCNVector3(0.073, 0.006, 0.014), stitching, bevel: 0.002)
+            makePlayerGlove(wrist, side: side, material: mitten)
             elbows.append(elbow)
             wrists.append(wrist)
             let steel = railMaterial(0x99A9AD, metal: 0.74, rough: 0.28)
@@ -597,13 +605,16 @@ final class GameController: UIViewController {
 
     private func snapshot() -> UIImage {
         let before = hands.isHidden, beforePhone = handPhone.isHidden, beforeGear = heldItem.isHidden
+        let beforeBody = playerBody.root.isHidden
         hands.isHidden = true
         handPhone.isHidden = true
         heldItem.isHidden = true
+        playerBody.root.isHidden = true
         let picture = viewport.snapshot()
         hands.isHidden = before
         handPhone.isHidden = beforePhone
         heldItem.isHidden = beforeGear
+        playerBody.root.isHidden = beforeBody
         return picture
     }
 
@@ -1030,16 +1041,20 @@ final class GameController: UIViewController {
 
     private func sit(in train: RailTrain, at spot: SCNVector3) {
         seated = train
+        train.reservePlayerSeat(at: spot)
         movement = .zero
         walkingVelocity = .zero
         feet = spot
-        yaw = spot.x > train.track ? -.pi / 2 : .pi / 2
+        yaw = spot.x > train.track ? .pi / 2 : -.pi / 2
         pitch = 0.04
         message("Место у окна", duration: 2)
     }
 
     private func standUp() {
-        if let seated { feet.x = seated.track }
+        if let seated {
+            feet.x = seated.track
+            seated.releasePlayerSeat()
+        }
         seated = nil
     }
 
@@ -1352,6 +1367,7 @@ final class GameController: UIViewController {
 
     private func fall(from train: RailTrain) {
         place = .ground
+        seated?.releasePlayerSeat()
         seated = nil
         highFall = train.speed > 15.5
         fallDrift = train.speed * train.travelSign
@@ -1438,9 +1454,11 @@ final class GameController: UIViewController {
         let indoors = world.indoors(feet) || patrol.indoors(feet)
         let surface = place.train == nil ? world.traction(at: feet) : 11
         let paceBase: Float = place.train != nil ? 3.2 : indoors ? 3.7 : surface < 4 ? 4.1 : 5.15
+        let attempted = min(1.0, hypotf(x, z))
         let walkingSpeed = roofGrip ? 0.01 : paceBase * stance.speed
-        let desired = SIMD2<Float>((x * cos(yaw) + z * sin(yaw)) * walkingSpeed,
-                                   (z * cos(yaw) - x * sin(yaw)) * walkingSpeed)
+        let analog = max(1, hypotf(x, z))
+        let desired = SIMD2<Float>((x * cos(yaw) + z * sin(yaw)) * walkingSpeed / analog,
+                                   (z * cos(yaw) - x * sin(yaw)) * walkingSpeed / analog)
         walkingVelocity += (desired - walkingVelocity) * min(1, dt * (isGrounded ? surface : 1.8))
         let previous = feet
         let travel = walkingVelocity * dt
@@ -1452,7 +1470,7 @@ final class GameController: UIViewController {
             if abs(dz) > 0.0001 { move(to: SCNVector3(feet.x, feet.y, feet.z + dz)) }
         }
         let travelled = hypotf(feet.x - previous.x, feet.z - previous.z)
-        let pace = isGrounded ? min(1, travelled / (walkingSpeed * dt)) : 0
+        let pace = isGrounded && attempted > 0.015 ? min(1, travelled / max(0.001, walkingSpeed * dt)) : 0
         gaitStrength += (pace - gaitStrength) * min(1, dt * 12)
         step += travelled * 3.4
         if isGrounded && travelled > 0.010 && step > footstepAt {
@@ -1559,7 +1577,7 @@ final class GameController: UIViewController {
         }
         let wind = exposure * (0.18 + gust * 0.83 + speed * 0.023)
         let railRumble = min(1, speed / 70)
-        let bob = sin(step * 2) * gaitStrength * 0.030
+        let bob = cos(step * 2.66) * gaitStrength * 0.022
         impact *= max(0, 1 - dt * 11)
         let vibration = sin(elapsed * (15 + speed * 0.30)) * (0.004 + railRumble * 0.014)
         let height = feet.y + (escortSeated ? 0.86 : seated != nil ? 1.13 : isOnLadder ? 1.38 : stance.height)
@@ -1570,6 +1588,7 @@ final class GameController: UIViewController {
         eye.position = SCNVector3(feet.x, cameraHeight + bob + vibration - impact, feet.z + lean)
         eye.eulerAngles = SCNVector3(pitch + wind * sin(elapsed * 10) * 0.005 + (place.train?.wheelJolt ?? 0) * 0.022, yaw,
                                      wind * sin(elapsed * 7.4) * 0.009)
+        updateVisibleBody(dt)
         let phoneOut: Float = panel == .phone ? 1 : 0
         phoneMotion += (phoneOut - phoneMotion) * min(1, dt * 9)
         handPhone.isHidden = phoneMotion < 0.015 || phoneMotion > 0.94
@@ -1582,14 +1601,18 @@ final class GameController: UIViewController {
         for (index, hand) in [leftHand, rightHand].enumerated() {
             let side: Float = index == 0 ? -1 : 1
             let wave = elapsed * 18 + side * 1.4
-            let swing = sin(step + (index == 0 ? 0 : .pi)) * gaitStrength
-            hand.position = SCNVector3(side * 0.235 + sin(wave) * shake,
-                                      -0.235 + sin(wave * 0.67) * shake + swing * 0.044 + impact * 0.42,
-                                      -0.45 + cos(wave) * shake * 0.67 - swing * 0.052)
+            let swing = sin(step * 1.33 + (index == 0 ? 0 : .pi)) * gaitStrength
+            let raised = (index == 1 && (equipped == .signal || equipped == .lantern)) || phoneOut > 0
+            let landing = min(1, impact * 7)
+            let reachForward = isGrounded ? landing * 0.070 : max(0, -verticalSpeed) * 0.012
+            hand.position = SCNVector3(side * (0.243 + landing * 0.027) + sin(wave) * shake,
+                                      (raised ? -0.215 : -0.315) + sin(wave * 0.67) * shake + swing * 0.075 - pitch * 0.043,
+                                      -0.383 + cos(wave) * shake * 0.67 - swing * 0.068 - reachForward)
             hand.eulerAngles.z = side * (0.22 + wind * 0.041) + sin(wave * 0.83) * shake * 2.9
             hand.eulerAngles.x = -0.2 + swing * 0.27
             elbows[index].eulerAngles.x = -0.15 - max(0, swing * 0.64) - phoneMotion * 0.67
-            wrists[index].eulerAngles.x = 0.05 + swing * 0.18
+            wrists[index].eulerAngles.x = 0.045 + swing * 0.24
+            posePlayerGrip(wrists[index], curl: roofGrip ? 0.98 : raised ? 0.68 : 0.30 + abs(swing) * 0.16)
             if roofGrip {
                 hand.position = SCNVector3(side * 0.16, -0.22, -0.57)
                 elbows[index].eulerAngles.x = -0.57
@@ -1644,8 +1667,27 @@ final class GameController: UIViewController {
             hand.childNodes.last?.eulerAngles.x = -0.48 + lift
             if let wrist = hand.childNodes.last?.childNodes.last {
                 wrist.eulerAngles.x = 0.28 - lift
-                for finger in wrist.childNodes where finger.name == "finger" { finger.eulerAngles.x = -0.53 + lift }
+                posePlayerGrip(wrist, curl: max(0, 1 - lift * 4))
             }
+        }
+    }
+
+    private func updateVisibleBody(_ dt: Float) {
+        let posture: PlayerBody.Posture
+        if seated != nil || escortSeated { posture = .seated }
+        else if isOnLadder { posture = .climbing }
+        else if stance == .prone { posture = .prone }
+        else if stance == .crouching { posture = .crouched }
+        else { posture = .standing }
+        let forward: Float = Float(movement.y)
+        let strafe: Float = Float(movement.x)
+        let climb = reach.map { min(1, (elapsed - $0.started) / 0.34) } ?? 0
+        let airborne = isGrounded ? 0 : min(1, 0.30 + abs(verticalSpeed) * 0.10)
+        playerBody.update(at: feet, heading: yaw, posture: posture, cycle: (step * 0.212).truncatingRemainder(dividingBy: 1),
+                          forward: forward, strafe: strafe, effort: gaitStrength, jump: airborne,
+                          impact: impact, ladderReach: climb, dt: dt) { point in
+            if self.place.train != nil || self.patrol.constrained { return self.feet.y }
+            return max(self.world.floor(at: point), self.patrol.floor(at: point))
         }
     }
 
