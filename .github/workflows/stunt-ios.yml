@@ -1,9 +1,9 @@
-name: NORVEN iOS
+name: STUNT RAYON iOS
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['Norven/**', '.github/workflows/norven-ios.yml']
+    paths: ['Stunt/**', '.github/workflows/stunt-ios.yml']
 permissions:
   contents: write
 jobs:
@@ -12,32 +12,32 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Compile and package NORVEN.ipa
+      - name: Compile and package STUNT.ipa
         run: |
           set -euo pipefail
-          app=Payload/Norven.app
+          app=Payload/Stunt.app
           mkdir -p "$app"
           sdk="$(xcrun --sdk iphoneos --show-sdk-path)"
           xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target arm64-apple-ios16.0 \
-            $(find Norven -name '*.swift' | sort) -o "$app/Norven"
+            $(find Stunt -name '*.swift' | sort) -o "$app/Stunt"
           python3 - <<'PY'
           import os, plistlib
-          info = dict(CFBundleIdentifier='studio.norven.command', CFBundleName='Norven', CFBundleDisplayName='NORVEN',
-                      CFBundleExecutable='Norven', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0',
-                      CFBundleVersion=os.environ['GITHUB_RUN_NUMBER'], CFBundleShortVersionString=open('Norven/VERSION').read().strip(),
+          info = dict(CFBundleIdentifier='studio.stunt.rayon', CFBundleName='Stunt', CFBundleDisplayName='Стант Район',
+                      CFBundleExecutable='Stunt', CFBundlePackageType='APPL', CFBundleInfoDictionaryVersion='6.0',
+                      CFBundleVersion=os.environ['GITHUB_RUN_NUMBER'], CFBundleShortVersionString=open('Stunt/VERSION').read().strip(),
                       MinimumOSVersion='16.0', UIDeviceFamily=[1, 2], LSRequiresIPhoneOS=True, UILaunchScreen={},
                       UIRequiresFullScreen=True, UIStatusBarHidden=True,
                       UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'],
                       **{'UISupportedInterfaceOrientations~ipad': ['UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight']})
-          with open('Payload/Norven.app/Info.plist', 'wb') as f:
+          with open('Payload/Stunt.app/Info.plist', 'wb') as f:
               plistlib.dump(info, f)
           PY
           plutil -lint "$app/Info.plist"
-          xcrun lipo "$app/Norven" -verify_arch arm64
+          xcrun lipo "$app/Stunt" -verify_arch arm64
           codesign --force --sign - "$app"
           codesign --verify "$app"
-          zip -qr NORVEN.ipa Payload
-          unzip -t NORVEN.ipa > /dev/null
-          ls -l NORVEN.ipa
+          zip -qr STUNT.ipa Payload
+          unzip -t STUNT.ipa > /dev/null
+          ls -l STUNT.ipa
       - uses: actions/upload-artifact@v4
-        with: {name: NORVEN-iOS, path: NORVEN.ipa, if-no-files-found: error}
+        with: {name: STUNT-iOS, path: STUNT.ipa, if-no-files-found: error}
