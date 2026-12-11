@@ -92,9 +92,9 @@ final class GameController: UIViewController {
     private var renderScale: CGFloat = 1.0
     private var renderRate = 60
     private var thermalClamp = false
-    private var nextSample: Float = 0
+    private var nextSample: CFTimeInterval = 0
     private var quietSamples = 0
-    private var cooldown: Float = 0
+    private var cooldown: CFTimeInterval = 0
     private var nextWorldUpdate: Float = 0
     private let eye = SCNNode()
     private let hands = SCNNode()
@@ -282,7 +282,7 @@ final class GameController: UIViewController {
         step = 0
         nextReadout = 0
         arrivalCheck = 12
-        nextSample = 3
+        nextSample = CACurrentMediaTime() + 1.8
         nextWorldUpdate = 0
         quietSamples = 0
         cooldown = 0
@@ -700,8 +700,9 @@ final class GameController: UIViewController {
         setFrameRate(graphics == .detailed ? 30 : 60)
         eye.camera?.zFar = graphics == .fast ? 283 : 365
         world.setDetail(graphics)
-        nextSample = elapsed + 3
-        cooldown = elapsed + 2.8
+        let now = CACurrentMediaTime()
+        nextSample = now + 1.8
+        cooldown = now + 1.8
         quietSamples = 0
         thermalClamp = false
     }
@@ -721,8 +722,9 @@ final class GameController: UIViewController {
     }
 
     private func adaptFrameBudget() {
-        guard elapsed >= nextSample else { return }
-        nextSample = elapsed + 1.75
+        let now = CACurrentMediaTime()
+        guard now >= nextSample else { return }
+        nextSample = now + 1.75
         guard let sample = frameMonitor?.sample() else { return }
         let temperature = ProcessInfo.processInfo.thermalState
         if temperature == .critical || temperature == .serious {
@@ -732,7 +734,7 @@ final class GameController: UIViewController {
                 world.adjustSnow(density: 0.47)
                 setFrameRate(30)
             }
-            cooldown = elapsed + 9
+            cooldown = now + 9
             return
         }
         if thermalClamp {
@@ -740,7 +742,7 @@ final class GameController: UIViewController {
             applyQuality()
             return
         }
-        guard graphics != .fast, elapsed >= cooldown else { return }
+        guard graphics != .fast, now >= cooldown else { return }
         let detailed = graphics == .detailed
         let floor: CGFloat = detailed ? 1.00 : 0.79
         let ceiling = min(traitCollection.displayScale, detailed ? graphics.initialScale : 1.13)
@@ -753,7 +755,7 @@ final class GameController: UIViewController {
             } else if renderRate == 60 {
                 setFrameRate(30)
             }
-            cooldown = elapsed + (detailed ? 2.8 : 6)
+            cooldown = now + (detailed ? 2.8 : 4.1)
             quietSamples = 0
         } else if sample.fps >= Double(renderRate) * 0.965 && sample.slowFrames == 0,
                   movement == .zero && (place.train?.speed ?? 0) < 0.1 {
@@ -761,7 +763,7 @@ final class GameController: UIViewController {
             if quietSamples >= 7 && renderScale < ceiling {
                 setRenderScale(min(ceiling, renderScale + 0.08))
                 quietSamples = 0
-                cooldown = elapsed + 6
+                cooldown = now + 6
             }
         } else { quietSamples = 0 }
     }
@@ -1676,6 +1678,8 @@ final class GameController: UIViewController {
     }
 
     private func updateVisibleBody(_ dt: Float) {
+        playerBody.root.isHidden = pitch > -0.22 && !isOnLadder && seated == nil && !escortSeated
+        guard !playerBody.root.isHidden else { return }
         let posture: PlayerBody.Posture
         if seated != nil || escortSeated { posture = .seated }
         else if isOnLadder { posture = .climbing }

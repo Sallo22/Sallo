@@ -22,13 +22,11 @@ final class SceneFrameMonitor: NSObject, SCNSceneRendererDelegate {
         let reveal = firstFrame
         firstFrame = nil
         if let previous {
-            let delta = now - previous
-            if delta < 3 {
-                elapsed += delta
-                intervals += 1
-                if delta > 0.135 { slow += 3 }
-                else if delta > 0.044 { slow += 1 }
-            }
+            let delta = min(2, now - previous)
+            elapsed += delta
+            intervals += 1
+            if delta > 0.135 { slow += 3 }
+            else if delta > 0.044 { slow += 1 }
         }
         previous = now
         lock.unlock()

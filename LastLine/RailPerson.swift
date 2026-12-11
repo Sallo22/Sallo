@@ -124,15 +124,11 @@ final class RailPerson {
 
     func detail(for observer: SCNVector3, at position: SCNVector3, faceRange: Float = 13) {
         let distance = hypotf(observer.x - position.x, observer.z - position.z)
-        let far = seating < 0.01 && distance > max(26, faceRange * 1.75)
+        let far = distance > max(15, faceRange * 1.66)
         let face = distance < faceRange
-        if distantBody?.isHidden == far {
-            distantBody?.isHidden = !far
-            torso?.isHidden = far
-            for limb in legs { limb.isHidden = far }
-            for limb in arms { limb.isHidden = far }
-            head?.isHidden = far
-        }
+        if rig.isHidden != far { rig.isHidden = far }
+        let showProxy = far && seating < 0.01
+        if distantBody?.isHidden == showProxy { distantBody?.isHidden = !showProxy }
         if farHead?.isHidden != face {
             farHead?.isHidden = face
             head?.childNode(withName: "faceDetail", recursively: false)?.isHidden = !face
@@ -148,7 +144,7 @@ final class RailPerson {
         seating = 0
         rig.position.y = 0
         torso?.eulerAngles.x = 0
-        guard distantBody?.isHidden != false else { return }
+        guard !rig.isHidden else { return }
         let moving = abs(step) > 0.025 || (displacement > 0.002 && displacement < 0.28)
         gaitBlend += ((moving ? 1 : 0) - gaitBlend) * 0.27
         if displacement < 0.3 { stepPhase = (stepPhase + displacement / gaitLength).truncatingRemainder(dividingBy: 1) }
@@ -179,17 +175,17 @@ final class RailPerson {
         seating = ease
         rig.position.y = (height / node.scale.y - 0.855) * ease
         distantBody?.isHidden = true
-        torso?.isHidden = false
-        head?.isHidden = false
+        guard !rig.isHidden else { return }
         torso?.eulerAngles.x = [0.06, -0.11, 0.15, -0.20][posture] * ease - sin(p * .pi) * 0.18
         head?.eulerAngles = SCNVector3([0.03, -0.14, 0.22, 0.04][posture] * ease, [0.05, 0.30, -0.13, -0.28][posture] * ease, 0)
         for index in 0..<2 {
-            legs[index].isHidden = false
-            arms[index].isHidden = false
             let side: Float = index == 0 ? -1 : 1
             let variation: Float = posture == 3 && index == 0 ? -0.14 : posture == 1 ? side * 0.10 : 0
-            let thighAngle = (1.47 + variation) * ease
-            let bend = -(1.55 + (posture == 3 ? variation : 0)) * ease
+            let down = 0.855 + rig.position.y - 0.073
+            let forward = (0.36 + variation * 0.26) * ease
+            let reach = min(0.789, hypotf(down, forward))
+            let bend = -(Float.pi - acosf(min(1, max(-1, (0.31205 - reach * reach) / 0.31205))))
+            let thighAngle = atan2f(forward, down) - bend / 2
             legs[index].eulerAngles = SCNVector3(thighAngle, 0, side * (posture == 1 ? 0.19 : 0.075) * ease)
             knees[index].eulerAngles.x = bend
             boots[index].eulerAngles = SCNVector3(-(thighAngle + bend), side * 0.12 * ease, 0)
@@ -205,6 +201,7 @@ final class RailPerson {
         root.addChildNode(rig)
         let role = style.role
         let coat = RailSurface.fabric.material(tint: style.coat, repeatU: 1.4, repeatV: 1.5)
+        coat.lightingModel = .lambert
         let fit: Float = [0.98, 0.83, 1.10, 0.92, 0.89, 1.16, 0.88, 1.14, 1.01, 0.93, 1.04, 0.86][style.features % 12]
         let hem: Float = (style.features == 3 || style.features == 10) ? 0.71 : 0.85
         let cap = railMaterial(style.cap, rough: 0.82)

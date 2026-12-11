@@ -108,7 +108,7 @@ final class RailTrain {
     private var lastArrival = -1
     private var latestVisitor = 0
     private var indicatorColor = -1
-    private var passengersNeedReset = false
+    private var passengersNeedReset = true
     private var visual = true
     private var shownDoorTravel: Float = 0
     private(set) var manual = false
@@ -175,7 +175,6 @@ final class RailTrain {
         allSeats = Self.cars.flatMap { car in
             seatRows.flatMap { row in [-1 as Float, 1].map { Seat(side: $0, z: car + row) } }
         }
-        planPassengers()
         positionDriver()
     }
 
@@ -354,10 +353,10 @@ final class RailTrain {
 
     private func updatePeopleDetail(near player: SCNVector3) {
         let local = SCNVector3(player.x - track, player.y, player.z - z)
-        driver.detail(for: local, at: driver.node.position)
-        for sitter in settled { sitter.person.detail(for: local, at: sitter.person.node.position) }
+        driver.detail(for: local, at: driver.node.position, faceRange: 9)
+        for sitter in settled { sitter.person.detail(for: local, at: sitter.person.node.position, faceRange: 9) }
         for rider in riders where rider.person.node.parent === node {
-            rider.person.detail(for: local, at: rider.person.node.position)
+            rider.person.detail(for: local, at: rider.person.node.position, faceRange: 9)
         }
     }
 
@@ -376,13 +375,13 @@ final class RailTrain {
             node.isHidden = !nearby
             if nearby { showDoors() }
         }
-        let animatePeople = player.map { abs($0.z - z) < 76 && abs($0.x - track) < 19 } ?? true
+        let animatePeople = player.map { abs($0.z - z) < 66 && abs($0.x - track) < 13 } ?? true
         let showInterior = player.map { abs($0.z - z) < 75 && abs($0.x - track) < 22 } ?? true
         if let interiorMesh, interiorMesh.isHidden == showInterior { interiorMesh.isHidden = !showInterior }
         let animateCosmetics = time >= nextAppearanceUpdate || time < nextAppearanceUpdate - 1
         if animateCosmetics {
             nextAppearanceUpdate = time + 0.085
-            if let player, animatePeople { updatePeopleDetail(near: player) }
+            if let player, visual { updatePeopleDetail(near: player) }
         }
         if visual {
             let canSeeWheels = player.map { abs($0.z - z) < 70 && abs($0.x - track) > 1.65 && abs($0.x - track) < 26 } ?? true
