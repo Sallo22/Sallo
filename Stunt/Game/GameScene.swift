@@ -34,7 +34,7 @@ final class GameScene: SKScene {
     private var acc: CGFloat = 0
     private let dt: CGFloat = 1.0 / 120.0
     private var clock: TimeInterval = 0
-    private var paused = false
+    private var frozen = false
     private var over = false
 
     // Input
@@ -252,7 +252,7 @@ final class GameScene: SKScene {
         if lastTime == 0 { lastTime = currentTime }
         let frame = CGFloat(min(0.1, currentTime - lastTime))
         lastTime = currentTime
-        guard !paused, !over else { return }
+        guard !frozen, !over else { return }
         acc += frame
         var n = 0
         while acc >= dt && n < 8 {
@@ -578,7 +578,7 @@ final class GameScene: SKScene {
 
     private func showPause() {
         guard panel == nil, !over else { return }
-        paused = true
+        frozen = true
         var buttons: [(String, UIColor, () -> Void)] = [
             ("Дальше", UIColor(hex: 0x3FAE5A), { [weak self] in self?.resume() }),
             ("Заново", UIColor(hex: 0xE5A23A), { Nav.startRide() }),
@@ -596,7 +596,7 @@ final class GameScene: SKScene {
     private func resume() {
         panel?.removeFromParent()
         panel = nil
-        paused = false
+        frozen = false
         touchSide.removeAll()
         lastTime = 0
     }
@@ -604,7 +604,7 @@ final class GameScene: SKScene {
     private func endFreeRide() {
         panel?.removeFromParent()
         panel = nil
-        paused = false
+        frozen = false
         gameOver(title: "ПОКАТАЛСЯ")
     }
 
