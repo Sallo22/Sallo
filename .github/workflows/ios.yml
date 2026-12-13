@@ -1,4 +1,4 @@
-name: LastLine iPhone
+name: Line01 iPhone
 on: [push, workflow_dispatch]
 permissions:
   contents: write
@@ -25,26 +25,28 @@ jobs:
           Godot --headless --quit-after 5 2>&1 | tee "$RUNNER_TEMP/test.log"
           if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/test.log"; then exit 1; fi
           mkdir -p "$RUNNER_TEMP/out"
-          Godot --headless --export-release iOS "$RUNNER_TEMP/out/LastLine.xcodeproj"
+          Godot --headless --export-release iOS "$RUNNER_TEMP/out/Line01.xcodeproj"
       - name: Build unsigned application
         run: |
           cd "$RUNNER_TEMP/out"
-          xcodebuild -project LastLine.xcodeproj -scheme LastLine -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/bin" build
+          xcodebuild -project Line01.xcodeproj -scheme Line01 -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/bin" build
           mkdir Payload
-          cp -R "$RUNNER_TEMP/bin/LastLine.app" Payload/
-          test -s Payload/LastLine.app/LastLine
-          plutil -lint Payload/LastLine.app/Info.plist
-          zip -qr "$GITHUB_WORKSPACE/LastLine.ipa" Payload
-          unzip -tq "$GITHUB_WORKSPACE/LastLine.ipa"
+          cp -R "$RUNNER_TEMP/bin/Line01.app" Payload/
+          test -s Payload/Line01.app/Line01
+          plutil -replace CFBundleDisplayName -string "Линия 01" Payload/Line01.app/Info.plist
+          plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" Payload/Line01.app/Info.plist
+          plutil -lint Payload/Line01.app/Info.plist
+          zip -qr "$GITHUB_WORKSPACE/Line01.ipa" Payload
+          unzip -tq "$GITHUB_WORKSPACE/Line01.ipa"
       - uses: actions/upload-artifact@v4
         with:
-          name: LastLine-iOS-unsigned
-          path: LastLine.ipa
+          name: Line01-iOS-unsigned
+          path: Line01.ipa
           if-no-files-found: error
       - name: Publish iPhone download
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "lastline-0.1.$GITHUB_RUN_NUMBER" LastLine.ipa --target "$GITHUB_SHA" --title "LastLine 0.1.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
-          gh release view "lastline-0.1.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'
+          gh release create "line01-0.2.$GITHUB_RUN_NUMBER" Line01.ipa --target "$GITHUB_SHA" --title "Линия 01 0.2.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
+          gh release view "line01-0.2.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'

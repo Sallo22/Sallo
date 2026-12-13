@@ -53,7 +53,49 @@ func _ready():
 	setup_ui()
 	layout()
 	get_viewport().size_changed.connect(layout)
+	launch_screen()
+
+var at_start := true
+
+func launch_screen():
+	camera.position = Vector3(7,1.8,5.4)
+	camera.rotation.y = 0.72
+	world.animate(0,0,true)
+	for control in [mobile,hud,pad,action,hint,keys[0],keys[1],world.hands[0],world.hands[1]]:
+		control.hide()
+	page("СОСНЫ    ━━━    ОЗЁРНАЯ")
+	var title := Label.new()
+	title.text = "ЛИНИЯ 01"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size",48)
+	title.add_theme_color_override("font_color",Color("64efca"))
+	menu.add_child(title)
+	menu.move_child(title,0)
+	var space := Control.new()
+	space.custom_minimum_size.y = 30
+	menu.add_child(space)
+	var start := button("На платформу",begin,menu)
+	start.custom_minimum_size.y = 64
+	start.add_theme_stylebox_override("normal",style("13786e"))
+	button("Сразу в поединок Pulse",quick_start,menu)
+	var version := Label.new()
+	version.text = "Версия 0.2.0    •    30 секунд на заезд"
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	menu.add_child(version)
+	menu.alignment = BoxContainer.ALIGNMENT_CENTER
+
+func begin():
+	at_start = false
+	menu.alignment = BoxContainer.ALIGNMENT_BEGIN
+	panel.hide()
+	for control in [mobile,hud,pad,action,hint,world.hands[0],world.hands[1]]:
+		control.show()
 	show_message("СОСНЫ    /    Подойди к оранжевым дверям",4)
+
+func quick_start():
+	begin()
+	player = Vector3(3.2,1.67,0)
+	interact()
 
 func stat(key: String) -> int:
 	return int(profile.get_value("career",key,100 if key=="cash" else 0))
@@ -144,6 +186,7 @@ func page(title: String):
 	menu.add_theme_constant_override("separation",3)
 
 func phone():
+	if at_start: return
 	if playback:
 		stop_replay()
 		return
@@ -409,6 +452,11 @@ func walk(dt: float):
 	if expires<=clock: hint.text = ""
 
 func _process(dt: float):
+	if at_start:
+		clock += dt
+		world.animate(clock,0,true)
+		camera.rotation.y = 0.72+sin(clock*0.23)*0.16
+		return
 	if panel.visible: return
 	clock += dt
 	if playback:
