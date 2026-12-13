@@ -34,6 +34,7 @@ var stagger := Vector3.ZERO
 var anchor := Vector3.ZERO
 var pinned := false
 var bruise: MeshInstance3D
+var lids: MeshInstance3D
 var jaw: MeshInstance3D
 var looking := false
 var shadow: MeshInstance3D
@@ -66,6 +67,9 @@ func make(id: int, job := 0):
 	bruise.hide()
 	jaw = part(head,Vector3(0,0.076,0.099),"mouth",mouth)
 	jaw.visibility_range_end = 10
+	lids = part(head,Vector3(0,0.14,0.10),"lids"+skin,eyelids)
+	lids.visibility_range_end = 5.2
+	lids.hide()
 	bruise.visibility_range_end = 9
 	shadow = MeshInstance3D.new()
 	var quad := PlaneMesh.new()
@@ -90,6 +94,11 @@ func make(id: int, job := 0):
 	phase = id*1.347
 	pose(0,0)
 
+func eyelids(f: Form):
+	for s in [-1,1]:
+		f.oval(Vector3(s*0.036,0,0.002),Vector3(0.018,0.009,0.005),skin)
+		f.oval(Vector3(s*0.036,-0.002,0.006),Vector3(0.015,0.002,0.002),BLACK)
+
 func mouth(f: Form):
 	f.oval(Vector3.ZERO,Vector3(0.019,0.002,0.004),"663937")
 func mark_face(f: Form):
@@ -105,6 +114,8 @@ func calf_mesh(f: Form):
 
 func sleeve_mesh(f: Form):
 	f.shape(Vector3.ZERO,[[-0.344,0.02,0.02],[-0.31,0.062,0.064],[-0.268,0.068,0.071],[-0.242,0.063,0.068],[-0.078,0.078,0.091],[0.004,0.076,0.085],[0.048,0.049,0.064],[0.065,0.008,0.018]],coat)
+	if role==1:
+		f.shape(Vector3.ZERO,[[-0.176,0.075,0.082],[-0.155,0.078,0.085]],BADGE)
 	if role==2:
 		f.shape(Vector3.ZERO,[[-0.19,0.073,0.081],[-0.15,0.077,0.084]],"c1cbbe")
 	if role==3:
@@ -113,6 +124,11 @@ func sleeve_mesh(f: Form):
 
 func forearm_mesh(f: Form):
 	f.shape(Vector3.ZERO,[[-0.269,0.036,0.034],[-0.263,0.051,0.048],[-0.225,0.05,0.046],[-0.213,0.058,0.055],[-0.11,0.069,0.066],[-0.035,0.069,0.07],[0.018,0.062,0.064],[0.044,0.018,0.018]],coat)
+	if role>0:
+		f.shape(Vector3.ZERO,[[-0.242,0.055,0.051],[-0.232,0.057,0.053]],BADGE if role!=2 else IVORY)
+		f.shape(Vector3.ZERO,[[-0.225,0.055,0.053],[-0.217,0.059,0.057]],BLACK)
+	else:
+		f.shape(Vector3.ZERO,[[-0.244,0.054,0.051],[-0.224,0.056,0.051]],Color(coat).lightened(0.14).to_html(false))
 	f.oval(Vector3(0,-0.319,0),Vector3(0.036,0.089,0.048),skin)
 	f.oval(Vector3(0,-0.312,0.041),Vector3(0.02,0.044,0.018),skin,Vector3(-0.3,0,0))
 
@@ -129,6 +145,11 @@ func body_mesh(f: Form):
 			f.oval(Vector3(side*0.104,0.37,0.135),Vector3(0.06,0.015,0.008),BLACK)
 	f.oval(Vector3(0,0.256,0.145),Vector3(0.005,0.253,0.008),BLACK)
 	if role>0:
+		for s in [-1,1]:
+			f.oval(Vector3(0.056*s,0.461,0.121),Vector3(0.031,0.083,0.022),IVORY,Vector3(0,0,-0.512*s))
+			f.oval(Vector3(0.081*s,0.44,0.121),Vector3(0.031,0.096,0.023),Color(coat).lightened(0.087).to_html(false),Vector3(0,0,-0.455*s))
+		for y in [0.147,0.211,0.275]:
+			f.oval(Vector3(0,y,0.144),Vector3(0.009,0.009,0.007),BADGE)
 		f.oval(Vector3(0,0.408,0.152),Vector3(0.021,0.12,0.012),NAVY if role!=3 else BLACK)
 		f.oval(Vector3(0.105,0.334,0.14),Vector3(0.026,0.036,0.009),BADGE)
 		f.oval(Vector3(-0.10,0.414,0.128),Vector3(0.05,0.014,0.011),IVORY)
@@ -157,7 +178,11 @@ func body_mesh(f: Form):
 const STEEL_COLOR = "96938d"
 func face_mesh(f: Form):
 	f.shape(Vector3.ZERO,[[0.012,0.025,0.027,0.04],[0.026,0.057,0.069,0.025],[0.065,0.079,0.088,0.011],[0.115,0.091,0.104],[0.16,0.09,0.11,-0.002],[0.202,0.089,0.11,-0.007],[0.24,0.069,0.088,-0.008],[0.256,0.036,0.059],[0.26,0.005,0.01]],skin,Vector3.ZERO,18)
-	f.oval(Vector3(0,0.111,0.104),Vector3(0.016,0.033,0.015),skin,Vector3(-0.28,0,0))
+	f.shape(Vector3(0,0.094,0.102),[[-0.001,0.012,0.009],[0.009,0.019,0.019,0.005],[0.021,0.014,0.017],[0.053,0.009,0.008],[0.069,0.006,0.006]],skin,Vector3(-0.11,0,0),14)
+	if role==1 or (not role and variant%3==0):
+		for s in [-1,1]:
+			f.oval(Vector3(s*0.089,0.059,0.026),Vector3(0.015,0.139,0.039),hair,Vector3(0.10,0,0.034*s))
+			f.oval(Vector3(s*0.095,0.096,0.025),Vector3(0.009,0.014,0.007),BADGE)
 	f.oval(Vector3(0,0.078,0.101),Vector3(0.024,0.004,0.005),"994e43")
 	f.oval(Vector3(0,0.074,0.101),Vector3(0.019,0.004,0.004),"bb7363")
 	f.oval(Vector3(0,0.025,0.034),Vector3(0.063,0.018,0.05),Color(skin).darkened(0.22).to_html(false))
@@ -166,6 +191,8 @@ func face_mesh(f: Form):
 	for s in [-1,1]:
 		f.oval(Vector3(0.09*s,0.121,-0.004),Vector3(0.015,0.03,0.021),skin)
 		var eye_x: float = 0.036*s
+		f.oval(Vector3(eye_x,0.144,0.094),Vector3(0.022,0.013,0.005),Color(skin).darkened(0.25).to_html(false))
+		f.oval(Vector3(eye_x-0.001,0.141,0.104),Vector3(0.002,0.002,0.001),IVORY,Vector3.ZERO,6)
 		f.oval(Vector3(eye_x,0.139,0.097),Vector3(0.017,0.006,0.005),"dfd8cc")
 		f.oval(Vector3(eye_x,0.139,0.101),Vector3(0.006,0.006,0.003),BLACK)
 		f.oval(Vector3(eye_x,0.145,0.101),Vector3(0.017,0.0025,0.004),hair)
@@ -198,6 +225,7 @@ func pose(dt: float, pace: float):
 	phase += dt*(1.9+pace*3.1)
 	flash = maxf(0,flash-dt)
 	chat_left = maxf(0,chat_left-dt)
+	lids.visible = fallen>0 or fposmod(phase+variant*0.393,10.72)<0.264
 	jaw.scale.y = 1+absf(sin(chat_left*17))*3.8 if chat_left>0 else 1.0
 	torso.rotation.x = -flash*0.94
 	if fallen>0:

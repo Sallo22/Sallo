@@ -16,6 +16,11 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           engine="$RUNNER_TEMP/Godot_v4.4.1-stable_linux.x86_64"
           "$engine" --headless --import
+          for test in phone hud; do
+            XDG_DATA_HOME="$RUNNER_TEMP/test-$test" timeout 35 "$engine" --headless --script "res://tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
+            grep -i '^pass' "$RUNNER_TEMP/$test.log"
+            if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/$test.log"; then exit 1; fi
+          done
           timeout 408 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1152x540 --fixed-fps 30 --script res://preview.gd
           test -s "$RUNNER_TEMP/station.jpg"
       - uses: actions/upload-artifact@v4

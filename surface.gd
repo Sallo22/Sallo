@@ -18,6 +18,8 @@ func shape(at: Vector3, rows: Array, color: String, rot := Vector3.ZERO, sides :
 	var first := vertices.size()
 	var basis := Basis.from_euler(rot)
 	var tint := Color(color)
+	var min_y: float = rows[0][0]
+	var max_y: float = rows[-1][0]
 	for i in rows.size():
 		var lower: Array = rows[maxi(i-1,0)]
 		var upper: Array = rows[mini(i+1,rows.size()-1)]
@@ -28,7 +30,12 @@ func shape(at: Vector3, rows: Array, color: String, rot := Vector3.ZERO, sides :
 			var n := across.cross(along).normalized()
 			vertices.append(at+basis*ring_point(rows[i],a,curve))
 			normals.append(basis*n)
-			colors.append(tint)
+			var normal := basis*n
+			var h := inverse_lerp(min_y,max_y,rows[i][0])
+			var fabric := 0.78+0.16*h+normal.y*0.16+normal.x*0.037
+			var sculpt := 1.0-0.09*pow(absf(sin(a)),4.0)
+			var value := clampf(fabric*sculpt,0.56,1.08)
+			colors.append(Color(tint.r*value,tint.g*value,tint.b*(value+0.031)))
 			if i>0:
 				var p := first+(i-1)*sides+j
 				var q := first+(i-1)*sides+(j+1)%sides
@@ -46,7 +53,10 @@ func finish() -> ArrayMesh:
 		painted = StandardMaterial3D.new()
 		painted.vertex_color_use_as_albedo = true
 		painted.vertex_color_is_srgb = true
-		painted.roughness = 0.72
+		painted.roughness = 0.63
+		painted.rim_enabled = true
+		painted.rim = 0.118
+		painted.rim_tint = 0.85
 		painted.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

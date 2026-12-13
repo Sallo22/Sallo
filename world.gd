@@ -285,28 +285,29 @@ func tree(x: float,z: float):
 	piece(p+Vector3.UP*h*0.29,Vector3(0.26,h*0.63,0.26),"554738",2)
 	var shades := ["405b36","688345","8c9747","476840","708444"]
 	for i in 7:
-		var offset := Vector3(sin(i*2.36)*h*0.148,h*(0.52+0.061*i),cos(i*2.36)*h*0.148)
+		var offset := Vector3(sin(i*2.36)*h*0.162,h*(0.51+0.063*i),cos(i*2.36)*h*0.149)
 		piece(p+offset,Vector3(h*0.348,h*(0.342+0.07*cos(i)),h*0.366),shades[rng.randi_range(0,4)],1)
 
 func house(x: float,z: float):
-	var h := rng.randi_range(5,15)
-	var face := x-signf(x)*7
-	var paint: String = ["d3b9a2","c8c0ab","c8cccd","b99378"][rng.randi_range(0,3)]
-	piece(Vector3(x,1.5*h-2,z),Vector3(14,h*3,26),paint)
-	piece(Vector3(x,3*h-1.8,z),Vector3(14.3,0.44,26.4),STEEL)
-	piece(Vector3(x,3*h-0.8,z-5),Vector3(5,2,6),"9a8f87")
-	for i in h:
-		for j in 8:
-			var p := Vector3(face,i*3-0.24,z+j*3-10.5)
-			piece(p,Vector3(0.15,1.62,1.67),LIGHT if rng.randf()<0.17 else "47576a")
-			piece(p,Vector3(0.18,1.64,0.08),WHITE)
-			if j in [1,6]:
-				piece(p+Vector3(-signf(x)*0.46,-0.63,0),Vector3(1,0.84,2.7),WHITE)
+	var h := rng.randi_range(6,15)
+	var id := rng.randi_range(2,27)
+	preload("res://district.gd").facade(self,x,z,h,id)
+	# Service rooms and recessed balconies break up the long station frontage.
+	for j in [-1,1]:
+		var sign_x := signf(x)
+		for i in range(1,h):
+			var p := Vector3(x-sign_x*7.9,i*3.1-1.6,z+j*5.2)
+			piece(p,Vector3(1.02,0.12,2.38),"697380")
+			piece(p-Vector3(sign_x*0.52,-0.39,0),Vector3(0.095,0.73,2.38),"273846")
+			piece(p-Vector3(sign_x*0.52,-0.81,0),Vector3(0.098,0.07,2.38),"9fa2a4")
 
 func landscape(k: int):
 	var z := -144.0*k
 	var river := k==3 or k==9
-	piece(Vector3(0,-1.37,z),Vector3(13,0.48,144),"898378")
+	piece(Vector3(-2.51,-1.37,z),Vector3(9.46,0.48,144),"898378")
+	for side in [-1,1]:
+		for i in 4:
+			piece(Vector3(-2.51+side*(4.72+i*0.36),-1.21-i*0.132,z),Vector3(0.51,0.17,144),"757674",0,Vector3(0,0,-0.36*side))
 	for side in [-1,1]:
 		var offset := 0.0 if side>0 else -5.0
 		piece(Vector3(offset,-1.04,z),Vector3(3.55,0.24,144),"757674")

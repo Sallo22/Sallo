@@ -143,10 +143,6 @@ func drive(dt: float):
 func step(dt: float):
 	visible(not game.screen.visible and not game.greeting)
 	cab_button.text = "В салон" if in_cab else "К машинисту"
-	if game.driving:
-		ride_time += dt
-		top = maxf(top,game.speed*3.6)
-		odometer += dt*game.speed
 	if game.screen.visible: return
 	if in_cab:
 		game.stick.hide()

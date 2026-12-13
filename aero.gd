@@ -64,7 +64,7 @@ static func build(w,kind: int,length: float,curve: float):
 		cap.rotation.y = PI if s<0 else 0
 		if s<0: cap.add_to_group("forward_shell")
 		if s>0:
-			w.label(cap,w.Fleet.NAMES[kind].to_upper(),Vector3(0,-0.454-0.32*sport,length+0.009),0.0,0.108)
+			w.label(cap,w.Fleet.NAMES[kind].to_upper(),Vector3(0,-0.31-0.346*sport,length+0.063),0.0,0.108)
 		var axle := Vector3(0,-0.39,s*(33.45+length*0.25))
 		w.piece(axle,Vector3(2.46,0.32,minf(2.62,length*0.88)),"151a22")
 		if length>3.5:

@@ -40,11 +40,11 @@ void fragment(){
 	shell += vec3(0.066)*vent*smoothstep(0.28,0.75,sin(y*143.0));
 	float center = base+0.082+0.235*(x-0.94);
 	float span = smoothstep(0.54,0.62,x)*(1.0-smoothstep(1.26,1.36,x))*smoothstep(0.862,0.943,u);
-	float light = span*max(band(y,center,0.025+0.019*x,0.013),band(x,0.655,0.027,0.011)*band(y,center-0.073,0.081,0.022));
-	light = max(light,0.9*span*band(y,center-0.122,0.019,0.013));
+	float led = span*max(band(y,center,0.025+0.019*x,0.013),band(x,0.655,0.027,0.011)*band(y,center-0.073,0.081,0.022));
+	led = max(led,0.9*span*band(y,center-0.122,0.019,0.013));
 	float halo = span*exp(-abs(y-center)*10.0);
 	ALBEDO = mix(shell,horizon,window);
 	METALLIC = mix(0.31,0.52,window);
 	ROUGHNESS = mix(0.27,0.12,window);
-	EMISSION = vec3(0.76,0.93,1.0)*(light*3.1+halo*0.26)+window*(horizon*0.46+edge*0.11);
+	EMISSION = vec3(0.76,0.93,1.0)*(led*3.1+halo*0.26)+window*(horizon*0.46+edge*0.11);
 }

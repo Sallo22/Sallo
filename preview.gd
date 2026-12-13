@@ -69,15 +69,22 @@ func capture():
 	game.yaw = -0.568
 	game.pitch = 0.02
 	await frame("express")
+	game.set_sky(1)
+	game.drone_offset = Vector3(-4.78,1.56,42.85)
+	await frame("night")
+	game.set_sky(0)
 	game.land()
 	game.choose_train(2)
 	game.offset.z = -9.1
 	await frame("passage")
 	game.roof_action()
 	game.depart()
-	game.deck.lift = 1
-	game.elapsed = 20.25
 	game.deck.highlight(0,true)
+	game.deck.highlight(1,true)
+	for j in 405: game._process(0.05)
+	assert(absf(game.console.odometer-absf(game.train_z))<0.05)
+	assert(game.console.ride_time>20.2)
+	game.deck.highlight(1,false)
 	game.pitch = -0.31
 	await frame("roof")
 	game.open_phone()

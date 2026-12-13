@@ -379,8 +379,8 @@ func route_map():
 	clear_page("Линия М3")
 	for i in 3:
 		var mark := "●  " if i==station else "○  "
-		caption(mark+Route.NAMES[i]+"     "+str(i*720)+" м")
-	caption("\nСледующая — "+Route.NAMES[station+direction]+"\nПоезд отправляется по команде.\nВ пути %d с."%int(duration),15)
+		caption(mark+Route.NAMES[i])
+	caption("\nСледующая — "+Route.NAMES[station+direction]+"\nПоезд отправляется по команде.",15)
 	button("Назад",home,menu)
 
 func passes():
@@ -673,6 +673,13 @@ func move_player(dt: float):
 	distance_walked += velocity.length()*dt
 
 func travel(dt: float):
+	var start_z := train_z
+	integrate_train(dt)
+	console.ride_time += dt
+	console.top = maxf(console.top,speed*3.6)
+	console.odometer += absf(train_z-start_z)
+
+func integrate_train(dt: float):
 	if console.operator:
 		console.drive(dt)
 		return
@@ -722,8 +729,8 @@ func render_frame(dt: float):
 	var sway := spring.x
 	var bump := spring.y
 	if greeting:
-		eye.position = Vector3(5.32,1.31,43.32)
-		eye.rotation = Vector3(0.025,0.52+sin(t*0.14)*0.055,0)
+		eye.position = Vector3(5.54,1.24,43.89)
+		eye.rotation = Vector3(0.025,0.972+sin(t*0.14)*0.037,0)
 	elif deck.live:
 		var walking := stick_vector.rotated(-yaw) if deck.lift>=1.0 and not screen.visible else Vector2.ZERO
 		deck.step(dt,t,speed,walking,eye,train_z,yaw,pitch,screen.visible)

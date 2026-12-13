@@ -10,3 +10,4 @@ Hand-input, station transfer, direction change and return checks passed on Godot
 ## 0.6
 Trip statistics live in handset.gd. A single tap opens the live trip view in all camera modes. Its Menu button opens the original apps. Fare prices are still shown when buying tickets. A separate control returns to the cabin. Checking the phone on the magnetic deck temporarily stabilizes the player. Cab labels display route names only. First launch selects train 4 and existing saves retain their selected train.
 New shaders cover the custom lofted cab, urban facades, metal, deck, wood and reflective terminal floor.
+Phone and HUD regression checks run before image capture. Live trip distance integrates actual movement, including the last tick of a stop, in both directions. The in-game trip preview advances through the same simulation to the displayed speed. Character shading, blinking, clothing and deck gloves were further detailed.

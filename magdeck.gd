@@ -24,16 +24,34 @@ func setup(view: Camera3D,canvas: CanvasLayer):
 	mobile_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for s in [-1,1]:
 		var form := Form.new()
-		form.shape(Vector3.ZERO,[[-0.41,0.077,0.085],[-0.1,0.064,0.061],[-0.05,0.05,0.05],[0.02,0.049,0.045]],"203240")
-		form.shape(Vector3.ZERO,[[-0.06,0.061,0.063],[-0.01,0.061,0.064]],"08cbba")
+		form.shape(Vector3.ZERO,[[-0.46,0.087,0.086],[-0.28,0.083,0.079],[-0.20,0.081,0.078],[-0.14,0.077,0.069],[-0.115,0.063,0.062],[-0.104,0.071,0.065],[-0.072,0.061,0.063],[-0.056,0.052,0.054],[0.02,0.049,0.045]],"253446",Vector3.ZERO,28)
+		form.shape(Vector3.ZERO,[[-0.119,0.069,0.066],[-0.10,0.072,0.066],[-0.086,0.071,0.066]],"121d2b",Vector3.ZERO,24)
+		for y in [-0.086,-0.10,-0.109]:
+			form.shape(Vector3.ZERO,[[y,0.072,0.068],[y+0.002,0.072,0.068]],"445161",Vector3.ZERO,24)
+		form.shape(Vector3.ZERO,[[-0.064,0.057,0.059],[-0.06,0.061,0.063],[-0.01,0.061,0.064],[0,0.055,0.051]],"141c24",Vector3.ZERO,26)
+		for y in [-0.055,-0.013]:
+			form.shape(Vector3.ZERO,[[y,0.063,0.065],[y+0.004,0.063,0.065]],"48d4c0",Vector3.ZERO,26)
 		form.oval(Vector3(0,0.062,0),Vector3(0.067,0.094,0.04),"212632")
 		for i in 4:
 			var length := 0.057 if i==0 or i==3 else 0.068
 			var x: float = (i-1.5)*0.03
 			form.oval(Vector3(x,0.15,0),Vector3(0.0147,length,0.019),"313b4b",Vector3(-0.3,0,-x))
-			form.oval(Vector3(x,0.144,0.017),Vector3(0.01,0.016,0.005),"84e8d2")
+			for h in [0.131,0.162,0.186]:
+				var offset: float = 0.022-(h-0.142)*0.32
+				form.oval(Vector3(x,h,offset-0.0021),Vector3(0.014,0.014,0.005),"465364",Vector3(-0.33,0,0))
+			form.oval(Vector3(x,0.119,0.027),Vector3(0.0134,0.012,0.007),"192532")
+			form.oval(Vector3(x,0.12,0.032),Vector3(0.008,0.003,0.004),"84e8d2")
 		form.oval(Vector3(-0.06*s,0.07,-0.01),Vector3(0.021,0.058,0.026),"313b4b",Vector3(-0.34,0,0.49*s))
-		form.oval(Vector3(0,0.063,0.036),Vector3(0.037,0.033,0.009),"48e7d0")
+		form.oval(Vector3(0,0.065,0.038),Vector3(0.051,0.048,0.012),"101923",Vector3.ZERO,20)
+		form.oval(Vector3(0,0.065,0.045),Vector3(0.038,0.038,0.008),"435465",Vector3.ZERO,24)
+		form.oval(Vector3(0,0.065,0.048),Vector3(0.033,0.033,0.008),"101b25",Vector3.ZERO,24)
+		for n in 14:
+			var angle := TAU*n/14.0
+			form.oval(Vector3(sin(angle)*0.027,0.065+cos(angle)*0.027,0.054),Vector3(0.0045,0.003,0.0014),"6ae3d5",Vector3(0,0,-angle),8)
+		for n in [-1,1]:
+			form.oval(Vector3(0.006*n,0.065,0.056),Vector3(0.0037,0.014,0.002),"b5e3e1",Vector3(0,0,-n*0.48))
+		for n in [-1,1]:
+			form.oval(Vector3(0.04*n,0.064,0.038),Vector3(0.005,0.033,0.009),"4b5464",Vector3(0,0,n*0.09))
 		var hand := MeshInstance3D.new()
 		hand.mesh = form.finish()
 		add_child(hand)
