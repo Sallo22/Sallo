@@ -1,0 +1,14 @@
+config_version=5
+[application]
+config/name="LastLine"
+run/main_scene="res://main.tscn"
+config/version="0.1.0"
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=450
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
+[rendering]
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
