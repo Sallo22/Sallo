@@ -10,7 +10,7 @@ var doors_open := false
 var cab_button: Button
 var controls := []
 var bottom := Panel.new()
-var readout: Label
+var readout
 var memory := Vector3.ZERO
 var saved_angles := Vector2.ZERO
 var ride_time := 0.0
@@ -30,7 +30,7 @@ func setup(session):
 
 func layout():
 	var size: Vector2 = game.get_viewport().get_visible_rect().size
-	cab_button.position = Vector2(55,75)
+	cab_button.position = Vector2(55,18)
 	cab_button.size = Vector2(161,45)
 	var widths := [65,65,91,117]
 	var left := size.x/2-183
@@ -156,22 +156,18 @@ func step(dt: float):
 		game.alt.text = "Спросить"
 		game.alt.show()
 	if operator and not game.deck.live and not game.drone and not game.platform:
-		var remain: float = absf(game.train_z+(game.station+game.direction)*game.Route.LENGTH)
-		game.hud.text = "%d км/ч   •   Цель %d   /   %d м"%[roundi(game.speed*3.6),throttle,ceili(remain)]
 		controls[3].text = "Закрыть" if doors_open else "Открыть"
 		if not in_cab and not game.driving: game.act.text = "Автопилот"
 
 func stats():
-	dashboard = true
 	game.clear_page("В пути")
-	game.caption(game.Fleet.NAMES[game.train_type]+"    •    "+game.Route.NAMES[game.station+game.direction],16)
-	readout = game.caption("",18)
-	game.button("Назад",game.home,game.menu)
+	readout = preload("res://handset.gd").new()
+	game.menu.add_child(readout)
+	readout.setup(game)
 	refresh()
 
 func refresh():
 	if not is_instance_valid(readout) or not game.screen.visible or game.page_name!="В пути":
 		dashboard = false
 		return
-	var remain: float = absf(game.train_z+(game.station+game.direction)*game.Route.LENGTH)
-	readout.text = "\n%d км/ч   •   пик %d км/ч\n\nДо станции   %d м\nПройдено   %.2f км\nВ поездке   %02d:%02d\nПерегонов   %d\n"%[roundi(game.speed*3.6),roundi(top),ceili(remain),odometer/1000,int(ride_time)/60,int(ride_time)%60,game.stat("rides")]
+	readout.refresh()

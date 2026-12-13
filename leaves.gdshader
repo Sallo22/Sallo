@@ -13,9 +13,10 @@ void fragment(){
 	vec2 projected = vec2(seed_pos.x*0.58+seed_pos.z,seed_pos.y+seed_pos.x*0.27);
 	float clumps = texture(noise_tex,projected*0.082).r;
 	float leaf = texture(noise_tex,projected*0.44).r;
-	float shade = mix(clumps,leaf,0.42);
+	float grain = texture(noise_tex,projected*1.66).r;
+	float shade = 0.33*clumps+0.38*leaf+0.29*grain;
 	ALPHA = shade;
-	ALPHA_SCISSOR_THRESHOLD = 0.41;
-	ALBEDO = tint*(0.39+0.65*height)*smoothstep(0.18,0.82,shade)*1.5;
+	ALPHA_SCISSOR_THRESHOLD = 0.432;
+	ALBEDO = tint*(0.22+0.85*height)*smoothstep(0.26,0.77,shade)*1.22;
 	ROUGHNESS = 0.92;
 }

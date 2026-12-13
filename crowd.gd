@@ -279,7 +279,6 @@ func frame(dt: float):
 		next_talk = game.t+randf_range(5.5,8.0)
 	if is_instance_valid(target):
 		mark.text = Person.ROLES[target.role] if target.role>0 else NAMES[target.variant]
-		if target.health<100: mark.text += "   •   "+str(maxi(0,target.health))
 		mark.size = Vector2(260,30)
 		mark.position = Vector2(width*0.5-130,109)
 	mark.visible = is_instance_valid(target) and not game.sitting and game.t>=subtitle_end and not game.note.visible

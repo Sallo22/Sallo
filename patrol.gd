@@ -84,7 +84,7 @@ func earn():
 	escort = false
 	game.add_stat("cash",100)
 	game.store()
-	game.toast("Табло проверено    •    +100 ₽")
+	game.toast("Табло проверено")
 
 func pay_debt():
 	if game.stat("debt")<=0: return
@@ -93,11 +93,11 @@ func pay_debt():
 	game.add_stat("debt",-money)
 	game.store()
 	game.screen.hide()
-	game.toast("Оплачено %d ₽"%money)
+	game.toast("Платёж принят")
 
 func cashier():
 	game.clear_page("Касса   •   "+game.world.NAMES[game.station])
-	game.caption("Баланс   %d ₽     /     Долг   %d ₽"%[game.stat("cash"),game.stat("debt")],15)
+	game.caption("Билет на одну поездку",15)
 	if not paid: game.button("Купить билет   •   40 ₽",ticket,game.menu,true)
 	else: game.caption("Билет действует до прибытия")
 	if game.stat("debt")>0 and game.stat("cash")>0:
@@ -145,7 +145,7 @@ func dialogue():
 	game.eye.rotation = Vector3(game.pitch,game.yaw,0)
 	if state==Phase.POLICE:
 		game.clear_page("Полиция   •   М3")
-		game.caption(("Конфликт на станции" if incident else "Проезд без билета")+"\nИгровой штраф   2 000 ₽\nНа руках   %d ₽"%game.stat("cash"))
+		game.caption(("Конфликт на станции" if incident else "Проезд без билета")+"\nИгровой штраф   2 000 ₽")
 		if game.stat("cash")>=PENALTY:
 			game.button("Оплатить 2 000 ₽",resolve.bind(false),game.menu,true)
 		game.button("Оформить в отделе",resolve.bind(true),game.menu)
@@ -179,7 +179,7 @@ func resolve(at_office: bool):
 	hall().crew[2].rotation.y = 0.0
 	game.yaw = 0.12
 	game.pitch = -0.08
-	game.toast("В отделе оформили долг   •   2 000 ₽" if at_office else "Штраф оплачен",4.0)
+	game.toast("В отделе оформили долг" if at_office else "Штраф оплачен",4.0)
 
 func arrived():
 	inside = true

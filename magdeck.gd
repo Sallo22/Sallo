@@ -116,10 +116,10 @@ func handle(event: InputEvent) -> bool:
 					return true
 	return false
 
-func step(dt: float,time: float,speed: float,axis: Vector2,view: Camera3D,train_z: float,heading: float,tilt: float):
+func step(dt: float,time: float,speed: float,axis: Vector2,view: Camera3D,train_z: float,heading: float,tilt: float,phone_open := false):
 	lift = minf(1,lift+dt/1.45)
 	var phase := smoothstep(0,1,lift)
-	var strength := float(int(grips[0])+int(grips[1]))*0.5
+	var strength := 1.0 if phone_open else float(int(grips[0])+int(grips[1]))*0.5
 	var wind := clampf(speed/27,0.0,1.1)
 	pressure = wind*wind*(0.78+0.22*sin(time*1.72))
 	var gust := Vector2(0.49*sin(time*1.1)+0.24*sin(time*2.7),0.64)*pressure
@@ -130,7 +130,7 @@ func step(dt: float,time: float,speed: float,axis: Vector2,view: Camera3D,train_
 	position_xz += (slide+drifting)*dt
 	position_xz.x = clampf(position_xz.x,-1.12,1.12)
 	position_xz.y = clampf(position_xz.y,-30.7,30.7)
-	charge = clampf(charge+dt*(0.28*strength-0.37*pressure*(1-strength)),0,1)
+	if not phone_open: charge = clampf(charge+dt*(0.28*strength-0.37*pressure*(1-strength)),0,1)
 	if charge<=0.01: returning = true
 	if returning: slip = minf(1,slip+1.6*dt)
 	sway = lerpf(sway,drifting.x*0.24,minf(1,dt*5.2))
@@ -143,5 +143,5 @@ func step(dt: float,time: float,speed: float,axis: Vector2,view: Camera3D,train_
 		var point := Vector3(s*(0.345-active*0.071),-0.37+active*0.09+0.012*sin(time*5.3+i),-0.475-active*0.046)
 		hand.position = hand.position.lerp(point,minf(dt*12.0,1)) if lift>0.08 else point
 		hand.rotation = Vector3(-0.82+active*0.49,0.06*s,0.21*s)
-	help.text = "Магнитное поле   %d%%" % roundi(charge*100)
+	help.text = ""
 	if returning: help.text = "Автовозврат в салон"

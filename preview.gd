@@ -58,7 +58,7 @@ func capture():
 	game.console.get_remote()
 	await frame("cabin")
 	game.crowd.subtitle_end = 0
-	game.console.stats()
+	game.open_phone()
 	await frame("stats")
 	game.screen.hide()
 	game.console.exit_cab()
@@ -80,8 +80,12 @@ func capture():
 	game.deck.highlight(0,true)
 	game.pitch = -0.31
 	await frame("roof")
+	game.open_phone()
+	await frame("speed")
+	game.screen.hide()
 	game.roof_action()
 	game.sit()
+	await frame("window")
 	game.take_photo()
 	await process_frame
 	await process_frame

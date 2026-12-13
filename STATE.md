@@ -6,3 +6,7 @@ The route uses local negative Z for outbound travel. At an endpoint the train ro
 The renderer test launches the same main scene as the export. Gameplay can also be exercised headless. No external models or network services required. iOS speech uses installed Russian voices when available.
 
 Hand-input, station transfer, direction change and return checks passed on Godot 4.7.2 headless. Gameplay preview uses Godot 4.4.1 on Linux. Signing and a hardware iPhone run are still required. Version 0.5 build 20 SHA-256 was 6475cb4ccce6454129c4ba4923e08622d99d760a3c2b4be2f1376fb3fe42c717 before the pedestrian separation and subtitle adjustments.
+
+## 0.6
+Trip statistics live in handset.gd. A single tap opens the live trip view in all camera modes. Its Menu button opens the original apps. Fare prices are still shown when buying tickets. A separate control returns to the cabin. Checking the phone on the magnetic deck temporarily stabilizes the player. Cab labels display route names only. First launch selects train 4 and existing saves retain their selected train.
+New shaders cover the custom lofted cab, urban facades, metal, deck, wood and reflective terminal floor.

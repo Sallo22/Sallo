@@ -5,7 +5,7 @@ permissions:
 jobs:
   frames:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: Render gameplay
@@ -16,7 +16,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           engine="$RUNNER_TEMP/Godot_v4.4.1-stable_linux.x86_64"
           "$engine" --headless --import
-          timeout 365 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1152x540 --fixed-fps 30 --script res://preview.gd
+          timeout 408 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1152x540 --fixed-fps 30 --script res://preview.gd
           test -s "$RUNNER_TEMP/station.jpg"
       - uses: actions/upload-artifact@v4
         with:
@@ -75,5 +75,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "veyriloq-0.5.$GITHUB_RUN_NUMBER" Veyriloq.ipa *.jpg --target "$GITHUB_SHA" --title "Veyriloq 0.5.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
-          gh release view "veyriloq-0.5.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'
+          gh release create "veyriloq-0.6.$GITHUB_RUN_NUMBER" Veyriloq.ipa *.jpg --target "$GITHUB_SHA" --title "Veyriloq 0.6.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
+          gh release view "veyriloq-0.6.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'

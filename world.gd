@@ -13,7 +13,6 @@ var local_z := 0.0
 var remote_open := false
 var cab_view := false
 var facing := 1
-var lane_speed := 0.0
 var station_scene := true
 var express: Node3D
 var overhead := Node3D.new()
@@ -48,6 +47,13 @@ var glass := ShaderMaterial.new()
 var lights := []
 var clouds := NoiseTexture2D.new()
 var ground := NoiseTexture2D.new()
+var weather_materials := []
+const FINISHES = {
+	"748390":1, "788994":1, "a9b5b9":1, "abb1ae":1,
+	"315064":2, "304f62":2, "274359":2, "42678a":2,
+	"995939":3, "506378":4, "627442":5, "757674":5,
+	"898378":5, "99928b":6, "aaa7a1":6
+}
 
 func node(parent: Node3D,pos: Vector3) -> Node3D:
 	var n := Node3D.new()
@@ -91,7 +97,15 @@ func mesh_for(tint: String, kind: int) -> Mesh:
 		mat.uv1_triplanar = true
 		mat.uv1_world_triplanar = true
 		mat.uv1_scale = Vector3(0.25,0.25,0.25)
-	if kind==1 and tint in ["405b36","688345","8c9747","476840","708444"]:
+	if kind==0 and FINISHES.has(tint):
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://finish.gdshader")
+		finish.set_shader_parameter("grain",ground)
+		finish.set_shader_parameter("pigment",Color(tint))
+		finish.set_shader_parameter("surface_id",FINISHES[tint])
+		if FINISHES[tint]==6: weather_materials.append(finish)
+		mesh.material = finish
+	elif kind==1 and tint in ["405b36","688345","8c9747","476840","708444"]:
 		var leaf := ShaderMaterial.new()
 		leaf.shader = preload("res://leaves.gdshader")
 		leaf.set_shader_parameter("tint",Color(tint))
@@ -161,16 +175,25 @@ func setup():
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_64
 	environment.background_mode = Environment.BG_SKY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("d4dfff")
+	environment.ambient_light_color = Color("c2d7ff")
 	environment.fog_enabled = true
 	environment.fog_sky_affect = 0.06
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 0.94
+	environment.tonemap_exposure = 0.975
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.075
+	environment.adjustment_saturation = 1.07
+	environment.glow_enabled = RenderingServer.get_current_rendering_method()!="gl_compatibility"
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	environment.glow_intensity = 0.39
+	environment.glow_strength = 0.77
+	environment.glow_hdr_threshold = 1.26
 	backdrop.environment = environment
 	add_child(backdrop)
-	sun.rotation_degrees = Vector3(-17,-150,0)
+	sun.rotation_degrees = Vector3(-13,-146,0)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 66
+	sun.directional_shadow_max_distance = 91
+	sun.light_angular_distance = 0.48
 	sun.shadow_bias = 0.05
 	add_child(sun)
 	weather(0)
@@ -216,7 +239,7 @@ func step_world(t: float,dt: float,here: int,viewer: Vector3,opened: bool):
 		hall.animate(t,dt,viewer,opened)
 	for rider in seat_people: rider.pose(dt,0)
 	driver.pose(dt,0)
-	dial.text = "%03d км/ч" % roundi(lane_speed*3.6)
+	dial.text = "М3    •    "+NAMES[here]
 	for panel in connectors:
 		var passing: bool = remote_open or absf(local_z-panel[1])<2.1
 		panel[0].position.x = move_toward(panel[0].position.x,(1.31 if passing else 0.41)*panel[2],2.65*dt)
@@ -233,32 +256,37 @@ func lighting(parent: Node3D, pos: Vector3):
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("ffe6bf")
 	lamp.position = pos
-	lamp.omni_range = 5.2
+	lamp.omni_range = 6.35
 	lamp.omni_attenuation = 0.94
 	parent.add_child(lamp)
 	lights.append(lamp)
 	if parent==train: cabin_lamps.append(lamp)
 
 func weather(mode: int):
+	for m in weather_materials: m.set_shader_parameter("wet",1.0 if mode==2 else 0.0)
 	glass.set_shader_parameter("wetness",1.0 if mode==2 else 0.0)
-	for lamp in lights: lamp.light_energy = [1.32,2.4,1.25][mode] if lamp.get_parent() is Terminal else [0.42,2.4,1.05][mode]
-	sky_mat.set_shader_parameter("zenith",Color(["457eba","121d42","78889b"][mode]))
-	sky_mat.set_shader_parameter("rim",Color(["ffd2a1","604670","c9d6d8"][mode]))
+	for lamp in lights: lamp.light_energy = [2.1,2.65,1.85][mode] if lamp.get_parent() is Terminal else [0.78,2.4,1.25][mode]
+	sky_mat.set_shader_parameter("zenith",Color(["234673","09132b","78889b"][mode]))
+	sky_mat.set_shader_parameter("rim",Color(["fbac7f","51436d","c9d6d8"][mode]))
 	sky_mat.set_shader_parameter("daylight",[1.0,0.02,0.14][mode])
-	sun.light_energy = [1.04,0.13,0.32][mode]
-	sun.light_color = Color(["ffce98","acc8ff","d3e1ff"][mode])
-	environment.ambient_light_energy = [0.49,0.18,0.54][mode]
-	environment.fog_density = [0.0032,0.007,0.012][mode]
-	environment.fog_light_color = Color(["ffd6b8","34385e","b6c1cc"][mode])
+	sun.light_energy = [1.13,0.16,0.32][mode]
+	sun.light_color = Color(["ffbd83","acc8ff","d3e1ff"][mode])
+	environment.ambient_light_energy = [0.35,0.19,0.48][mode]
+	environment.fog_density = [0.0023,0.005,0.011][mode]
+	environment.fog_light_color = Color(["dfbfa8","242950","b6c1cc"][mode])
 
 func tree(x: float,z: float):
 	var h := rng.randf_range(5.2,12.5)
 	var p := Vector3(x,-1.7,z)
-	piece(p+Vector3.UP*h*0.29,Vector3(0.29,h*0.58,0.29),"554738",2)
+	for j in 3:
+		var a := j*2.1
+		var point := Vector3(sin(a)*0.073,0.521,cos(a)*0.073)*h
+		piece(p+point,Vector3(h*0.014,h*0.31,h*0.014),"554738",2,Vector3(0.59*cos(a),0,-0.59*sin(a)))
+	piece(p+Vector3.UP*h*0.29,Vector3(0.26,h*0.63,0.26),"554738",2)
 	var shades := ["405b36","688345","8c9747","476840","708444"]
-	for i in 5:
-		var offset := Vector3(sin(i*1.6)*h*0.13,h*(0.62+0.072*i),cos(i*1.6)*h*0.14)
-		piece(p+offset,Vector3(h*0.36,h*0.44,h*0.35),shades[rng.randi_range(0,4)],1)
+	for i in 7:
+		var offset := Vector3(sin(i*2.36)*h*0.148,h*(0.52+0.061*i),cos(i*2.36)*h*0.148)
+		piece(p+offset,Vector3(h*0.348,h*(0.342+0.07*cos(i)),h*0.366),shades[rng.randi_range(0,4)],1)
 
 func house(x: float,z: float):
 	var h := rng.randi_range(5,15)
@@ -283,9 +311,11 @@ func landscape(k: int):
 		var offset := 0.0 if side>0 else -5.0
 		piece(Vector3(offset,-1.04,z),Vector3(3.55,0.24,144),"757674")
 		for rail in [-0.76,0.76]:
-			piece(Vector3(offset+rail,-0.77,z),Vector3(0.11,0.16,144),STEEL)
+			piece(Vector3(offset+rail,-0.758,z),Vector3(0.061,0.154,144),"51423e")
+			piece(Vector3(offset+rail,-0.681,z),Vector3(0.097,0.042,144),STEEL)
+			piece(Vector3(offset+rail,-0.835,z),Vector3(0.172,0.025,144),"453833")
 		for j in 170:
-			piece(Vector3(offset,-0.9,z-72+j*0.847),Vector3(2.6,0.12,0.22),"564e46")
+			piece(Vector3(offset,-0.9,z-72+j*0.847),Vector3(2.74,0.12,0.253),"554d49")
 		piece(Vector3(side*126,-2.05 if river else -1.75,z),Vector3(240,0.22,144),"497f96" if river else "627442")
 		for j in 4:
 			var mast := Vector3(-8.1 if side<0 else 10.74,3,z-70+j*36)
@@ -297,14 +327,15 @@ func landscape(k: int):
 			for j in 90:
 				piece(Vector3(side*rng.randf_range(8,78),-1.932,z+rng.randf_range(-72,72)),Vector3(0.12,0.02,rng.randf_range(0.3,3.8)),"a3bdc1")
 		else:
-			for j in 34:
+			preload("res://district.gd").block(self,k,z,side)
+			for j in 25:
 				var pz := z+rng.randf_range(-72,72)
 				if absf(pz+170)>13 and absf(pz+918)>16 and (side<0 or absf(wrapf(pz,-360.0,360.0))>18):
-					tree(side*rng.randf_range(15,35),pz)
-		if k in [-1,0,1,4,5,6]:
+					tree(side*(rng.randf_range(23.4,26.6) if j%3 else rng.randf_range(10.61,12.34)),pz)
+		if k in [0,5,10]:
 			for j in 4: house(side*rng.randf_range(42,72),z+j*33-54)
-		else:
-			for j in 7: piece(Vector3(side*110,0,z+j*23-63),Vector3(84,rng.randf_range(17,52),85),"547362",1)
+		elif k in [3,9]:
+			for j in 7: piece(Vector3(side*110,-4,z+j*23-63),Vector3(84,rng.randf_range(17,52),85),"547362",1)
 	merge(self)
 
 func landmarks():
