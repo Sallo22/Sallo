@@ -14,6 +14,11 @@ var pad := Label.new()
 var panel := PanelContainer.new()
 var menu := VBoxContainer.new()
 var profile := ConfigFile.new()
+var audio := preload("res://sound.gd").new()
+var events := []
+var playback := false
+var playback_time := 0.0
+var night := false
 var clock := 0.0
 var station := 0
 var ride := false
@@ -39,6 +44,7 @@ var contact := -1
 
 func _ready():
 	if profile.load(SAVE)!=OK: profile.clear()
+	add_child(audio)
 	add_child(world)
 	add_child(camera)
 	camera.fov = 77
@@ -135,8 +141,12 @@ func page(title: String):
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size",18)
 	menu.add_child(label)
+	menu.add_theme_constant_override("separation",3)
 
 func phone():
+	if playback:
+		stop_replay()
+		return
 	if panel.visible:
 		panel.hide()
 		return
@@ -146,7 +156,27 @@ func phone():
 	button("Маркет и рюкзак",market,menu)
 	button("Карта и рекорды",map_page,menu)
 	button("Сообщения",chat,menu)
+	button("Настройки   /   "+("Ночь" if night else "Закат"),settings,menu)
 	button("Закрыть",panel.hide,menu)
+
+func settings():
+	page("ОКРУЖЕНИЕ")
+	button("Сменить время суток",toggle_night,menu)
+	button("Тени   •   "+("Вкл" if world.sun.shadow_enabled else "Выкл"),toggle_shadows,menu)
+	button("Назад",back,menu)
+
+func toggle_night():
+	night = not night
+	world.sun.light_energy = 0.13 if night else 1.0
+	world.environment.ambient_light_energy = 0.36 if night else 0.8
+	world.sky.sky_top_color = Color("081035" if night else "416ab0")
+	world.sky.sky_horizon_color = Color("354174" if night else "ffbf92")
+	world.environment.fog_light_color = Color("253356" if night else "ffccaa")
+	panel.hide()
+
+func toggle_shadows():
+	world.sun.shadow_enabled = not world.sun.shadow_enabled
+	settings()
 
 func chat():
 	page("МАКС   /   соперник\n\nЛови кольцо по сигналу «ЛОВИ».\nСлева мятные, справа красные.\nТри подряд дают бонус.\n\nВключи камеру перед поездкой,\nчтобы выложить результат.")
@@ -163,9 +193,54 @@ func toggle_camera():
 
 func feed():
 	page("ЛЕНТА   /   %d просмотров\nПубликаций   %d\n\n%s" % [stat("views"),stat("posts"),profile.get_value("career","comment","Сними свой первый заезд")])
+	if not ride and profile.has_section_key("career","events"):
+		button("Смотреть повтор",replay,menu)
 	if stat("clip")>0:
 		button("Выложить заезд • %d очков" % stat("clip"),publish,menu)
 	button("Назад",back,menu)
+
+func replay():
+	panel.hide()
+	events = profile.get_value("career","events").duplicate(true)
+	playback = true
+	playback_time = 0
+	station = stat("film_start")
+	show_message("ПОВТОР    •    ×2",1.3)
+
+func replay_frame(dt: float):
+	playback_time += dt*2
+	var p := clampf(playback_time/30,0,1)
+	var z := -600*lerpf(float(station),1.0-station,smoothstep(0,1,p))
+	world.animate(clock,z,false)
+	audio.update(4*p*(1-p))
+	camera.position = Vector3(0,1.6,z)
+	camera.rotation = Vector3(0,station*PI,0)
+	var index := mini(int(playback_time/1.5),events.size()-1)
+	var event: Array = events[index]
+	var phase := fposmod(playback_time,1.5)
+	var pressed: bool = event[1]>=0 and phase>=event[1]
+	for i in 2:
+		var dir := 1-2*station
+		world.rings[i].visible = event[0]==i and not pressed
+		world.rings[i].position = Vector3((2*i-1)*0.53*dir,1.55,-maxf(0.94,8-phase*6.4)*dir)
+		var extend := 0.2 if pressed and event[2]==i else 0.0
+		world.hands[i].position = Vector3((2*i-1)*0.36,-0.31+extend,-0.45-extend)
+		keys[i].hide()
+	pad.hide()
+	action.hide()
+	hud.text = "ПОВТОР    /    %02d с" % int(playback_time)
+	hint.hide()
+	mobile.text = "Закрыть"
+	if p>=1: stop_replay()
+
+func stop_replay():
+	playback = false
+	mobile.text = "Телефон"
+	station = int(round(-player.z/600))
+	walk(0)
+	for ring in world.rings: ring.hide()
+	audio.update(0)
+	feed()
 
 func publish():
 	var points := stat("clip")
@@ -207,7 +282,7 @@ func _unhandled_input(event):
 			KEY_E: interact()
 			KEY_Q: hit(0)
 			KEY_R: hit(1)
-	if panel.visible or ride: return
+	if panel.visible or ride or playback: return
 	if event is InputEventScreenTouch:
 		if not event.pressed:
 			if event.index==move_id:
@@ -229,13 +304,14 @@ func look(delta: Vector2):
 	pitch = clampf(pitch-delta.y*0.004,-1.15,1.15)
 
 func interact():
-	if ride or panel.visible: return
+	if ride or panel.visible or playback: return
 	if player.x>4.5 or abs(player.z+600*station)>2.6:
 		if contact>=0:
 			show_message(["Пассажир   •   Состав у первого пути.","Лера   •   Камеру включил?","Макс   •   Жду тебя в Pulse!"][contact%3])
 		else:
 			show_message("К дверям   •   %.0f м" % player.distance_to(Vector3(2,1.67,-600*station)))
 		return
+	events = []
 	ride = true
 	elapsed = 0
 	score = 0
@@ -247,20 +323,25 @@ func interact():
 func hit(side: int):
 	if not ride or resolved or panel.visible or beat<0: return
 	resolved = true
+	events[beat][1] = fposmod(elapsed,1.5)
+	events[beat][2] = side
 	var error := absf(fposmod(elapsed,1.5)-1.12)
 	if side==target and error<=0.26+stat("mag")*0.035:
 		streak += 1
 		score += 10+mini(6,streak/3)*2
+		audio.note(1.0+streak*0.025)
 		flash = 0.23
 		show_message("Серия ×%d" % streak,0.42)
 		if OS.has_feature("mobile"): Input.vibrate_handheld(25)
 	else:
 		streak = 0
-		show_message("Рано!" if error>0.26 else "Другая рука",0.4)
+		audio.note(0.45)
+		show_message("Мимо!" if side==target else "Другая рука",0.4)
 
 func travel(dt: float):
 	elapsed += dt
 	var u := minf(elapsed/30.0,1.0)
+	audio.update(4*u*(1-u))
 	var progress := smoothstep(0,1,u)
 	var z := -600.0*lerpf(float(station),1.0-station,progress)
 	world.carriage.position.z = z
@@ -273,6 +354,7 @@ func travel(dt: float):
 			if (beat*7+stat("runs"))%10<6: rival += 10
 		beat = current
 		target = randi_range(0,1)
+		if beat<20: events.append([target,-1.0,-1])
 		resolved = false
 	if elapsed>=30:
 		finish()
@@ -299,7 +381,10 @@ func finish():
 	put("best",maxi(score,stat("best")))
 	var reward := 15+score/4+(40 if score>rival else 0)
 	put("cash",stat("cash")+reward)
-	if recorded: put("clip",maxi(stat("clip"),score))
+	if recorded and score>=stat("clip"):
+		put("clip",score)
+		profile.set_value("career","events",events.duplicate(true))
+		put("film_start",1-station)
 	save()
 	page("%s   /   +%d ₽\n\nТы   %d     •     Макс   %d\nРекорд   %d" % [("ПОБЕДА" if score>rival else ("НИЧЬЯ" if score==rival else "ФИНИШ")),reward,score,rival,stat("best")])
 	if recorded and stat("clip")>0: button("В ленту",feed,menu)
@@ -325,6 +410,9 @@ func walk(dt: float):
 func _process(dt: float):
 	if panel.visible: return
 	clock += dt
+	if playback:
+		replay_frame(dt)
+		return
 	flash = maxf(0,flash-dt)
 	if ride: travel(dt)
 	else: walk(dt)
