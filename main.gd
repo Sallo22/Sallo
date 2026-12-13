@@ -232,7 +232,7 @@ func clear_page(title: String):
 	mobile_move = -1
 	mobile_look = -1
 	for child in menu.get_children():
-		menu.remove_child(child)
+		child.hide()
 		child.queue_free()
 	page_name = title
 	console.dashboard = title=="В пути"

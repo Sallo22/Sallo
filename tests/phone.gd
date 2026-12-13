@@ -8,7 +8,8 @@ func tap(b):
 		e.index=0
 		e.position=b.get_global_rect().get_center()
 		e.pressed=state
-		root.push_input(e,true)
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
 func press(title):
 	await process_frame
 	await process_frame
