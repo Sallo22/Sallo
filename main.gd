@@ -152,7 +152,7 @@ func start():
 	bucket = 0.
 	change("play")
 	if lesson:
-		s.notice("Тяни ползунок тяги   •   Автостоп в меню «Пульт»",5.)
+		s.notice("Скорость — ползунком   •   Для разгона нажми «Цель ∞»",5.)
 		lesson = false
 	else: s.notice("Следующая   •   "+Line.NAMES[s.index])
 	save()

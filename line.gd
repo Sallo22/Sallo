@@ -10,7 +10,12 @@ const ROSTER = ["Искра","Сапфир","Метеор","Ретро 82","Па
 const TYPE = ["Электричка","Экспресс","Скоростной","Пригородный","Полиция"]
 const HULL = ["d9e3df","fbf4e3","292d3a","234739","e3ebf2"]
 const PAINT = ["e34c36","2583ba","f4a64d","f6c683","1754d2"]
-const MAX_KMH = [170,228,302,139]
+# Baseline scale of the touch slider. It never limits traction.
+const DIAL_KMH = [170,228,302,139]
+static func speed_text(value: float) -> String:
+	if value<1.e6: return str(roundi(value))
+	var exponent := floori(log(value)/log(10.))
+	return "%.1fe%d"%[value/pow(10.,exponent),exponent]
 const POWER = [1.73,2.1,2.55,1.42]
 const BRAKE = [2.4,2.92,3.54,2.05]
 const GRIP = [1.,1.16,1.43,.88]

@@ -70,7 +70,7 @@ func mute(toggle: bool):
 
 func update(s,driving: bool,dt: float):
 	if emitters.is_empty(): return
-	emitters[0].pitch_scale = .57+s.speed*.024
+	emitters[0].pitch_scale = minf(3.4,.57+s.speed*.024)
 	emitters[0].volume_db = (-41.+minf(s.speed*.83,24.)) if driving else -70.
 	emitters[1].volume_db = (-12.-s.police_gap*.108) if driving and s.patrol else -70.
 	emitters[2].volume_db = -58.+41.*s.squeal if driving else -70.

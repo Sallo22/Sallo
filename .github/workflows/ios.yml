@@ -61,5 +61,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "virazh-1.0.$GITHUB_RUN_NUMBER" Virazh.ipa "$RUNNER_TEMP"/{start,cab,patrol,guest,salon,route,express,gallery,night,inside4}.jpg --target "$GITHUB_SHA" --title "Вираж 1.0.$GITHUB_RUN_NUMBER" --notes "Машинист на линии М6. Четыре состава, шесть станций, патруль, панорама и задания дня. iOS 16+. Для установки нужна подпись iOS. Игра упакована с готовым движком Godot 4.4.1 для ARM64 из предыдущей сборки. Тесты и кадры сделаны на Linux."
+          gh release create "virazh-1.0.$GITHUB_RUN_NUMBER" Virazh.ipa "$RUNNER_TEMP"/{speed,unlimited,start,cab,patrol,guest,salon,route,express,gallery,night,inside4}.jpg --target "$GITHUB_SHA" --title "Вираж 1.0.$GITHUB_RUN_NUMBER" --notes "В «Цели» нажми «∞ Разгон» без числа для непрерывного ускорения или введи число и нажми «∞ До цели». Тормоз возвращает обычный рейс после остановки. Кнопка «ОК» сохраняет обычные правила. iOS 16+. Для установки нужна подпись iOS. Игра упакована с готовым движком Godot 4.4.1 для ARM64 из предыдущей сборки. Тесты и кадры сделаны на Linux."
           gh release view "virazh-1.0.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'

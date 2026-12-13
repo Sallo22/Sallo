@@ -21,6 +21,7 @@ var glance := -1
 var throttle := -1
 var previous := Vector2.ZERO
 var slider := Rect2()
+var dial_span := 1.
 var pin := ""
 var tab := 0
 var return_to := "home"
@@ -138,12 +139,12 @@ func home():
 			var yy := y+151+i*72
 			button("car%d"%i,"",side,yy,332,58,i==g.train)
 			label(Line.ROSTER[i],side+18,yy+36,20,INK if g.train==i else MILK,0,true)
-			label("%d км/ч"%Line.MAX_KMH[i],side+309,yy+35,16,INK if g.train==i else HINT,2)
+			label("%d ваг.   /   ∞"%Line.LENGTH[i],side+309,yy+35,16,INK if g.train==i else HINT,2)
 	rect(w-side-321,h-96,321,69,Color("0c1924e6"),14)
 	stripe(Vector2(w-side-300,h-43),6,34,Color(Line.PAINT[g.train]))
 	label(Line.TYPE[g.train],w-side-276,h-64,18,MILK,0,true)
 	label("%d ваг.   /   %s"%[Line.LENGTH[g.train],Line.PLACES[g.from]],w-side-276,h-42,14,HINT)
-	label(str(Line.MAX_KMH[g.train]),w-side-43,h-62,22,LIME,1,true)
+	label("∞",w-side-43,h-62,26,LIME,1,true)
 	label("км/ч",w-side-43,h-42,12,HINT,1)
 
 func toast(s: String,cy: float,col:=MILK):
@@ -170,6 +171,7 @@ func driving():
 	if s.opening: status = "Идёт посадка" if s.boarding>.0 or s.doors<.998 else "Двери открыты"
 	elif s.patrol: status = "Перехват" if s.close_time>0 else "Патруль    •    %d м"%ceili(s.police_gap)
 	elif s.probation: status = "Проверка    /    "+Line.NAMES[s.index]
+	elif s.free_run: status = "∞    /    "+status
 	elif s.auto_stop: status = "А   /   "+status
 	rect(mid-146,17,292,46,Color("0c1924df"),17)
 	label(status,mid-6,47,17,STOP if s.patrol else MILK,1,true)
@@ -190,10 +192,10 @@ func driving():
 		warning = "Стая на пути    •    Нажми «Гудок»"
 		tone = LIME
 	elif s.event_time>0.: warning = s.event
-	elif s.kmh>s.approach()+4.:
+	elif not s.free_run and s.kmh>s.approach()+4.:
 		warning = "Поворот    /    До %d км/ч"%floori(s.approach())
 		tone = STOP
-	elif s.left()<s.speed*s.speed/(1.82*Line.BRAKE[s.kind])+25. and s.speed>.1 and not s.auto_stop:
+	elif s.left()<s.speed*s.speed/(1.82*Line.BRAKE[s.kind])+25. and s.speed>.1 and not s.auto_stop and not s.free_run:
 		warning = "Станция близко    /    Тормози"
 		tone = Color("ffda8b")
 	elif absf(s.left())<=35. and s.can_open() and not s.opening: warning = "Открой двери для посадки"
@@ -217,18 +219,22 @@ func driving():
 	var x := side+247
 	var span := w-side*2.-386.
 	rect(x,y-6,span,56,Color("0b1824e8"),17)
-	label("%d"%roundi(s.kmh),x+41,y+24,22,LIME,1,true)
+	var actual := Line.speed_text(s.kmh)
+	label(actual,x+41,y+24,22 if actual.length()<6 else 15,LIME,1,true)
 	label("км/ч",x+41,y+40,11,HINT,1)
 	var bar := x+88
 	var width := span-178.
-	var thumb: float = bar+width*s.desired/Line.MAX_KMH[s.kind]
+	if throttle<0:
+		dial_span = maxf(Line.DIAL_KMH[s.kind],maxf(s.kmh,s.desired))
+	var thumb: float = bar+width*(1. if s.continuous else clampf(s.desired/dial_span,0.,1.))
 	rect(bar,y+20,width,5,Color("4b5c66"),2)
 	rect(bar,y+20,maxf(1.,thumb-bar),5,LIME,2)
 	for j in 11:
 		draw_line(Vector2(bar+j*width*.1,y+11),Vector2(bar+j*width*.1,y+15),HINT,1.22,true)
 	draw_circle(Vector2(thumb,y+22),11.,MILK,true,-1,true)
-	label("%d"%roundi(s.desired),x+span-43,y+23,19,MILK,1,true)
-	label("ЦЕЛЬ",x+span-43,y+40,10,HINT,1)
+	var goal: String = s.target_text()
+	label(goal,x+span-43,y+23,19 if goal.length()<6 else 15,LIME if s.free_run else MILK,1,true)
+	label("ЦЕЛЬ" if s.free_run else "ЦЕЛЬ  ∞",x+span-43,y+40,11,LIME,1,true)
 	slider = Rect2(bar,y-5,width,54)
 	hit("speed",x+span-75.,y-6,75.,56.)
 	if g.mode in [1,2,5]:
@@ -301,7 +307,8 @@ func overlay():
 			label("Следующая    /    "+Line.NAMES[sim.index],mid,y+76,16,MILK,1)
 			label("Пассажиры   %d     •     Тревога   %d%%"%[sim.seats,roundi(sim.stress)],mid,y+103,16,HINT,1)
 			label("Состояние состава   %d%%"%roundi((1.-sim.wear)*100.),mid,y+128,16,MILK,1)
-			button("auto","Автостоп    /    "+("Вкл" if sim.auto_stop else "Выкл"),x,y+145,406,46,sim.auto_stop)
+			if sim.free_run: label("∞   Автостоп на паузе до остановки",mid,y+172,17,LIME,1,true)
+			else: button("auto","Автостоп    /    "+("Вкл" if sim.auto_stop else "Выкл"),x,y+145,406,46,sim.auto_stop)
 			button("speed","Задать скорость",x,y+201,199,46)
 			button("repair","Осмотр",x+206,y+201,200,46)
 			button("lamp","Фары   "+("Вкл" if g.lights else "Выкл"),x,y+256,199,46)
@@ -314,16 +321,19 @@ func overlay():
 			button("speak","Объявление" if sim.intercom<=0. else "Микрофон   /   %d с"%ceili(sim.intercom),x,y+211,406,58)
 			button("guard","Тревожная кнопка   /   Охрана",x,y+279,406,58,true)
 		"speed":
-			label((pin if pin!="" else "0")+" км/ч",mid,y+88,27,MILK,1,true)
-			label("Максимум   %d км/ч"%Line.MAX_KMH[g.train],mid,y+115,14,HINT,1)
+			var shown := "0" if pin.is_empty() else pin
+			if shown.length()>15: shown = "…"+shown.right(15)
+			label(shown+" км/ч",mid,y+84,26 if shown.length()<12 else 20,MILK,1,true)
+			label("ОК — обычный рейс.  ∞ — без сходов и патруля.",mid,y+112,14,HINT,1)
 			for j in 12:
 				var text: String = ["1","2","3","4","5","6","7","8","9","Стереть","0","ОК"][j]
-				button("key"+str(j),text,x+(j%3)*137,y+132+floori(j/3.)*56,131,49,j==11)
+				button("key"+str(j),text,x+(j%3)*137,y+127+floori(j/3.)*57,131,50,j==11)
+			button("express","∞   Разгон" if pin.is_empty() else "∞   До цели",x+208,y+366,198,45,true,17)
 		"options":
 			for j in 5:
 				button(["fx","mute","tts","shake","day"][j],["Графика    /    "+["Авто","Лёгкая","Высокая"][g.quality],"Звук    /    "+("Выкл" if g.sound.muted else "Вкл"),"Голоса    /    "+("Вкл" if g.sound.speech else "Выкл"),"Тряска    /    "+("Мягкая" if g.shake<1 else "Обычная"),"Свет    /    "+("Ночь" if g.world.night else "Закат")][j],x,y+69+j*57,406,48)
 		"help":
-			var instructions := ["Коснись названия станции для схемы линии.","Скорость задают ползунок и кнопка «Цель».","«Тормоз» сбрасывает тягу до нуля.","На станции остановись и открой двери.","«Пульт» включает автостоп и осмотр.","«Обзор» меняет камеру и открывает лифт.","При стуке выбери «Связь» для ответа.","При появлении стаи нажми «Гудок»."]
+			var instructions := ["Коснись названия станции для схемы линии.","«Цель» → «∞ Разгон» снимает ограничения.","«Тормоз» сбрасывает тягу до нуля.","На станции остановись и открой двери.","«Пульт» включает автостоп и осмотр.","«Обзор» меняет камеру и открывает лифт.","При стуке выбери «Связь» для ответа.","При появлении стаи нажми «Гудок»."]
 			for j in instructions.size(): label(instructions[j],x+9,y+84+j*36,16,MILK)
 		"inspect":
 			label("Патруль остановил твой поезд.",mid,y+92,18,MILK,1,true)
@@ -339,7 +349,7 @@ func overlay():
 			button("retry","Вернуться на станцию",x,y+254,406,56,true)
 			button("home","В главное меню",x,y+324,406,56)
 	if g.menu not in ["pause","loss","inspect"]:
-		button("back","Назад" if g.menu in ["options","help"] else "Закрыть",x,y+366,406,45,false,16)
+		button("back","Назад" if g.menu in ["options","help"] else "Закрыть",x,y+366,200 if g.menu=="speed" else 406,45,false,16)
 
 func release():
 	buttons.clear()
@@ -397,6 +407,9 @@ func action(id: String):
 		"speed":
 			pin = ""
 			g.change("speed")
+		"express":
+			sim.target(float(pin) if not pin.is_empty() else 0.,true,pin.is_empty())
+			g.change("play")
 		"repair","speak","guard":
 			if id=="repair": sim.repair()
 			elif id=="speak": sim.announce()
@@ -422,7 +435,9 @@ func action(id: String):
 					sim.target(float(pin) if not pin.is_empty() else 0.)
 					g.change("play")
 				elif k==9: pin = pin.left(maxi(0,pin.length()-1))
-				elif pin.length()<3: pin += str(k+1 if k!=10 else 0)
+				else:
+					var entered := pin+str(k+1 if k!=10 else 0)
+					if is_finite(float(entered)): pin = entered
 	buttons.clear()
 	queue_redraw()
 
@@ -459,7 +474,7 @@ func motion(id: int,p: Vector2):
 		g.lift.move(id,p)
 	elif throttle==id:
 		var ratio := clampf((p.x-slider.position.x)/maxf(1.,slider.size.x),0.,1.)
-		g.s.target(ratio*Line.MAX_KMH[g.train])
+		g.s.target(ratio*dial_span,g.s.free_run)
 	elif glance==id:
 		g.look(p-previous)
 		previous = p

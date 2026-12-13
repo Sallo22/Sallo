@@ -156,6 +156,61 @@ func test():
 			if s.stop_count==6 or s.failed or s.patrol: break
 		assert(s.stop_count==6 and s.missed==0 and not s.failed and s.cash>600)
 		print("Circuit ",id,"  stops ",s.stop_count,"  pay ",s.cash)
+	# Normal numeric driving accepts targets beyond each dial with no speed clamp.
+	# Free driving keeps accelerating through multiple loops even with auto-stop enabled.
+	for id in 4:
+		s=sim(id,5,false)
+		s.target(50000.)
+		assert(s.desired==50000.)
+		s.speed=load("res://line.gd").DIAL_KMH[id]/3.6
+		drive(s,24)
+		assert(s.kmh>load("res://line.gd").DIAL_KMH[id] and not s.free_run)
+		s.target(-10.)
+		assert(s.desired==0.)
+		s.target(INF)
+		assert(s.desired==0.)
+		s=sim(id,5,true)
+		s.doors_action()
+		drive(s,85)
+		s.target(0.,true,true)
+		drive(s,15)
+		assert(s.speed==0. and s.continuous)
+		drive(s,60*20)
+		assert(s.kmh>1000. and not s.patrol and not s.failed)
+		var prev: float = s.kmh
+		for j in 100:
+			drive(s,60)
+			assert(s.kmh>prev and is_finite(s.kmh) and s.shake<.15)
+			assert(s.left()>=-35.01 and s.left()<=960.01)
+			assert(s.index==posmod(roundi(s.next_mark/960.),6))
+			assert(s.distance<5800. and s.off==0. and s.missed==0 and not s.patrol)
+			prev=s.kmh
+		print("Unlimited ",id,"  speed ",roundi(s.kmh),"  km/h")
+		s.target(1200.,true)
+		drive(s,800)
+		assert(absf(s.kmh-1200.)<.1 and s.free_run and not s.continuous)
+		s.stop_now()
+		drive(s,600)
+		assert(s.kmh==0. and not s.free_run and not s.continuous and s.auto_stop)
+	# Exercise the same keypad and emergency brake used on iPhone.
+	g.start()
+	await click("speed")
+	for k in ["key0","key1","key10","key10","key11"]: await click(k)
+	assert(g.s.desired==1200. and not g.s.free_run)
+	await click("speed")
+	for k in ["key0","key1","key10","key10","express"]: await click(k)
+	drive(g.s,1200)
+	frames(2)
+	assert(absf(g.s.kmh-1200.)<.1 and g.s.free_run)
+	await click("speed")
+	await click("express")
+	drive(g.s,600)
+	frames(4)
+	assert(g.s.kmh>2000. and g.s.continuous and g.cam.transform.is_finite())
+	await click("stop")
+	drive(g.s,720)
+	frames(2)
+	assert(g.s.speed==0. and not g.s.free_run)
 	g.train=g.shift_train
 	g.start()
 	g.s.stop_count=g.shift_goal
@@ -166,5 +221,5 @@ func test():
 	g.queue_free()
 	await process_frame
 	await process_frame
-	print("PASS controls, gallery, passenger reactions, patrol outcomes, recovery, birds and 24 stops")
+	print("PASS uncapped targets and acceleration, controls, gallery, passenger reactions, patrol outcomes, recovery, birds and 24 stops")
 	quit()

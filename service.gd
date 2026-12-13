@@ -18,6 +18,8 @@ var index := 0
 var last_good := 0.
 var kmh := 0.
 var desired := 0.
+var free_run := false
+var continuous := false
 var accel := 0.
 var speed := 0.
 var clock := 0.
@@ -131,14 +133,16 @@ func doors_action():
 	opening = not opening
 	closing = -1.
 	desired = 0.
+	continuous = false
+	free_run = false
 	speed = 0.
 	accel = 0.
 	kmh = 0.
 	emergency = false
 	notice("Посадка пассажиров" if opening else "Двери закрываются",1.65)
 
-func target(value: float):
-	if failed or intercepted or off>0.: return
+func target(value: float,free_drive:=false,endless:=false):
+	if failed or intercepted or off>0. or not is_finite(value): return
 	if opening or doors>.01:
 		if boarding>0. and next_mark-distance<=35.:
 			notice("Заверши посадку")
@@ -146,7 +150,30 @@ func target(value: float):
 		opening = false
 		closing = -1.
 	emergency = false
-	desired = clampf(roundf(value),0.,Line.MAX_KMH[kind])
+	desired = maxf(0.,roundf(value))
+	continuous = free_drive and endless
+	free_run = free_drive and (continuous or desired>0. or speed>0.)
+	if free_run:
+		patrol = false
+		close_time = 0.
+		probation = false
+		bend_risk = 0.
+		notice("Свободный разгон   •   Тормоз для остановки",2.)
+
+func target_text() -> String:
+	return "∞" if continuous else Line.speed_text(desired)
+
+# Avoid a loop per skipped stop. Keep the world near the origin even after
+# long high-speed runs and move the bird event by the same whole laps.
+func advance_express():
+	if left()>=-35.: return
+	chain = 0
+	var shift := floorf(distance/Line.LOOP)*Line.LOOP
+	distance -= shift
+	bird_at -= shift
+	next_mark = ceilf((distance-35.)/Line.GAP)*Line.GAP
+	index = posmod(roundi(next_mark/Line.GAP),6)
+	boarding = 0.
 
 func stop_now():
 	if speed>11. and not emergency:
@@ -155,6 +182,7 @@ func stop_now():
 		say("brake")
 		crowd_panic = .6
 	desired = 0.
+	continuous = false
 	emergency = true
 	notice("Экстренное торможение",1.75)
 
@@ -261,6 +289,8 @@ func resolve(inspect: bool):
 		notice("Штраф 250 ₽   •   Путь свободен")
 
 func reset_after_loss():
+	free_run = false
+	continuous = false
 	distance = last_good
 	next_mark = last_good+Line.GAP
 	index = posmod(roundi(next_mark/Line.GAP),6)
@@ -296,11 +326,11 @@ func reset_after_loss():
 
 func safe_speed(d: float) -> float:
 	var cur := absf(Line.curvature(d))
-	if cur<.00005: return Line.MAX_KMH[kind]
-	return minf(Line.MAX_KMH[kind],3.6*sqrt(6.6*Line.GRIP[kind]*(1.-.34*wear)/cur))
+	if cur<.00005: return INF
+	return 3.6*sqrt(6.6*Line.GRIP[kind]*(1.-.34*wear)/cur)
 
 func approach() -> float:
-	var limit: float = Line.MAX_KMH[kind]
+	var limit := INF
 	for j in 17:
 		var ahead := float(j*15)
 		var v := safe_speed(distance+ahead)
@@ -384,22 +414,29 @@ func step(dt: float):
 	if closing>=0.:
 		closing -= dt
 		if closing<0.: opening = false
-	var requested := desired/3.6
+	var requested := speed+100. if continuous else desired/3.6
 	var limit: float = Line.BRAKE[kind]
 	if probation: requested = minf(requested,24.)
 	var locked := patrol and close_time>=2.4
 	if locked: requested = 0.
-	if auto_stop and not emergency:
+	if auto_stop and not emergency and not free_run:
 		requested = minf(requested,minf(approach()*.246,sqrt(2.*limit*.74*maxf(0.,left()-4.))))
 		if left()<6.8 and absf(left())<=35.:
 			requested = 0.
 			if speed<.07 and not opening and not locked: doors_action()
 	if doors>.001 or opening: requested = 0.
+	var power: float = Line.POWER[kind]
+	var jerk := 9.3 if emergency or locked else 3.7
+	if free_run:
+		power = power*12.+minf(21.,speed*.09)
+		limit = maxf(limit*12.,speed*.82)
+		jerk = maxf(160.,speed*4.)
+		if emergency: accel = minf(accel,0.)
 	if emergency or locked: limit *= 1.78
-	var change := clampf((requested-speed)*2.8,-limit,Line.POWER[kind])
-	accel = move_toward(accel,change,dt*(9.3 if emergency or locked else 3.7))
+	var change := clampf((requested-speed)*2.8,-limit,power)
+	accel = move_toward(accel,change,dt*jerk)
 	var old_speed := speed
-	speed = clampf(speed+accel*dt,0.,Line.MAX_KMH[kind]/3.6)
+	speed = maxf(speed+accel*dt,0.)
 	if (old_speed-requested)*(speed-requested)<=0. or absf(speed-requested)<.024:
 		speed = requested
 		accel = 0.
@@ -407,7 +444,12 @@ func step(dt: float):
 	kmh = speed*3.6
 	peak = maxf(peak,kmh)
 	distance += speed*dt/sqrt(1.+pow(Line.slope(distance),2))
-	if left()< -35.: skip()
+	if free_run:
+		advance_express()
+		if speed==0. and desired==0. and not continuous:
+			free_run = false
+			notice("Остановка   •   Обычный рейс")
+	elif left()< -35.: skip()
 	if patrol:
 		police_gap = maxf(0.,police_gap-dt*clampf(15.-speed*.085,8.,15.))
 		if police_gap<.1: close_time += dt
@@ -418,7 +460,10 @@ func step(dt: float):
 	var bend := Line.curvature(distance)
 	var force := speed*speed*absf(bend)
 	var ratio: float = force/(6.6*Line.GRIP[kind]*(1.-wear*.34))
-	if ratio>1.:
+	if free_run:
+		bend_risk = 0.
+		squeal = move_toward(squeal,clampf(ratio*.085,0.,.51),dt*2.)
+	elif ratio>1.:
 		if bend_risk==0.: jolts += 1
 		bend_risk += dt*(.086+.285*minf(4.,ratio-1.))
 		wear = minf(1.,wear+dt*.031)
@@ -427,7 +472,7 @@ func step(dt: float):
 		bend_risk = maxf(0.,bend_risk-dt*.124)
 		squeal = maxf(0.,squeal-dt*1.7)
 	lean = lerpf(lean,clampf(bend*speed*speed*.009,-.15,.15),dt*4.)
-	shake = .002+.019*pow(kmh/185.,1.56)+bend_risk*.042+wear*.011+feather*.009
+	shake = .002+minf(.065,.019*pow(kmh/185.,1.56))+bend_risk*.042+wear*.011+feather*.009
 	if bend_risk>=1.:
 		chain = 0
 		jolts += 1

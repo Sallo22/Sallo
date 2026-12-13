@@ -101,6 +101,15 @@ func capture():
 	await frame("nightcab")
 	g.change("home")
 	await frame("night")
+	g.from=0
+	g.train=2
+	g.start()
+	g.hud.action("speed")
+	await frame("speed")
+	g.hud.action("express")
+	for j in 610: g.s.step(1./60.)
+	g.refresh(.02)
+	await frame("unlimited")
 	g.sound.stop_all()
 	await create_timer(.15).timeout
 	g.queue_free()

@@ -346,7 +346,8 @@ func update_signs(sim):
 	if display_time>sim.clock and sim.clock>=display_time-.36: return
 	display_time = sim.clock+.135
 	dials[0].text = "М6  /  "+Line.NAMES[sim.index].to_upper()+"\n%d м"%maxi(0,roundi(sim.left()))
-	dials[1].text = "%03d  км/ч\nЦель   %d"%[roundi(sim.kmh),roundi(sim.desired)]
+	dials[1].text = "%s км/ч\nЦель %s"%[Line.speed_text(sim.kmh),sim.target_text()]
+	dials[1].pixel_size = (.047 if sim.kmh>=10000. or sim.desired>=10000. else .065)/82.
 	dials[2].text = ("ПАТРУЛЬ\n%d м"%ceili(sim.police_gap)) if sim.patrol else ("ДВЕРИ\n"+("Открыты" if sim.doors>.5 else "Закрыты"))
 
 func place(obj: Node3D,d: float,lane: float,ref: float,reverse:=false):
