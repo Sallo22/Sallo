@@ -1,7 +1,7 @@
 name: LastLine iPhone
 on: [push, workflow_dispatch]
 permissions:
-  contents: read
+  contents: write
 jobs:
   ios:
     runs-on: macos-15
@@ -41,3 +41,10 @@ jobs:
           name: LastLine-iOS-unsigned
           path: LastLine.ipa
           if-no-files-found: error
+      - name: Publish iPhone download
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "lastline-0.1.$GITHUB_RUN_NUMBER" LastLine.ipa --target "$GITHUB_SHA" --title "LastLine 0.1.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
+          gh release view "lastline-0.1.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'

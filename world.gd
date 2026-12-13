@@ -195,3 +195,23 @@ func animate(t: float, z: float, opened: bool):
 		person.rotation.y = PI if phase<44 else 0.0
 		for j in 4:
 			person.get_child(j).rotation.x = sin(t*5*data[3])*[0.26,-0.32,-0.26,0.32][j]
+
+func sparks(eye: Camera3D, side: int):
+	var burst := CPUParticles3D.new()
+	burst.amount = 22
+	burst.lifetime = 0.34
+	burst.one_shot = true
+	burst.explosiveness = 1.0
+	burst.direction = Vector3(0,1,0)
+	burst.spread = 155
+	burst.initial_velocity_min = 0.6
+	burst.initial_velocity_max = 2.8
+	burst.gravity = Vector3(0,-5,0)
+	burst.mesh = cube("ffdd94")
+	burst.scale_amount_min = 0.007
+	burst.scale_amount_max = 0.023
+	burst.local_coords = true
+	burst.position = Vector3((2*side-1)*0.45,0,-0.98)
+	eye.add_child(burst)
+	burst.finished.connect(burst.queue_free)
+	burst.emitting = true

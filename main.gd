@@ -307,7 +307,7 @@ func interact():
 	if ride or panel.visible or playback: return
 	if player.x>4.5 or abs(player.z+600*station)>2.6:
 		if contact>=0:
-			show_message(["Пассажир   •   Состав у первого пути.","Лера   •   Камеру включил?","Макс   •   Жду тебя в Pulse!"][contact%3])
+			meet()
 		else:
 			show_message("К дверям   •   %.0f м" % player.distance_to(Vector3(2,1.67,-600*station)))
 		return
@@ -329,6 +329,7 @@ func hit(side: int):
 	if side==target and error<=0.26+stat("mag")*0.035:
 		streak += 1
 		score += 10+mini(6,streak/3)*2
+		world.sparks(camera,side)
 		audio.note(1.0+streak*0.025)
 		flash = 0.23
 		show_message("Серия ×%d" % streak,0.42)
@@ -427,3 +428,64 @@ func _process(dt: float):
 	action.visible = not ride
 	if expires>clock: hint.text = notice
 	hint.visible = hint.text!=""
+
+var opponent := 0
+var health := 100
+var stamina := 100
+var foe_health := 100
+var incoming := 0
+var bout_log := ""
+
+func meet():
+	opponent = contact
+	var rank := opponent%3+1
+	page("%s   •   Уровень %d\n\n%s" % [["Миша","Лера","Макс"][rank-1],rank,["До Озёрной всего полминуты.","Сними заезд на камеру!","Хочешь проверить реакцию?"][rank-1]])
+	button("Спортивный спарринг",start_bout,menu)
+	button("Попрощаться",panel.hide,menu)
+
+func start_bout():
+	health = 100
+	foe_health = 100
+	stamina = 100
+	bout_log = "Блок восстанавливает силы"
+	next_round()
+
+func next_round():
+	incoming = randi_range(0,2)
+	var prompt: String = ["Соперник атакует","Соперник в защите","Соперник устал"][incoming]
+	page("СПАРРИНГ    /    Уровень %d\nВы %d    •    Соперник %d\nСилы %d%%\n\n%s\n%s" % [opponent%3+1,health,foe_health,stamina,prompt,bout_log])
+	button("Быстрый удар   •   10",round_action.bind(0),menu).disabled = stamina<10
+	button("Сильный удар   •   30",round_action.bind(1),menu).disabled = stamina<30
+	button("Блок   •   +25",round_action.bind(2),menu)
+	button("Закончить",panel.hide,menu)
+
+func round_action(choice: int):
+	var rank := opponent%3+1
+	var damage: int = [13,29,0][choice]
+	var received := 0
+	stamina = mini(100,stamina+int([-10,-30,25][choice]))
+	if incoming==1: damage = 3 if choice==0 else 0
+	if incoming==0:
+		received = 9+rank*6
+		if choice==2:
+			damage = 8
+			received = 0
+		elif choice==1: damage = 0
+	if choice==2 and incoming!=0: received = rank*2
+	if incoming==2 and choice==1: damage += 5
+	health = maxi(0,health-received)
+	foe_health = maxi(0,foe_health-damage)
+	audio.note(0.7 if received>0 else 1.15)
+	bout_log = "Потеряно %d   •   Нанесено %d" % [received,damage]
+	if health>0 and foe_health>0:
+		next_round()
+		return
+	if health>0:
+		put("cash",stat("cash")+rank*15)
+		put("bouts",stat("bouts")+1)
+		save()
+		page("ПОБЕДА   /   +%d ₽" % (rank*15))
+	else:
+		page("ПОРАЖЕНИЕ")
+	button("Реванш",start_bout,menu)
+	button("На платформу",panel.hide,menu)
