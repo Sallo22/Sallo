@@ -19,6 +19,14 @@ var mode := 0
 var train := 0
 var from := 0
 var assist := false
+var roam := true
+var record := 0.
+var total_wins := 0
+var booked_wins := 0
+var rain := false
+var wipers := false
+var steadied := true
+var weather := preload("res://weather.gd").new()
 var time := 0.
 var bucket := 0.
 var angles := Vector2.ZERO
@@ -50,6 +58,11 @@ func _ready():
 	train = clampi(int(getv("train",0)),0,3)
 	from = clampi(int(getv("from",0)),0,5)
 	assist = bool(getv("auto",false))
+	record = float(getv("race_time",0.))
+	total_wins = int(getv("race_wins",0))
+	rain = bool(getv("rain",false))
+	wipers = bool(getv("wipers",false))
+	steadied = bool(getv("stabilizer",true))
 	quality = clampi(int(getv("quality",0)),0,2)
 	served = int(getv("served",0))
 	peak = float(getv("peak",0.))
@@ -70,6 +83,7 @@ func _ready():
 	fleet.setup(world.grain)
 	add_child(flock)
 	flock.setup()
+	add_child(weather)
 	add_child(sound)
 	sound.mute(bool(getv("mute",false)))
 	sound.speech = bool(getv("voices",true))
@@ -118,6 +132,12 @@ func save():
 			s.cash += 400
 			s.notice("Задание дня выполнено    +400 ₽",4.)
 	best_chain = maxi(best_chain,s.best_chain)
+	total_wins += s.challenge.wins-booked_wins
+	booked_wins = s.challenge.wins
+	if s.challenge.best>0. and (record<=0. or record>s.challenge.best): record = s.challenge.best
+	rain = s.rain
+	wipers = s.wipers
+	steadied = s.stabilizer
 	earned += s.cash-booked
 	served += s.stop_count-count
 	booked = s.cash
@@ -125,12 +145,19 @@ func save():
 	peak = maxf(peak,s.peak)
 	var pairs := {"train":train,"from":from,"quality":quality,"auto":assist,"night":world.night,"earned":earned,"served":served,"peak":peak,"lights":lights,"mute":sound.muted,"voices":sound.speech,"shake":shake,"seen":not lesson}
 	pairs.merge({"day":day,"shift_done":shift_done,"paid":paid,"best_chain":best_chain})
+	pairs.merge({"race_time":record,"race_wins":total_wins,"rain":rain,"wipers":wipers,"stabilizer":steadied})
 	for k in pairs: profile.set_value("pilot",k,pairs[k])
 	if profile.save(SAVED)!=OK: s.notice("Не удалось сохранить профиль")
 
 func prepare():
 	s = Sim.new()
-	s.setup(train,from,assist)
+	s.setup(train,from,assist and not roam)
+	s.roam = roam
+	s.rain = rain
+	s.wipers = wipers
+	s.stabilizer = steadied
+	s.challenge.best = record
+	booked_wins = 0
 	booked = 0
 	count = 0
 	if fleet.kind!=train: fleet.select(train)
@@ -140,6 +167,7 @@ func prepare():
 	fleet.step(.04,s,mode)
 	world.around(s.distance)
 	flock.hide()
+	weather.hide()
 	preview()
 
 func start():
@@ -150,7 +178,9 @@ func start():
 	cam_time = 0.
 	bucket = 0.
 	change("play")
-	if lesson:
+	if roam:
+		s.notice("Свободный рейс   •   Выбирай остановки сам",2.5)
+	elif lesson:
 		s.notice("Скорость — ползунком   •   Для разгона нажми «Цель ∞»",5.)
 		lesson = false
 	else: s.notice("Следующая   •   "+Line.NAMES[s.index])
@@ -212,6 +242,7 @@ func refresh(dt: float):
 	fleet.step(dt,s,mode)
 	flock.animate(dt,s)
 	var head: Node3D = fleet.active[0]
+	weather.step(s,head,mode)
 	lamp.visible = lights and (world.night or world.tunnel)
 	lamp.transform = head.global_transform*Transform3D(Basis(Vector3.RIGHT,-.112),Vector3(0,2.76,-12.1))
 	cam.fov = 68.
@@ -255,6 +286,17 @@ func refresh(dt: float):
 			inside(head,Vector3(-.21,2.703,-6.27),-.11,PI)
 		5:
 			inside(head,Vector3(.0,5.673,-1.31),-.137)
+		7:
+			var side := 1. if s.side>=0 or (s.can_open() and not s.venting) else -1.
+			inside(head,Vector3(-.12*side,2.644,-5.382),-.123,-PI*.5*side)
+		8:
+			var base := Line.point(s.distance,-6.1)
+			var axes := Basis(Vector3.UP,Line.yaw(s.distance)+angles.x)
+			var altitude := clampf(6.34+angles.y*12.,2.2,17.)
+			if world.tunnel: altitude=minf(8.7,altitude)
+			cam.fov=52.
+			cam.position=base+axes*Vector3(2.,altitude,-29.)
+			cam.look_at(base+Vector3.UP*2.35)
 		6:
 			lift.tick(dt)
 			inside(head,Vector3(.0,2.645+lift.progress*3.037,-1.31),-.087)
@@ -264,9 +306,11 @@ func refresh(dt: float):
 	if mode==6: fleet.active[0].visible = false
 
 func toggle_assist():
-	assist = not assist
-	s.auto_stop = assist
-	s.notice("Автостоп включён" if assist else "Ручное управление")
+	s.auto_stop = not s.auto_stop
+	s.boost_left = 0.
+	s.coasting = false
+	if not roam: assist = s.auto_stop
+	s.notice("Автостоп включён" if s.auto_stop else "Ручное управление")
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
@@ -294,7 +338,7 @@ func _process(dt: float):
 			angles = Vector2.ZERO
 			change("inspect")
 		if s.failed: change("loss")
-		if s.stop_count!=count: save()
+		if s.stop_count!=count or s.challenge.wins!=booked_wins: save()
 		refresh(dt)
 	elif menu in ["home","station","select"]:
 		preview()

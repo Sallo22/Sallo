@@ -1,10 +1,13 @@
 extends RefCounted
-const GAP := 960.
-const LOOP := 5760.
+# Route chainage in metres. Only the two short legs and the tunnel have bends.
+const MARK = [0.,3200.,4160.,7520.,8480.,9600.]
+const SPAN = [3200.,960.,3360.,960.,1120.,2880.]
+const LOOP := 12480.
+const STRAIGHT = ["Городская прямая","","Морской мост","","","Озёрная прямая"]
 const NAMES = ["Сити","Белый бор","Причал","Янтарная","Глубина","Высота"]
 const PLACES = ["Стеклянный вокзал","Зимний лес","Морской порт","Красные скалы","Подземная линия","Горное озеро"]
 const TINT = ["24a899","bb3936","2571ab","cc6634","7947c4","3d9d67"]
-const SWING = [114.,-161.,93.,-137.,102.,-183.]
+const SWING = [0.,-161.,0.,-137.,102.,0.]
 const TRACK = [0.,-6.1,-12.2,-18.3]
 const ROSTER = ["Искра","Сапфир","Метеор","Ретро 82","Патруль"]
 const TYPE = ["Электричка","Экспресс","Скоростной","Пригородный","Полиция"]
@@ -21,9 +24,29 @@ const BRAKE = [2.4,2.92,3.54,2.05]
 const GRIP = [1.,1.16,1.43,.88]
 const LENGTH = [4,5,4,3]
 static func segment(d: float) -> int:
-	return posmod(floori(d/GAP),6)
+	var m := fposmod(d,LOOP)
+	if m<MARK[3]:
+		if m<MARK[1]: return 0
+		return 1 if m<MARK[2] else 2
+	if m<MARK[4]: return 3
+	return 4 if m<MARK[5] else 5
+static func ahead(d: float) -> float:
+	var i := segment(d)
+	return floorf(d/LOOP)*LOOP+MARK[i]+SPAN[i]
+static func nearest(d: float) -> float:
+	var i := segment(d)
+	var here: float = floorf(d/LOOP)*LOOP+MARK[i]
+	return here if d-here<SPAN[i]*.5 else here+SPAN[i]
+static func station(d: float) -> int:
+	return segment(nearest(d))
+static func straight_left(d: float) -> float:
+	var i := segment(d)
+	if SWING[i]!=0.: return 0.
+	var remaining := ahead(d)-d
+	if i==5: remaining+=SPAN[0]
+	return remaining
 static func phase(d: float) -> float:
-	return clampf((fposmod(d,GAP)-120.)/720.,0.,1.)
+	return clampf((fposmod(d,LOOP)-MARK[segment(d)]-120.)/720.,0.,1.)
 static func lateral(d: float) -> float:
 	return SWING[segment(d)]*.5*(1.-cos(phase(d)*TAU))
 static func slope(d: float) -> float:
@@ -34,8 +57,12 @@ static func point(d: float,lane:=0.) -> Vector3:
 	var a := yaw(d)
 	return Vector3(lateral(d)+lane*cos(a),0.,-d-lane*sin(a))
 static func curvature(d: float) -> float:
-	var u := phase(d)
+	var i := segment(d)
+	var swing: float = SWING[i]
+	if swing==0.: return 0.
+	var u: float = (fposmod(d,LOOP)-MARK[i]-120.)/720.
 	if u<=0. or u>=1.: return 0.
-	return SWING[segment(d)]*2.*PI*PI/(720.*720.)*cos(u*TAU)/pow(1.+slope(d)*slope(d),1.5)
+	var grade := swing*PI/720.*sin(u*TAU)
+	return swing*2.*PI*PI/(720.*720.)*cos(u*TAU)/pow(1.+grade*grade,1.5)
 static func position_near(d: float,ref: float) -> float:
 	return ref+wrapf(d-ref,-LOOP*.5,LOOP*.5)

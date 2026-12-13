@@ -1,5 +1,8 @@
 extends Node
 var emitters := []
+var gusts: AudioStreamPlayer
+var chime := 0
+var signal_count := 0
 var voices := PackedStringArray()
 var said := 0
 var knock := 0.
@@ -53,10 +56,17 @@ func _ready():
 		a.volume_db = -70 if i<3 else -10.
 		if i<3: a.play()
 		emitters.append(a)
+	gusts = AudioStreamPlayer.new()
+	add_child(gusts)
+	gusts.stream=emitters[2].stream
+	gusts.volume_db=-70.
+	gusts.pitch_scale=.74
+	gusts.play()
 	if OS.has_feature("ios"): voices = DisplayServer.tts_get_voices_for_language("ru")
 
 func stop_all():
 	for a in emitters: a.stop()
+	if not emitters.is_empty(): gusts.stop()
 
 func play(id: int,pitch:=1.):
 	if emitters.is_empty() or muted: return
@@ -74,7 +84,14 @@ func update(s,driving: bool,dt: float):
 	emitters[0].volume_db = (-41.+minf(s.speed*.83,24.)) if driving else -70.
 	emitters[1].volume_db = (-12.-s.police_gap*.108) if driving and s.patrol else -70.
 	emitters[2].volume_db = -58.+41.*s.squeal if driving else -70.
+	var wind: float = clampf(s.speed/45.,0.,1.)*float(s.doors)*float(s.venting)
+	var loudness: float = minf(1.,wind+s.rain_strength*.44)
+	gusts.volume_db = linear_to_db(.0003+loudness*.21) if driving else -70.
+	gusts.pitch_scale = .68+wind*.31
 	if not driving: return
+	if s.challenge.wins>chime or s.challenge.count>signal_count: play(4,1.46)
+	signal_count=s.challenge.count
+	chime=s.challenge.wins
 	knock -= dt
 	if s.walk==1. and s.knocking and knock<=0.:
 		play(5)

@@ -61,8 +61,10 @@ func capture():
 	g.select_mode(0)
 	g.s.bird_at=g.s.distance+31.
 	await frame("birds")
-	g.s.distance=1400.
-	g.s.bird_at=2140.
+	g.s.roam=false
+	g.roam=false
+	g.s.distance=3516.
+	g.s.bird_at=4050.
 	g.s.skip()
 	g.s.police_gap=15.
 	g.select_mode(2)
@@ -77,10 +79,11 @@ func capture():
 		await frame("stop"+str(i))
 		g.select_mode(0)
 		await frame("inside"+str(i))
+	g.roam=true
 	g.from=2
 	g.train=2
 	g.start()
-	g.s.distance+=197.
+	g.s.distance+=770.
 	g.s.desired=115.
 	g.s.speed=31.96
 	g.s.event_time=0.
@@ -89,11 +92,42 @@ func capture():
 	g.dim=true
 	await frame("express")
 	g.dim=false
+	g.select_mode(0)
+	await frame("bridge")
+	g.change("games")
+	await frame("games")
+	g.hud.action("game1")
+	g.s.boost()
+	for i in 45: g.s.step(1./60.)
+	await frame("duel")
+	g.hud.action("game3")
+	g.s.challenge.gate=48.
+	g.s.event_time=0.
+	await frame("gate")
+	g.s.challenge.reset()
+	g.s.doors_action()
+	for i in 108: g.s.step(1./60.)
+	g.select_mode(7)
+	await frame("door")
+	g.select_mode(1)
+	g.angles=Vector2(-1.44,.05)
+	await frame("side")
+	g.s.doors_action()
+	g.s.rain=true
+	g.s.wipers=true
+	g.s.cabin_light=true
+	g.select_mode(0)
+	for i in 111: g.s.step(1./60.)
+	await frame("rain")
+	g.change("systems")
+	await frame("systems")
+	g.s.rain=false
+	g.s.wipers=false
 	g.from=5
 	g.train=1
 	g.start()
 	g.world.lighting(true)
-	g.s.distance+=173.
+	g.s.distance+=511.
 	g.s.target(85.)
 	g.select_mode(1)
 	await frame("lake")

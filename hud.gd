@@ -94,7 +94,7 @@ func _draw():
 	match g.menu:
 		"play": driving()
 		"home","station","select": home()
-		"pause","inspect","loss","route","panel","camera","radio","options","help","speed": overlay()
+		"pause","inspect","loss","route","systems","games","panel","camera","radio","options","help","speed": overlay()
 
 func home():
 	var y := (h-480.)*.5
@@ -111,14 +111,16 @@ func home():
 		button("select",Line.ROSTER[g.train],side+55,y+177,218,48,false,18)
 		button("next","›",side+280,y+177,48,48,false,24)
 		button("station","Старт    /    "+Line.NAMES[g.from],side,y+237,328,45,false,16)
-		button("start","",side,y+298,328,60,true)
-		label("В КАБИНУ",side+21,y+335,20,INK,0,true)
-		label("››",side+303,y+337,26,INK,2,true)
+		button("roam","Свободный рейс",side,y+298,194,60,true,17)
+		button("start","По графику",side+201,y+298,127,60,false,15)
 		button("options","Настройки",side,y+370,160,50,false,16)
 		button("help","Управление",side+168,y+370,160,50,false,16)
 		label("Остановки   %d     /     Баланс   %d ₽"%[g.served,g.earned],side,y+452,14,HINT)
 		rect(w-side-326,28,326,68,Color("0c1924e6"),14)
 		label("ЗАДАНИЕ ДНЯ",w-side-305,54,12,HINT,0,true)
+		if Line.STRAIGHT[g.from]!="":
+			rect(w-side-321,h-146,321,42,Color("0c1924e6"),14)
+			label("%s   •   %.2f км"%[Line.STRAIGHT[g.from],Line.straight_left(Line.MARK[g.from])*.001],w-side-160,h-119,15,LIME,1,true)
 		label(g.shift_text(),w-side-305,78,15,LIME,0,true)
 	elif g.menu=="station":
 		back_button()
@@ -165,14 +167,16 @@ func driving():
 	var y := h-83.
 	pill("pause","Ⅱ",side,18,53)
 	pill("camera","Обзор",side+61,18,91)
+	if s.roam: pill("games","Заезды",side+160,18,97,s.challenge.mode!=0)
 	pill("panel","Пульт",w-side-96,18,96)
 	pill("radio","Связь",w-side-202,18,98,s.knocking or s.walk>.01)
 	var status := "%s    •    %d м"%[Line.NAMES[s.index],maxi(0,roundi(s.left()))]
-	if s.opening: status = "Идёт посадка" if s.boarding>.0 or s.doors<.998 else "Двери открыты"
+	if s.opening and not s.venting: status = "Идёт посадка" if s.boarding>.0 or s.doors<.998 else "Двери открыты"
 	elif s.patrol: status = "Перехват" if s.close_time>0 else "Патруль    •    %d м"%ceili(s.police_gap)
 	elif s.probation: status = "Проверка    /    "+Line.NAMES[s.index]
 	elif s.free_run: status = "∞    /    "+status
 	elif s.auto_stop: status = "А   /   "+status
+	elif s.roam: status = "М6   /   "+status
 	rect(mid-146,17,292,46,Color("0c1924df"),17)
 	label(status,mid-6,47,17,STOP if s.patrol else MILK,1,true)
 	label("›",mid+123,47,20,HINT,1,true)
@@ -192,10 +196,10 @@ func driving():
 		warning = "Стая на пути    •    Нажми «Гудок»"
 		tone = LIME
 	elif s.event_time>0.: warning = s.event
-	elif not s.free_run and s.kmh>s.approach()+4.:
+	elif not s.sheltered() and s.kmh>s.approach()+4.:
 		warning = "Поворот    /    До %d км/ч"%floori(s.approach())
 		tone = STOP
-	elif s.left()<s.speed*s.speed/(1.82*Line.BRAKE[s.kind])+25. and s.speed>.1 and not s.auto_stop and not s.free_run:
+	elif s.left()<s.speed*s.speed/(1.82*Line.BRAKE[s.kind])+25. and s.speed>.1 and not s.auto_stop and not s.free_run and not s.roam:
 		warning = "Станция близко    /    Тормози"
 		tone = Color("ffda8b")
 	elif absf(s.left())<=35. and s.can_open() and not s.opening: warning = "Открой двери для посадки"
@@ -209,13 +213,24 @@ func driving():
 				var b := p+Vector2.RIGHT.rotated(.698*i+.14*sin(i*8+j*4))*(16.+j*7.)
 				draw_line(p,b,col,1.4,true)
 				p = b
-	pill("horn","Гудок",side,y,112,s.horns>.1)
-	pill("door","Закрыть" if s.opening else "Двери",side+120,y,117,s.can_open())
+	var task = s.challenge
+	if task.mode!=0 or task.result_time>0.:
+		var good: bool = task.green() or task.scored or (task.mode==2 and absf(s.kmh-task.cruise)<=5.)
+		toast(task.summary(s),y-84.,LIME if good or task.mode==0 else MILK)
+	elif s.roam and not s.knocking and s.event_time<=0. and g.cam_time<5.4 and Line.straight_left(s.distance)>350.:
+		toast("Прямая  %.2f км"%[Line.straight_left(s.distance)*.001],y-88.,LIME)
+	pill("horn","Гудок",side,y,112,s.horns>.1 or task.green())
+	pill("door","Закрыть" if s.opening else "Двери",side+120,y,117,s.can_open() or s.opening)
 	pill("stop","Тормоз",w-side-127,y,127,s.emergency)
 	if s.patrol and g.mode!=2: pill("patrol","Патруль",w-side-127,y-55,127)
 	elif g.mode==5: pill("lift","Вниз",w-side-127,y-55,127)
 	elif g.mode in [3,4]: pill("cab","В кабину",w-side-127,y-55,127)
 	elif s.knocking: pill("rear","К двери",w-side-127,y-55,127)
+	if s.roam:
+		var turbo: String = "Форсаж" if s.boost_cd<=0. else ("Тяга  %.1f"%s.boost_left if s.boost_left>0. else "Заряд  %d"%ceili(s.boost_cd))
+		pill("boost",turbo,w-side-255,y-55,117,s.boost_left>0.)
+	if s.venting or g.mode==7:
+		pill("doorview" if g.mode!=7 else "side","У двери" if g.mode!=7 else ["Обе","Справа","Слева"][s.side],side+120,y-55,117)
 	var x := side+247
 	var span := w-side*2.-386.
 	rect(x,y-6,span,56,Color("0b1824e8"),17)
@@ -237,7 +252,7 @@ func driving():
 	label("ЦЕЛЬ" if s.free_run else "ЦЕЛЬ  ∞",x+span-43,y+40,11,LIME,1,true)
 	slider = Rect2(bar,y-5,width,54)
 	hit("speed",x+span-75.,y-6,75.,56.)
-	if g.mode in [1,2,5]:
+	if g.mode in [1,2,5,7,8]:
 		pill("cab","В кабину",side,y-55,116)
 	if g.mode==4: pill("lift","Наверх",side,y-55,118)
 
@@ -270,7 +285,7 @@ func overlay():
 	rect(0,0,w,h,Color("030f1a86"))
 	rect(x-22,y-4,450,432,Color("0c1924fb"),24)
 	var mid := w*.5
-	var title: String = {"route":"Линия  М6","pause":"Пауза","loss":"Сход с рельсов","inspect":"Перехват","panel":"Пульт машиниста","camera":"Обзор","radio":"Связь","speed":"Целевая скорость","help":"Управление","options":"Настройки"}[g.menu]
+	var title: String = {"systems":"Системы поезда","games":"Заезды","route":"Линия  М6","pause":"Пауза","loss":"Сход с рельсов","inspect":"Перехват","panel":"Пульт машиниста","camera":"Обзор","radio":"Связь","speed":"Целевая скорость","help":"Управление","options":"Настройки"}[g.menu]
 	label(title,mid,y+42,26,LIME,1,true)
 	match g.menu:
 		"pause":
@@ -301,8 +316,9 @@ func overlay():
 		"camera":
 			for i in 6:
 				button(["cab","chase","patrol","rear","salon","lift"][i],["Кабина","Снаружи","Патруль" if sim.patrol else "С высоты","К двери","Салон","Вниз" if g.mode==5 else "Панорама"][i],x+(i%2)*206,y+75+floori(i/2.)*64,199,55,g.mode==i)
-			label("Веди пальцем, чтобы осмотреться",mid,y+288,15,HINT,1)
-			button("clean","Скрыть интерфейс",x,y+307,406,45)
+			button("doorview","У дверей",x,y+267,199,46,g.mode==7)
+			button("duelview","Два пути",x+206,y+267,200,46,g.mode==8)
+			button("clean","Скрыть интерфейс",x,y+318,406,42)
 		"panel":
 			label("Следующая    /    "+Line.NAMES[sim.index],mid,y+76,16,MILK,1)
 			label("Пассажиры   %d     •     Тревога   %d%%"%[sim.seats,roundi(sim.stress)],mid,y+103,16,HINT,1)
@@ -313,7 +329,31 @@ func overlay():
 			button("repair","Осмотр",x+206,y+201,200,46)
 			button("lamp","Фары   "+("Вкл" if g.lights else "Выкл"),x,y+256,199,46)
 			button("day","Рассвет" if g.world.night else "Ночь",x+206,y+256,200,46)
-			button("lift","Спуститься" if g.mode==5 else "Наверх   /   Магнитный лифт",x,y+311,406,44)
+			button("lift","Спуститься" if g.mode==5 else "Наверх",x,y+311,199,44)
+			button("systems","Системы",x+206,y+311,200,44,true)
+		"systems":
+			label("Двери на ходу открываются за стеклом",mid,y+76,15,HINT,1)
+			button("rain","Дождь",x,y+101,199,48,sim.rain)
+			button("wipers","Дворники",x+206,y+101,200,48,sim.wipers)
+			button("cabinlight","Свет в кабине",x,y+161,199,48,sim.cabin_light)
+			button("coast","Выбег",x+206,y+161,200,48,sim.coasting)
+			button("side","Двери на ходу   /   "+["Обе стороны","Справа","Слева"][sim.side],x,y+221,406,48)
+			button("doorview","Вид у двери",x,y+281,199,48)
+			if sim.roam: button("steady","Стабилизация",x+206,y+281,200,48,sim.stabilizer,16)
+			else: button("duelview","Два пути",x+206,y+281,200,48)
+		"games":
+			var task = sim.challenge
+			var record: String = "%.1f с"%g.record if g.record>0. else "—"
+			label("Победы   %d    •    Рекорд дуэли   %s"%[g.total_wins,record],mid,y+77,16,HINT,1)
+			for k in 3:
+				var sy := y+96+k*70
+				var chosen: bool = task.mode==k+1
+				button("game"+str(k+1),"",x,sy,406,62,chosen)
+				label(task.NAMES[k+1],x+16,sy+25,17,INK if chosen else MILK,0,true)
+				label("+%d ₽"%task.REWARD[k+1],x+389,sy+25,16,INK if chosen else LIME,2,true)
+				label(["Обгони экспресс на дистанции 1,5 км","Удерживай заданную скорость 8 секунд","Подай гудок в зелёной зоне трёх арок"][k],x+16,sy+47,14,INK if chosen else HINT)
+			if task.mode!=0: button("endgame","Закончить заезд",x,y+309,406,46)
+			else: label("Поезд продолжит путь с текущего места",mid,y+337,14,HINT,1)
 		"radio":
 			label("Волнение в салоне   %d%%"%roundi(sim.stress),mid,y+85,17,MILK,1,true)
 			label("Пассажир стучит в дверь" if sim.knocking else "Дверь кабины закрыта",mid,y+114,16,HINT,1)
@@ -324,7 +364,7 @@ func overlay():
 			var shown := "0" if pin.is_empty() else pin
 			if shown.length()>15: shown = "…"+shown.right(15)
 			label(shown+" км/ч",mid,y+84,26 if shown.length()<12 else 20,MILK,1,true)
-			label("ОК — обычный рейс.  ∞ — без сходов и патруля.",mid,y+112,14,HINT,1)
+			label("ОК — заданная скорость.  ∞ — быстрый разгон.",mid,y+112,14,HINT,1)
 			for j in 12:
 				var text: String = ["1","2","3","4","5","6","7","8","9","Стереть","0","ОК"][j]
 				button("key"+str(j),text,x+(j%3)*137,y+127+floori(j/3.)*57,131,50,j==11)
@@ -333,7 +373,7 @@ func overlay():
 			for j in 5:
 				button(["fx","mute","tts","shake","day"][j],["Графика    /    "+["Авто","Лёгкая","Высокая"][g.quality],"Звук    /    "+("Выкл" if g.sound.muted else "Вкл"),"Голоса    /    "+("Вкл" if g.sound.speech else "Выкл"),"Тряска    /    "+("Мягкая" if g.shake<1 else "Обычная"),"Свет    /    "+("Ночь" if g.world.night else "Закат")][j],x,y+69+j*57,406,48)
 		"help":
-			var instructions := ["Коснись названия станции для схемы линии.","«Цель» → «∞ Разгон» снимает ограничения.","«Тормоз» сбрасывает тягу до нуля.","На станции остановись и открой двери.","«Пульт» включает автостоп и осмотр.","«Обзор» меняет камеру и открывает лифт.","При стуке выбери «Связь» для ответа.","При появлении стаи нажми «Гудок»."]
+			var instructions := ["В свободном рейсе остановки по желанию.","«Заезды» — дуэль, точная езда и сигналы.","«Форсаж» даёт 4 секунды ускорения.","«Цель» → «∞ Разгон» снимает ограничения.","«Пульт» → «Системы» меняет сторону дверей.","Там же есть дождь, дворники, свет и выбег.","«Обзор» меняет камеру и открывает лифт.","Для посадки остановись и открой двери."]
 			for j in instructions.size(): label(instructions[j],x+9,y+84+j*36,16,MILK)
 		"inspect":
 			label("Патруль остановил твой поезд.",mid,y+92,18,MILK,1,true)
@@ -361,7 +401,29 @@ func release():
 func action(id: String):
 	var sim = g.s
 	match id:
-		"start","restart": g.start()
+		"roam","start":
+			g.roam = id=="roam"
+			g.start()
+		"restart": g.start()
+		"systems","games": g.change(id)
+		"game1","game2","game3":
+			var chosen := int(id.right(1))
+			sim.challenge.begin(chosen,sim)
+			g.select_mode(8 if chosen==1 else 0)
+		"endgame":
+			sim.challenge.reset()
+			g.change("play")
+		"doorview": g.select_mode(7)
+		"duelview": g.select_mode(8)
+		"boost": sim.boost()
+		"coast":
+			sim.coast()
+			g.change("play")
+		"rain": sim.rain = not sim.rain
+		"wipers": sim.wipers = not sim.wipers
+		"steady": sim.stabilizer = not sim.stabilizer
+		"side": sim.side = [1,-1,0][sim.side]
+		"cabinlight": sim.cabin_light = not sim.cabin_light
 		"prev","next":
 			g.train = posmod(g.train+(1 if id=="next" else -1),4)
 			g.prepare()

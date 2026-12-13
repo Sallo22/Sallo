@@ -62,7 +62,7 @@ func setup():
 	sun.shadow_bias = .059
 	sun.shadow_normal_bias = 1.06
 	lighting(false)
-	for i in 36:
+	for i in int(Line.LOOP/160.):
 		build_tile(i)
 	for i in 6:
 		station(i)
@@ -90,7 +90,7 @@ func around(d: float):
 		var near := Line.position_near(mid,d)
 		obj.visible = absf(near-d)<item[2]
 		if obj.visible: obj.position.z = mid-near
-	var enclosed := absf(Line.position_near(3840.,d)-d)<125.
+	var enclosed := absf(Line.position_near(Line.MARK[4],d)-d)<125.
 	if enclosed!=tunnel:
 		tunnel = enclosed
 		lighting(night)
@@ -107,7 +107,9 @@ func rail(a: Vector3,b: Vector3,x0: float,x1: float,y: float,shift: Vector3,shif
 
 func build_tile(i: int):
 	var d := i*160.
-	var area := posmod(roundi((d+80.)/Line.GAP),6)
+	var area := Line.station(d+80.)
+	var bridge := d>=4480. and d<7200.
+	if bridge: area = 2
 	var snow := area==1
 	make_scene(d+80.,465.)
 	var field: Color = [Color("76816f"),Color("dbedf5"),Color("438599"),Color("a9623b"),Color("4a5a58"),Color("598991")][area]
@@ -133,6 +135,9 @@ func build_tile(i: int):
 			f.quad(Line.point(a,pair[0])+h,Line.point(a,pair[1])+h,Line.point(b,pair[1])+h,Line.point(b,pair[0])+h,pair[3],Vector3.UP)
 		for x in [-20.95,2.38]:
 			f.beam(Line.point(a,x)+Vector3.DOWN*.36,Line.point(b,x)+Vector3.DOWN*.36,.19,.57,D)
+	if bridge: suspension(d)
+	if d>=9920. and d<10880.: lake_beacons(d)
+	if d>=480. and d<2720. and i%3==0: flyover(d)
 	if water:
 		for j in 8:
 			var p := Line.point(d+j*20.,-9.)
@@ -150,7 +155,7 @@ func build_tile(i: int):
 		for k in 6:
 			var p := edge.lerp(side,k/6.)
 			f.beam(p+upper,p+upper*.92+(side-edge)/6.,.062,.062,D)
-		if absf(wrapf(mirror,-480.,480.))>69.:
+		if absf(mirror-Line.nearest(mirror))>69.:
 			f.beam(side,side+upper,.17,.17,D)
 			if j%2==0:
 				f.box(side+Vector3.UP*3.4,Vector3(.34,1.33,.23),D)
@@ -194,9 +199,9 @@ func build_tile(i: int):
 		if area in [0,1,3,4,5]:
 			for j in 18:
 				var dist := d+j*8.6
-				if area==5 and absf(wrapf(dist,-480.,480.))>160: continue
+				if area==5 and absf(dist-Line.nearest(dist))>160: continue
 				var xx: float = (-23. if s<0 else 5.)+s*rng.randf_range(6.,22.)
-				if absf(wrapf(dist,-480.,480.))<94. and s>0: xx += 22.
+				if absf(dist-Line.nearest(dist))<94. and s>0: xx += 22.
 				var p := Line.point(dist,xx)
 				if area==5: p.y = -4.7
 				var size := rng.randf_range(5.2,12.)
@@ -238,7 +243,7 @@ func sign_text(s: String,p: Vector3,angle: float,small:=.396,col:=MILK):
 	scene.add_child(t)
 
 func station(i: int):
-	var d := Line.GAP*i
+	var d: float = Line.MARK[i]
 	make_scene(d,388.)
 	var accent := Color(Line.TINT[i])
 	var p := Vector3(0,0,-d)
@@ -386,3 +391,61 @@ func landmarks(p: Vector3,i: int,accent: Color):
 			var a := p+Vector3(25.,0.,-35.+j*33.)
 			f.tube(a+Vector3.DOWN*7.,a+Vector3.UP*14.,8.,MILK,18,6.)
 			f.oval(a+Vector3.UP*14.,Vector3(7.4,6.,7.4),T)
+
+# Each bay is attached to one streaming tile. The deck stays clear of the trains.
+func suspension(d: float):
+	var warm := Color("ea5935")
+	for side in [-1,1]:
+		var x: float = -9.3+side*14.1
+		var tower := Vector3(x,0.,-d)
+		f.box(tower+Vector3.UP*13.4,Vector3(1.48,43.2,1.9),warm)
+		f.box(tower+Vector3.UP*34.8,Vector3(2.,.57,2.14),D)
+		glow.box(tower+Vector3.UP*35.4,Vector3(.58,.68,.58),Color("ff4d31"))
+		for j in 20:
+			var a := j/20.
+			var b := (j+1)/20.
+			var h1 := 9.+25.*pow(2.*a-1.,2.)
+			var h2 := 9.+25.*pow(2.*b-1.,2.)
+			var u := tower+Vector3(0,h1,-j*8.)
+			var v := tower+Vector3(0,h2,-j*8.-8.)
+			f.beam(u,v,.31,.31,warm)
+			f.beam(u,tower+Vector3(0,0,-j*8.),.089,.094,ALU)
+			glow.box(u,Vector3(.41,.36,.41),Color("ffd778"))
+		f.box(tower+Vector3(0,-.55,-80.),Vector3(3.2,1.,160.),D)
+		f.box(tower+Vector3(0,.64,-80.),Vector3(.24,.18,160.),warm)
+		for j in 8:
+			var u := tower+Vector3(-1.3*side,.36,-j*20.)
+			glow.box(u,Vector3(.16,.18,15.),Color("68edff"))
+	var a := Vector3(-9.3,0.,-d)
+	for h in [12.,28.,33.]:
+		f.box(a+Vector3.UP*h,Vector3(28.,.88,.97),warm)
+	f.beam(a+Vector3(-14.,28.,0),a+Vector3(14.,33.,0),.38,.36,warm)
+	f.beam(a+Vector3(14.,28.,0),a+Vector3(-14.,33.,0),.38,.36,warm)
+	glow.box(a+Vector3.UP*11.52,Vector3(26.,.081,.23),L)
+
+func flyover(d: float):
+	var at := Vector3(-8.,0.,-d-57.)
+	for x in [-20.,20.]:
+		f.box(at+Vector3(x,4.2,0),Vector3(1.6,10.8,7.6),ALU)
+	f.box(at+Vector3.UP*10.4,Vector3(138,1.41,12.),Color("64717e"))
+	for s in [-1,1]:
+		f.box(at+Vector3(0,11.3,s*5.8),Vector3(138,.69,.34),D)
+		glow.box(at+Vector3(0,11.46,s*6.01),Vector3(125,.104,.09),Color("6edddb"))
+		for j in 8:
+			var car := at+Vector3(j*11.-42.+s*2.,11.62,2.3*s)
+			f.box(car,Vector3(4.28,.96,1.94),[D,O,T,MILK][j%4])
+			f.box(car+Vector3.UP*.68,Vector3(2.42,.61,1.84),Color("283542"))
+			glow.box(car+Vector3(2.17*s,.16,0),Vector3(.05,.17,1.45),L)
+
+func lake_beacons(d: float):
+	for j in 8:
+		var elevation := 9.1+sin(j*PI*.25)*.46
+		var col := Color("81ffe6") if j%2==0 else Color("8ba3ff")
+		var root := Vector3(-9.,0.,-d-j*20.)
+		for s in [-1,1]:
+			var bottom := root+Vector3(14.*s,-6.,0)
+			var high := root+Vector3(12.5*s,elevation,0)
+			f.beam(bottom,high,.4,.4,D)
+			glow.beam(bottom+Vector3(-.2*s,0.,.16),high+Vector3(-.2*s,0,.16),.14,.14,col)
+		f.box(root+Vector3.UP*elevation,Vector3(25.24,.39,.39),D)
+		glow.box(root+Vector3(0,elevation-.14,.22),Vector3(24.61,.12,.1),col)
