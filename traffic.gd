@@ -13,6 +13,10 @@ var cancel: Button
 var game
 var w
 var line_time := 0.0
+const STOP := 36.0
+const LOOP := 60.0
+var clocks := [0.0,9.0,19.0]
+var parked := [0.0,0.0,0.0]
 var center := 0.0
 
 func setup(session):
@@ -28,7 +32,7 @@ func setup(session):
 	cancel.position = Vector2(56,18)
 	cancel.size = Vector2(118,45)
 	cancel.hide()
-	for id in [0,5,3]:
+	for id in [0,5,3,1,4]:
 		through.append(proxy(id))
 
 func proxy(kind: int) -> Node3D:
@@ -86,6 +90,30 @@ func choose(id: int):
 	w.train.position.x = AXES[lane]
 	w.overhead.visible = false
 
+func available(index: int) -> bool:
+	return clocks[index] < STOP-1.0
+
+func restart():
+	clocks = [0.,9.,19.]
+	parked = [0.,0.,0.]
+
+func schedule(dt: float):
+	if game.greeting or game.driving: return
+	for i in 3:
+		if i==lane and not game.platform:
+			if game.console.operator or (not game.patrol.paid and game.patrol.state==0): continue
+		var clock: float = fposmod(clocks[i]+dt,LOOP)
+		clocks[i] = clock
+		if i==lane and not game.platform and clock>=STOP:
+			game.depart()
+			return
+		var offset := 0.
+		if clock>STOP and clock<48.:
+			offset = -3.12*pow(clock-STOP,2.)
+		elif clock>=48.:
+			offset = 3.12*pow(LOOP-clock,2.)
+		parked[i] = game.direction*offset
+
 func movement(t: float,dt: float):
 	if nearby.size()!=3: return
 	var z: float = game.train_z
@@ -94,15 +122,15 @@ func movement(t: float,dt: float):
 	if game.driving: line_time += dt
 	else: line_time = 0
 	for i in 3:
-		if i==lane: continue
-		var coach: Node3D = nearby[i]
+		var coach: Node3D = w.train if i==lane else nearby[i]
 		var ahead := (i-lane+3)%3==1
 		var gap := wave*(39.0*sin(0.19*line_time-0.8) if ahead else -62.0*sin(0.13*line_time+0.97))
-		coach.position = Vector3(AXES[i],0,z-float(game.direction)*gap)
+		var delta: float = parked[i]*(1.-smoothstep(0.,0.26,section))-float(game.direction)*gap
+		coach.position = Vector3(AXES[i],0,z+(0.0 if i==lane and not game.platform else delta))
 		coach.rotation.y = PI if game.direction<0 else 0.
 	for i in through.size():
 		var oncoming: Node3D = through[i]
-		oncoming.position = Vector3(AXES[3],0,fposmod(39.0*t+i*676.+1790.,2028.)-1760.)
+		oncoming.position = Vector3(AXES[3],0,fposmod(39.0*t+i*742.+3230.,3710.)-3200.)
 		oncoming.visible = absf(oncoming.position.z-z)<352.
 	if overview: arrange()
 
@@ -110,6 +138,7 @@ func open():
 	if game.driving or game.deck.live or game.drone or not game.platform: return
 	overview = true
 	game.silent = false
+	game.runner.hide_controls()
 	game.stick_vector = Vector2.ZERO
 	game.velocity = Vector3.ZERO
 	game.mobile_move = -1
@@ -128,6 +157,8 @@ func arrange():
 	for i in 3:
 		var b: Button = signs[i]
 		b.text = "Путь %d  ·  "%(i+1)+Fleet.NAMES[roster[i]]
+		b.disabled = not available(i)
+		if b.disabled: b.text = "Путь %d  ·  "%(i+1)+("Прибывает" if clocks[i]>48 else "Уехал")
 		b.position = cam.unproject_position(Vector3(AXES[i],3.72,game.train_z+34.0))-b.size*0.5
 		b.show()
 
@@ -138,7 +169,7 @@ func close():
 	game.eye.fov = 69
 
 func select(i: int):
-	if not overview: return
+	if not overview or not available(i): return
 	close()
 	game.choose_train(roster[i])
 	boarding = true

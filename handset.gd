@@ -82,6 +82,7 @@ func _draw():
 		label(vals[i],54+82*i,276,14,PAPER,true)
 	var detail := "Перегонов  %d"%game.stat("rides")
 	if game.deck.live: detail = "Поле  %d%%"%roundi(game.deck.charge*100)
+	elif game.platform: detail = "Силы  %d%%"%roundi(game.runner.stamina)
 	elif console.operator: detail = "Цель  %d км/ч"%console.throttle
 	label(detail+"   •   Здоровье  %d"%game.crowd.hearts,136,303,13,PAPER,true)
 	label("Билет действует" if game.patrol.paid else "Без билета",136,322,13,MINT if game.patrol.paid else SUB,true)

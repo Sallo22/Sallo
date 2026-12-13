@@ -21,6 +21,11 @@ var voice_on := true
 var arms: Array[Node3D] = []
 var punch_time := -1.0
 var sequence := 0
+var chain := -1
+var leg: Node3D
+var queued_kick := false
+const DURATIONS := [0.37,0.49,0.445,0.625]
+const MOMENTS := [0.39,0.46,0.43,0.52]
 var active := false
 var previous := -2.0
 var hit_applied := false
@@ -36,6 +41,16 @@ var cooldown := 0.0
 
 func setup(session):
 	game = session
+	var shoe := Form.new()
+	shoe.shape(Vector3.ZERO,[[-0.50,0.107,0.103],[-0.38,0.092,0.098],[-0.27,0.084,0.092],[-0.17,0.079,0.078],[-0.12,0.084,0.077],[-0.085,0.069,0.065],[-0.064,0.078,0.069],[-0.033,0.061,0.057],[0,0.055,0.052]],"263444",Vector3.ZERO,24)
+	shoe.shape(Vector3.ZERO,[[-0.036,0.063,0.064],[-0.016,0.062,0.061],[0.012,0.053,0.058]],"0d1621",Vector3.ZERO,20)
+	shoe.shape(Vector3.ZERO,[[-0.017,0.065,0.065],[0.022,0.068,0.085,-0.019],[0.072,0.07,0.126,-0.06],[0.114,0.073,0.145,-0.075],[0.134,0.068,0.141,-0.075]],"151e27",Vector3.ZERO,28,0.74)
+	shoe.shape(Vector3.ZERO,[[0.106,0.073,0.144,-0.075],[0.128,0.076,0.148,-0.075],[0.147,0.074,0.148,-0.075],[0.151,0.068,0.141,-0.075]],"d1c9b5",Vector3.ZERO,28,0.71)
+	for i in 5: shoe.oval(Vector3(0,0.014+0.011*i,-0.089-0.017*i),Vector3(0.048,0.005,0.005),"b9b6aa",Vector3(0.,0.07*(i%2),0.),12)
+	for s in [-1,1]:
+		shoe.oval(Vector3(0.068*s,0.079,-0.058),Vector3(0.006,0.017,0.056),"ba693f",Vector3(-0.26,0,0))
+	leg = preload("res://palms.gd").mesh_node(game.eye,shoe)
+	leg.hide()
 	game.ui.add_child(vignette)
 	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -73,9 +88,9 @@ func refresh_people():
 
 func blocked(a: Vector3,b: Vector3) -> bool:
 	if not game.platform: return false
-	if (a.x-13.5)*(b.x-13.5)<0 and (not game.patrol.opened() or absf(a.z-game.train_z-4)>0.57): return true
+	if (a.x-13.5)*(b.x-13.5)<0 and (not game.patrol.opened() or not game.patrol.hall().in_lane(a.z-game.train_z)): return true
 	for wall in [11.15,26.0]:
-		if (a.x-wall)*(b.x-wall)<0 and absf(a.z-game.train_z-4)>2.38: return true
+		if (a.x-wall)*(b.x-wall)<0 and absf(a.z-game.train_z-4)>(3.56 if wall<12 else 2.12): return true
 	return false
 
 func separate_walkers():
@@ -152,17 +167,22 @@ func talk():
 	if p.fright>0: line="Оставь меня в покое!"
 	say(p,line,true)
 
-func punch():
+func kick():
+	punch(true)
+
+func punch(by_foot := false):
 	if game.screen.visible or game.drone or game.deck.live or game.sitting or game.greeting: return
 	if punch_time>=0:
 		queued = true
+		queued_kick = by_foot
 		return
 	if fatigue>0.92 or hearts==0: return
-	sequence = (sequence+1)%3 if game.t-previous<1.6 else 0
+	if not by_foot: chain = (chain+1)%3
+	sequence = 3 if by_foot else chain
 	punch_time = 0.0
 	hit_applied = false
 	previous = game.t
-	fatigue += 0.135
+	fatigue += 0.21 if by_foot else 0.135
 	game.audio.effect(false)
 
 func impact():
@@ -170,18 +190,18 @@ func impact():
 	var npc := target
 	var delta: Vector3 = game.eye.global_position-npc.global_position
 	delta.y = 0
-	if delta.length()>1.92 or npc.fallen>0: return
+	if delta.length()>(2.13 if sequence==3 else 1.92) or npc.fallen>0: return
 	game.audio.effect(true)
 	if OS.has_feature("mobile"): Input.vibrate_handheld(24)
 	npc.flash = 0.43
 	npc.wave = 0
-	npc.health -= [24,26,32][sequence]
+	npc.health -= [24,26,32,28][sequence]
 	npc.rotation.y = atan2(delta.x,delta.z)
 	npc.bruise.show()
 	npc.bruise.scale = Vector3.ONE*clampf((110.0-npc.health)/75.0,0.72,1.3)
 	game.add_stat("clashes",1)
 	if npc.health<=0:
-		npc.fallen = 5.0
+		npc.fallen = 1.0
 		npc.response = 0
 		npc.fright = 0
 		say(npc,"Всё, хватит!",true)
@@ -198,6 +218,7 @@ func impact():
 		game.patrol.incident = true
 		game.patrol.state = game.patrol.Phase.SECURITY if game.platform else game.patrol.Phase.NEXT_STOP
 		game.patrol.stage_time = -1.9
+		if not game.platform and not game.patrol.following: game.patrol.board_chase()
 
 func counter(npc: Person):
 	if game.eye.global_position.distance_to(npc.global_position+Vector3.UP*1.4)>2.35: return
@@ -205,47 +226,74 @@ func counter(npc: Person):
 	hearts = maxi(0,hearts-23-npc.variant%12)
 	game.audio.effect(true)
 	if hearts==0:
-		reset_time = game.t+1.85
-		game.toast("Ты проиграл. Восстанавливаешься…",2)
-		if game.platform:
-			game.patrol.state = game.patrol.Phase.POLICE
-			game.patrol.stage_time = -0.75
+		reset_time = game.t+0.52
+		queued = false
 
 func motion(dt: float):
 	fatigue = maxf(0,fatigue-dt*0.18)
 	if punch_time>=0:
 		punch_time += dt
-		if punch_time>=0.163 and not hit_applied:
+		if punch_time>=DURATIONS[sequence]*MOMENTS[sequence] and not hit_applied:
 			hit_applied = true
 			impact()
-		if punch_time>=0.417:
+		if punch_time>=DURATIONS[sequence]:
 			punch_time = -1
 			if queued:
 				queued = false
-				punch()
+				punch(queued_kick)
 	hurt = maxf(0,hurt-dt)
 	vignette.color.a = hurt*0.67
-	if hearts==0 and game.t>=reset_time: hearts = 62
+	if hearts==0 and game.t>=reset_time:
+		game.runner.lose("Ты потерял сознание")
+		return
 	if game.t-previous>6 and hearts>0 and hearts<100 and game.t>cooldown:
 		hearts += 1
 		cooldown = game.t+0.18
-	var raised: float = smoothstep(0.0,0.08,game.t-previous)*(1.0-smoothstep(1.34,1.83,game.t-previous))
+	var raised: float = smoothstep(0.0,0.092,game.t-previous)*(1.0-smoothstep(1.34,1.83,game.t-previous))
+	var phase := clampf(punch_time/DURATIONS[sequence],0.,1.)
+	var at: float = MOMENTS[sequence]
+	var drive := smoothstep(0.04,at,phase)*(1.-smoothstep(at,0.964,phase))
+	var windup := sin(PI*clampf(phase/0.26,0.,1.))
+	var lift := sin(PI*phase)
+	var twist: float = [-0.038,0.094,-0.065,0.086][sequence]*lift
+	game.eye.rotation.z += twist*0.47
+	game.eye.rotation.x += 0.024*drive-0.019*windup
+	game.eye.rotation.y += twist*0.35
+	leg.visible = sequence==3 and phase>0 and active
+	if leg.visible:
+		leg.position = Vector3(0.24-0.16*drive,-0.77+0.49*lift+0.14*drive,-0.26-0.49*drive)
+		leg.rotation = Vector3(-0.72-0.72*drive,0.24*lift,0.22+0.51*drive)
 	for i in 2:
 		var hand := arms[i]
 		hand.visible = raised>0.01 and active and not game.sitting
 		if not hand.visible: continue
 		var s := float(i*2-1)
-		var phase := clampf(punch_time/0.409,0.0,1.0)
-		var force := sin(phase*PI) if i==sequence%2 else 0.0
-		var bend := sin(phase*TAU)*force if sequence==1 else 0.0
-		var up := (force*0.155-bend*0.06) if sequence==2 else force*0.095
-		hand.pose(0.82+0.18*force,game.t)
-		hand.position = Vector3(s*(0.19-force*0.137+0.11*bend),-0.60+raised*0.427+up,-0.294-force*0.292)
-		hand.rotation = Vector3(-0.4-force*0.94,0.17*s+0.42*bend,s*(0.27+0.35*force))
+		var base := Vector3(s*(0.187+0.005*sin(game.t*2.+i)),-0.64+raised*0.462+0.007*sin(game.t*3.+i),-0.311)
+		var angle := Vector3(-0.43,0.20*s,0.31*s)
+		var moving := i==sequence%2 and sequence!=3
+		if moving:
+			base += Vector3(0.025*s,-0.042,0.046)*windup
+			match sequence:
+				0:
+					base += Vector3(0.127,0.109,-0.279)*drive
+					angle += Vector3(-0.786,-0.064,-0.54)*drive
+				1:
+					base += Vector3(0.153*lift-0.327*drive,0.137*lift,-0.217*drive)
+					angle += Vector3(-0.623,0.865,0.88)*drive
+				2:
+					base += Vector3(0.162*drive,0.173*drive-0.086*windup,-0.248*drive)
+					angle += Vector3(-0.26,-0.14,1.42)*drive
+		else:
+			base += Vector3(0.044*s,-0.029 if sequence==3 else 0.035,0.018)*lift
+			angle.z += 0.19*s*lift
+		hand.pose(0.85+drive*0.15 if moving else 0.78,game.t)
+		hand.position = base
+		hand.rotation = angle
 
 func frame(dt: float):
 	active = not (game.drone or game.greeting or game.deck.live or game.screen.visible)
 	if not active:
+		leg.hide()
 		for arm in arms: arm.hide()
 		words.hide()
 		mark.hide()
@@ -259,6 +307,7 @@ func frame(dt: float):
 	scan()
 	motion(dt)
 	var width: float = game.get_viewport().get_visible_rect().size.x
+	if game.screen.visible: return
 	if game.t>next_talk:
 		if is_instance_valid(target):
 			say(target,LINES[target.role].pick_random())

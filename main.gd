@@ -3,6 +3,7 @@ const Route = preload("res://world.gd")
 const SAVE = "user://journey.cfg"
 const Fleet = preload("res://fleet.gd")
 var console := preload("res://drive.gd").new()
+var runner := preload("res://runner.gd").new()
 var crowd := preload("res://crowd.gd").new()
 var hit_button: Button
 var speak: Button
@@ -64,6 +65,8 @@ var spring := Vector2.ZERO
 var spring_speed := Vector2.ZERO
 var last_shot := -10.0
 
+static var checkpoint := -1
+
 func _ready():
 	save.load(SAVE)
 	add_child(world)
@@ -88,9 +91,17 @@ func _ready():
 	crowd.setup(self)
 	hit_button = button("Удар",crowd.punch,ui)
 	speak = button("Говорить",crowd.talk,ui)
+	runner.setup(self)
 	layout()
 	get_viewport().size_changed.connect(layout)
 	welcome()
+	if checkpoint>=0:
+		station = checkpoint
+		checkpoint = -1
+		direction = -1 if station==2 else 1
+		train_z = -station*Route.LENGTH
+		choose_train(train_type)
+		start()
 	render_frame(0.7)
 
 func setup_rain():
@@ -196,6 +207,7 @@ func layout():
 	route_button.position = Vector2(size.x-172,72)
 	route_button.size = Vector2(115,43)
 	deck.resize()
+	runner.resize()
 	console.layout()
 	hit_button.position = Vector2(size.x-367,size.y-91)
 	hit_button.size = Vector2(102,56)
@@ -227,6 +239,7 @@ func caption(text: String, font_size := 17, tint := "ebeff2") -> Label:
 	return item
 
 func clear_page(title: String):
+	runner.hide_controls()
 	stick_vector = Vector2.ZERO
 	velocity = Vector3.ZERO
 	mobile_move = -1
@@ -255,7 +268,7 @@ func welcome():
 	clear_page("")
 	caption("V E Y R I L O Q",34)
 	caption("Станция Сосны",22,"ffd599")
-	caption("Свободная игра   /   0.7",15)
+	caption("Свободная игра   /   0.8",15)
 	button("Начать у вокзала",start,menu,true)
 	button("Поезда   •   "+Fleet.NAMES[train_type],show_trains,menu)
 	button("Быстрый старт   •   "+Fleet.NAMES[train_type if Fleet.is_field(train_type) else 2],quick_deck,menu)
@@ -316,7 +329,8 @@ func quick_deck():
 	board()
 	roof_action()
 	depart()
-	toast("Для спуска встань на светящееся стекло",4.4)
+	deck.manual_start()
+	toast("Чередуй касания рук, чтобы зарядить поле",4.4)
 
 func roof_action():
 	if deck.live:
@@ -346,7 +360,7 @@ func roof_action():
 	toast(hint+"   •   Для спуска встань на светящееся стекло",4.8)
 
 func open_phone():
-	if greeting or busy: return
+	if greeting or busy or runner.defeated or (deck.live and deck.falling): return
 	if screen.visible:
 		if page_name=="В пути": screen.hide()
 		return
@@ -393,7 +407,7 @@ func route_map():
 	for i in 3:
 		var mark := "●  " if i==station else "○  "
 		caption(mark+Route.NAMES[i])
-	caption("\nСледующая — "+Route.NAMES[station+direction]+"\nПоезд отправляется по команде.",15)
+	caption("\nСледующая — "+Route.NAMES[station+direction]+"\nПоезда уходят по расписанию.",15)
 	button("Назад",home,menu)
 
 func passes():
@@ -515,13 +529,14 @@ func _input(event):
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		runner.set_dash(false)
 		deck.release()
 		stick_vector = Vector2.ZERO
 		mobile_move = -1
 		mobile_look = -1
 
 func _unhandled_input(event):
-	if traffic.overview: return
+	if traffic.overview or runner.defeated: return
 	if silent:
 		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey:
 			silent = false
@@ -556,11 +571,13 @@ func look(delta: Vector2):
 	pitch = clampf(pitch-delta.y*0.004,-1.23,1.13)
 
 func board():
-	if platform and not traffic.overview and traffic.lane!=0 and offset.x>2.45 and offset.x<4.2 and not greeting:
+	if platform and not traffic.overview and traffic.lane!=0 and offset.x>=2.0 and offset.x<4.2 and not greeting:
 		if not traffic.boarding: choose_train(traffic.roster[0])
+	if not traffic.available(traffic.lane):
+		toast("Поезд уже уехал")
+		return
 	platform = false
-	if patrol.state!=patrol.Phase.CALM:
-		patrol.state = patrol.Phase.NEXT_STOP
+	patrol.board_chase()
 	rain.emitting = false
 	offset = Vector3(0,1.62,0)
 	velocity = Vector3.ZERO
@@ -617,9 +634,11 @@ func interact():
 		elif patrol.near_gate() and not patrol.opened(): patrol.gate()
 		elif offset.x>14.6:
 			if patrol.paid:
-				toast("Пройди по жёлтой полосе через турникет")
+				toast("Выбери любой из четырёх проходов")
 			else: patrol.cashier()
-		elif by_door(): board()
+		elif by_door():
+			if traffic.available(0): board()
+			else: traffic.open()
 		elif offset.x<=8.2:
 			offset = Vector3(3.45,1.63,0.23)
 			yaw = PI/2
@@ -668,17 +687,20 @@ func by_door() -> bool:
 	return offset.x<4.2 and absf(offset.z)<1.9
 
 func move_player(dt: float):
-	if sitting or drone or deck.live or console.in_cab: return
+	if sitting or drone or deck.live or console.in_cab:
+		runner.pace(dt,false)
+		return
 	var axes := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	axes = (axes+stick_vector).limit_length()
 	var wish := Vector3(axes.x,0,axes.y).rotated(Vector3.UP,yaw)
 	if platform and offset.x>22 and velocity.x< -1.0 and mobile_look<0:
 		pitch = lerpf(pitch,-0.027,dt*1.7)
-	velocity = velocity.move_toward(wish*(3.25 if platform else 1.85),dt*10.0)
+	var pace: float = runner.pace(dt,wish.length()>0.15)
+	velocity = velocity.move_toward(wish*pace,dt*(14.0 if runner.sprint else 12.0))
 	var next := offset+velocity*dt
 	if platform:
 		next = patrol.hall().confine(offset,next,patrol.opened())
-		if offset.x>=14.62 and offset.x<15.15 and absf(offset.z-4)<0.65 and velocity.x< -1.0 and not patrol.opened():
+		if offset.x>14.60 and offset.x<15.18 and patrol.hall().in_lane(offset.z) and velocity.x< -1.0 and not patrol.opened():
 			patrol.gate()
 			return
 	else:
@@ -687,7 +709,8 @@ func move_player(dt: float):
 	var old := offset
 	offset = next
 	if platform: patrol.position_changed(old)
-	distance_walked += velocity.length()*dt
+	distance_walked += offset.distance_to(old)
+	runner.footsteps(offset.distance_to(old))
 
 func travel(dt: float):
 	var start_z := train_z
@@ -711,6 +734,7 @@ func integrate_train(dt: float):
 func arrive():
 	if drone: land()
 	station += direction
+	traffic.restart()
 	if station==2 or station==0: direction *= -1
 	driving = false
 	speed = 0
@@ -730,17 +754,17 @@ func arrive():
 	patrol.arrived()
 
 func render_frame(dt: float):
-	world.lifting = deck.live and deck.portal_open>0.15
+	world.lifting = (deck.live and deck.portal_open>0.15) or (patrol.following and patrol.altitude>0.01 and patrol.altitude<deck.DECK-0.01)
 	world.burst = deck.crystal_burst if deck.live else 0.0
 	world.facing = direction
 	world.local_z = offset.z*direction
 	world.cab_view = console.in_cab or (not platform and not drone and not deck.live and offset.z*direction< -25.0)
 	world.remote_open = console.doors_open
+	world.tick(t,dt,train_z,(not driving and traffic.available(traffic.lane)) or (console.doors_open and Fleet.is_field(train_type)))
 	traffic.movement(t,dt)
-	world.tick(t,dt,train_z,not driving or (console.doors_open and Fleet.is_field(train_type)))
-	world.step_world(t,dt,station,offset,patrol.opened())
+	world.step_world(t,dt,station,offset,patrol.opened(),platform)
 	var v := speed/25.0
-	var bob := sin(distance_walked*8.6)*velocity.length()*0.009
+	var bob := sin(distance_walked*(3.57 if runner.sprint else 5.57))*velocity.length()*0.0065
 	var target := Vector2(sin(train_z*0.14)*0.028,0.008*sin(train_z*0.49))*v
 	var step := minf(0.033,dt)
 	spring_speed += ((target-spring)*134-spring_speed*15)*step
@@ -754,6 +778,9 @@ func render_frame(dt: float):
 		var walking := stick_vector.rotated(-yaw) if deck.lift>=1.0 and not screen.visible else Vector2.ZERO
 		deck.step(dt,t,speed,walking,eye,train_z,yaw,pitch,screen.visible)
 		eye.position.x += world.train.position.x
+		if deck.fall_time>=1.0:
+			runner.lose("Персонаж погиб при срыве")
+			return
 		if deck.slip>=1: roof_action()
 	elif drone:
 		fly(dt)
@@ -798,7 +825,8 @@ func render_frame(dt: float):
 		elif patrol.near_gate() and not patrol.opened(): act.text = "Турникет"
 		elif offset.x>14.6: act.text = "К платформе" if patrol.paid else "Билеты"
 		elif offset.x>8.2: act.text = "К платформе"
-		else: act.text = "Войти в вагон" if by_door() else "К дверям"
+		elif by_door(): act.text = "Войти в вагон" if traffic.available(0) else "Выбрать другой"
+		else: act.text = "К дверям"
 		alt.text = "Маршрут" if offset.x>12 else "Обзор путей"
 		rain.emitting = sky_mode==2 and offset.x>27.5
 	elif driving:
@@ -811,7 +839,9 @@ func render_frame(dt: float):
 	note.visible = t<until
 	console.step(dt)
 	crowd.frame(dt)
+	if screen.visible: return
 	hit_button.visible = crowd.active and not sitting and not console.operator
+	runner.refresh()
 	speak.visible = crowd.active and is_instance_valid(crowd.target) and not console.operator and not sitting and not console.in_cab
 
 func _process(dt: float):
@@ -819,12 +849,18 @@ func _process(dt: float):
 	held_phone.update_rig(dt)
 	if traffic.overview:
 		t += dt
+		traffic.schedule(dt)
+		world.tick(t,dt,train_z,traffic.available(traffic.lane))
 		traffic.movement(t,dt)
-		world.tick(t,dt,train_z,true)
-		world.step_world(t,dt,station,offset,patrol.opened())
+		world.step_world(t,dt,station,offset,patrol.opened(),platform)
 		return
 	if not greeting and screen.visible:
 		if console.dashboard and page_name=="В пути":
+			if not driving:
+				traffic.schedule(dt)
+				if not driving:
+					t += dt
+					render_frame(dt)
 			if driving:
 				t += dt
 				travel(dt)
@@ -836,7 +872,8 @@ func _process(dt: float):
 		return
 	t += dt
 	if not greeting:
+		traffic.schedule(dt)
 		move_player(dt)
 		if driving: travel(dt)
 		if not screen.visible: patrol.step(dt)
-	render_frame(dt)
+	if not runner.defeated: render_frame(dt)

@@ -13,9 +13,22 @@ var show_until := 0.0
 var escort := false
 var walks := []
 var stage_time := 0.0
+var distant := 0.
+var following := false
+var pursuit_time := 0.
+var guide: Node3D
+var follower: Node3D
+var altitude := 0.
+var vehicle_z := 0.
+var tag_time := 0.
+var deck_call := false
 
 func setup(scene):
 	game = scene
+	guide = Node3D.new()
+	game.world.add_child(guide)
+	follower = game.world.person(guide,8,3)
+	guide.hide()
 	for hall in game.world.stations:
 		var homes := []
 		for npc in hall.crew: homes.append(npc.position)
@@ -25,7 +38,7 @@ func hall():
 	return game.world.stations[game.station]
 
 func near_gate() -> bool:
-	return absf(game.offset.x-13.5)<3.35 and absf(game.offset.z-4)<2.16
+	return absf(game.offset.x-13.5)<3.35 and hall().in_lane(game.offset.z)
 
 func near_desk() -> bool:
 	return game.offset.x>16.5 and game.offset.x<23.85 and game.offset.z>6.04
@@ -125,6 +138,7 @@ func breach():
 	game.audio.note(0.65)
 
 func advance(next: int):
+	distant = 0.0
 	state = next
 	stage_time = 0
 	game.screen.hide()
@@ -182,6 +196,7 @@ func resolve(at_office: bool):
 	game.toast("В отделе оформили долг" if at_office else "Штраф оплачен",4.0)
 
 func arrived():
+	end_pursuit()
 	inside = true
 	paid = false
 	passed = false
@@ -200,8 +215,71 @@ func position_changed(old: Vector3):
 		inside = false
 		show_until = game.t+2.3
 
+func end_pursuit():
+	guide.hide()
+	following = false
+	distant = 0.
+	pursuit_time = 0.
+	deck_call = false
+	tag_time = 0.
+	altitude = 0.
+
+func escape():
+	end_pursuit()
+	state = Phase.CALM
+	incident = false
+	stage_time = 0.
+	game.toast("Погоня закончилась")
+	game.audio.note(1.33)
+
+func board_chase():
+	if state==Phase.CALM: return
+	if state in [Phase.SECURITY,Phase.POLICE] or incident:
+		following = true
+		pursuit_time = 0.
+		vehicle_z = 8.*game.direction
+		distant = 0.
+		altitude = 0.
+		game.toast("Патруль вошёл в вагон",2.5)
+	state = Phase.NEXT_STOP
+
+func pursue_train(dt: float):
+	if not following: return
+	pursuit_time += dt
+	if pursuit_time<1.6: return
+	var on_roof: bool = game.deck.live
+	if on_roof and not deck_call:
+		deck_call = true
+		game.toast("Патруль поднимается на магнитном поле",2.5)
+	elif not on_roof: deck_call = false
+	var height: float = game.deck.DECK if on_roof else 0.
+	var player_z: float = game.deck.position_xz.y if on_roof else game.offset.z
+	var climbing := absf(height-altitude)>0.01
+	var target_z := 0. if climbing else player_z
+	var gap := absf(vehicle_z-target_z)
+	var pace := 1.28 if altitude>1. else 2.37
+	if gap>0.15: vehicle_z = move_toward(vehicle_z,target_z,pace*dt)
+	if gap<0.24 and climbing:
+		altitude = move_toward(altitude,height,dt*1.72)
+		if height>0: game.world.lifting = true
+	guide.show()
+	guide.position = Vector3(game.world.train.position.x,altitude,game.train_z+vehicle_z)
+	follower.rotation.y = lerp_angle(follower.rotation.y,0 if target_z>vehicle_z else PI,minf(1,dt*7))
+	follower.pose(dt,pace if gap>0.16 else 0.)
+	var dx: float = game.deck.position_xz.x if on_roof else game.offset.x
+	var range_to_player := Vector2(vehicle_z-player_z,dx).length()
+	var close: bool = not climbing and range_to_player<1.22 and not game.deck.falling
+	tag_time = tag_time+dt if close else 0.
+	distant = distant+dt if range_to_player>10.2 else 0.
+	if tag_time>0.62:
+		game.runner.lose("Патруль догнал тебя")
+	elif distant>2.65: escape()
+
 func step(dt: float):
-	if not game.platform: return
+	if not game.platform:
+		pursue_train(dt)
+		return
+	if following: end_pursuit()
 	if state==Phase.NEXT_STOP: advance(Phase.POLICE)
 	var focus: Vector3 = game.offset-Vector3.UP*game.offset.y
 	stage_time += dt
@@ -213,8 +291,20 @@ func step(dt: float):
 		elif i==2: destination.x += 1.7*sin(game.t*0.49)
 		var dist: float = actor.position.distance_to(destination)
 		var wait_time: float = [1.32,2.7,1.3][i]
-		if actor.fallen>0: continue
-		if track and dist<1.56 and stage_time>wait_time:
+		if actor.fallen>0:
+			if track:
+				if state==Phase.POLICE: escape()
+				else: advance(Phase.POLICE)
+			continue
+		if track:
+			distant = distant+dt if dist>10.0 and stage_time>0 else 0.
+			if distant>2.65:
+				escape()
+				return
+			if state==Phase.SECURITY and stage_time>4.5:
+				advance(Phase.POLICE)
+				return
+		if track and dist<1.56 and stage_time>wait_time and not (game.runner.sprint and dist>0.94):
 			if game.drone: game.land()
 			game.silent = false
 			game.ui.show()
@@ -228,7 +318,7 @@ func step(dt: float):
 				path.z = 4
 		var delta: Vector3 = path-actor.position
 		var pace: float = [2.65,3.8,4.0][i] if track else 0.92
-		if dist>(1.32 if track else 0.11) and delta.length()>0.01:
+		if dist>(0.78 if track else 0.11) and delta.length()>0.01:
 			actor.position = actor.position.move_toward(path,dt*pace)
 			actor.rotation.y = lerp_angle(actor.rotation.y,atan2(delta.x,delta.z),minf(1,dt*9))
 			actor.pose(dt,pace)

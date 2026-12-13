@@ -29,7 +29,7 @@ const LIGHT = "ffefcc"
 const GLASS = "274359"
 const TIMBER = "995939"
 const NAMES = ["Сосны","Речная","Озёрная"]
-const LENGTH = 720.0
+const LENGTH = 1440.0
 const SPOTS = ["Часовая башня","Белый парус","Ветряки","Маяк"]
 const LOCATIONS = [Vector3(32,13,-170),Vector3(-29,4,-497),Vector3(48,21,-918),Vector3(-34,13,-1260)]
 var rng := RandomNumberGenerator.new()
@@ -199,7 +199,7 @@ func setup():
 	add_child(sun)
 	weather(0)
 	add_child(overhead)
-	for section in range(-1,11):
+	for section in range(-1,21):
 		landscape(section)
 	for i in 3: platform(i)
 	landmarks()
@@ -230,14 +230,15 @@ func set_train(kind: int):
 	merge(train)
 	for hall in stations: hall.update_board("Озёрная",Fleet.NAMES[model],34)
 
-func step_world(t: float,dt: float,here: int,viewer: Vector3,opened: bool):
+func step_world(t: float,dt: float,here: int,viewer: Vector3,opened: bool,on_platform: bool):
+	var focus := -here*LENGTH if on_platform else train.position.z
 	if is_instance_valid(portal): portal.progress(burst)
 	for panel in hatch:
 		panel[0].position.x = move_toward(panel[0].position.x,panel[1]*(1.415 if lifting else 0.417),4.8*dt)
 	for index in stations.size():
 		var hall = stations[index]
-		hall.active = index==here and absf(train.position.z+index*LENGTH)<76
-		hall.visible = absf(train.position.z+index*LENGTH)<300
+		hall.active = index==here and absf(focus+index*LENGTH)<76
+		hall.visible = absf(focus+index*LENGTH)<300
 		hall.animate(t,dt,viewer,opened)
 	for rider in seat_people: rider.pose(dt,0)
 	driver.pose(dt,0)
@@ -248,6 +249,9 @@ func step_world(t: float,dt: float,here: int,viewer: Vector3,opened: bool):
 	for shell in get_tree().get_nodes_in_group("forward_shell"): shell.visible = not cab_view
 	for j in riders.size():
 		var human: Person = riders[j]
+		if human.fallen>0:
+			human.pose(dt,0)
+			continue
 		var phase := fposmod(t*0.76+j*4.12,12)
 		human.position = Vector3(0.308*(-1 if j%2 else 1),0,-24.0+9.4*j+absf(phase-6)-3.0)
 		human.rotation.y = lerp_angle(human.rotation.y,PI if phase<6 else 0.0,dt*4.8)
@@ -304,7 +308,7 @@ func house(x: float,z: float):
 
 func landscape(k: int):
 	var z := -144.0*k
-	var river := k==3 or k==9
+	var river := k in [3,9,13,18]
 	piece(Vector3(-11.15,-1.37,z),Vector3(26.77,0.48,144),"898378")
 	for side in [-1,1]:
 		for i in 4:
@@ -325,24 +329,24 @@ func landscape(k: int):
 				piece(Vector3(side*rng.randf_range(8,78),-1.932,z+rng.randf_range(-72,72)),Vector3(0.12,0.02,rng.randf_range(0.3,3.8)),"a3bdc1")
 		else:
 			var outer := 24.85 if side<0 else 7.4
-			if k in [0,5,10]:
+			if k in [0,10,20]:
 				for j in 3: house(side*rng.randf_range(87,116),z+j*39-43)
 			for j in 39:
 				var pz := z+rng.randf_range(-72,72)
 				var setback := 8.6 if side>0 else 2.7
-				if absf(pz+170)>13 and absf(pz+918)>16 and (side<0 or absf(wrapf(pz,-360.0,360.0))>18):
+				if absf(pz+170)>13 and absf(pz+918)>16 and (side<0 or absf(wrapf(pz,-720.0,720.0))>18):
 					tree(side*(outer+setback+rng.randf_range(0,34)),pz)
 			for j in 23:
 				var bush := Vector3(side*(outer+rng.randf_range(0.6,4.8)),-0.94,z-69+j*6.2)
-				if side<0 or absf(wrapf(bush.z,-360.0,360.0))>39:
+				if side<0 or absf(wrapf(bush.z,-720.0,720.0))>39:
 					piece(bush,Vector3(2.82,2.28,6.45),"476840" if j%2 else "688345",1)
 			for j in 9:
 				var p := Vector3(side*(outer+6.6),-1.5,z-65+16*j)
-				if side>0 and absf(wrapf(p.z,-360.0,360.0))<22: continue
+				if side>0 and absf(wrapf(p.z,-720.0,720.0))<22: continue
 				piece(p+Vector3.UP*0.51,Vector3(0.14,1.72,0.163),TIMBER)
 				for u in [0.42,0.89]:
 					piece(p+Vector3.UP*u,Vector3(0.116,0.096,16.0),"766b5b")
-		if k in [1,2,4,6,7,8,11]:
+		if k in [1,2,4,5,6,7,8,11,12,14,15,16,17,19]:
 			for j in 5:
 				var peak := Vector3(side*rng.randf_range(93,143),-10,z-68+j*34)
 				piece(peak,Vector3(88,rng.randf_range(37,71),107),"465e52",1)
@@ -390,12 +394,15 @@ func platform(id: int):
 			piece(Vector3(2.42,0.017,z+j+0.25*i),Vector3(0.39,0.02,0.214),"f4bc4c")
 	for i in 7: piece(Vector3(3+i*1.25,0.012,z),Vector3(0.014,0.004,73),"6a6561")
 	piece(Vector3(2.03,0.021,z),Vector3(0.095,0.01,73),WHITE)
+	for s in [-1,1]:
+		for i in 6: piece(Vector3(2.4+i*1.72,0.61,z+s*36.22),Vector3(0.078,1.22,0.078),STEEL)
+		for y in [0.24,0.78,1.18]: piece(Vector3(6.7,y,z+s*36.22),Vector3(8.7,0.064,0.055),INK)
 	for i in range(-12,13):
-		if absf(i*3-4)<3: continue
+		if absf(i*3-4)<3.85: continue
 		piece(Vector3(11.04,0.65,z+i*3),Vector3(0.07,1.35,0.07),STEEL)
 	for j in 5:
 		for side in [-1,1]:
-			var limit: float = 4+side*2.85
+			var limit: float = 4+side*3.82
 			var width: float = 36-side*limit
 			piece(Vector3(11.04,0.22+0.24*j,z+limit+side*width/2),Vector3(0.05,0.045,width),INK)
 	piece(Vector3(6.85,4.87,z-4),Vector3(9.5,0.21,39),INK)
@@ -550,6 +557,9 @@ func tick(t: float, dt: float, z: float, open: bool):
 		var human: Person = data[0]
 		human.visible = absf(data[1]-z)<85
 		if not human.visible: continue
+		if human.fallen>0:
+			human.pose(dt,0)
+			continue
 		var phase: float = fposmod(t*data[3]+data[4],112)
 		var swing := sin(phase*4.4)
 		human.position = Vector3(data[2],0.004-absf(swing)*0.02,data[1]+absf(phase-56)-28)

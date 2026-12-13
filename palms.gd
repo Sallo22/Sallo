@@ -58,6 +58,17 @@ func build(side: int):
 		var x := (-0.0345+0.02155*i)*side
 		f.oval(Vector3(x*0.63,0.053,0.0158),Vector3(0.0039,0.029,0.0038),"d69976",Vector3(-0.086,0,-x*10.0))
 		f.oval(Vector3(x,0.079-0.003*i,0.008),Vector3(0.0105,0.012,0.0087),"dfa07e",Vector3.ZERO,14)
+	# Fabric seams, knuckle padding and a contrasting wrist tab.
+	f.shape(Vector3.ZERO,[[-0.028,0.037,0.036],[-0.012,0.041,0.035],[0.002,0.041,0.031],[0.028,0.046,0.028],[0.052,0.048,0.026],[0.069,0.047,0.024],[0.078,0.046,0.022],[0.082,0.044,0.019]],"252d38",Vector3.ZERO,28,0.70)
+	f.oval(Vector3(-0.033*side,0.031,-0.007),Vector3(0.023,0.036,0.024),"222934",Vector3(0,0,0.31*side),18)
+	for i in 4:
+		var x := (-0.033+0.0215*i)*side
+		f.oval(Vector3(x,0.067-0.002*i,0.02),Vector3(0.0097,0.016,0.007),"434c57",Vector3(0.08,0,-0.04*i),16)
+		f.oval(Vector3(x,0.063-0.002*i,0.026),Vector3(0.0065,0.0015,0.001),"222a34",Vector3.ZERO,12)
+	f.shape(Vector3.ZERO,[[-0.019,0.043,0.037],[-0.012,0.045,0.037],[0.002,0.044,0.034],[0.006,0.042,0.034]],"0d161c",Vector3.ZERO,24)
+	f.shape(Vector3.ZERO,[[-0.009,0.045,0.0375],[-0.005,0.045,0.0375]],"d98246",Vector3.ZERO,24)
+	for i in 6:
+		f.oval(Vector3((0.028-i*0.009)*side,0.023+i*0.003,0.028),Vector3(0.0032,0.0007,0.001),"969185",Vector3(0.,0.,-side*0.29))
 	wrist = mesh_node(self,f)
 	for i in 4:
 		var m: float = [1.0,1.053,1.0,0.83][i]

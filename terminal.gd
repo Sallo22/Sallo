@@ -30,6 +30,8 @@ func build(route,index: int,hue: String):
 	# Forecourt and concourse share a floor so the player can walk through.
 	box(22, -0.8,4,22,1.58,22,"99928b")
 	furnishing()
+	for y in [0.26,0.78,1.21]: box(32.4,y,4,0.06,0.052,13.4,NAVY)
+	for i in 8: box(32.4,0.615,-2.62+1.89*i,0.08,1.23,0.08,METAL)
 	for s in [-1,1]:
 		var z: float = 4.0+s*9.0
 		box(18.5,2.4,z,15.2,4.8,0.24,"315064")
@@ -37,7 +39,7 @@ func build(route,index: int,hue: String):
 		for j in 8:
 			box(11.25+2*j,2.5,z,0.13,5,0.45,METAL)
 		for x in [11.15,25.9]:
-			var width := 6.05 if x<12 else 6.6
+			var width := 5.16 if x<12 else 6.6
 			var center: float = 4+s*(9-width*0.5)
 			box(x,2.44,center,0.20,4.88,width,"304f62")
 			box(x,0.43,center,0.32,0.86,width,PANEL)
@@ -112,8 +114,8 @@ func build(route,index: int,hue: String):
 			w.mobile(barrier,Vector3(0,0.27,-0.554),Vector3(0.09,0.052,1.13),PANEL)
 			paddles.append(barrier)
 	for s in [-1,1]:
-		box(13.45,0.76,4+s*6.92,0.2,1.51,4.38,METAL)
-		box(13.45,1.56,4+s*6.92,0.26,0.08,4.38,NAVY)
+		box(13.45,0.76,4+s*6.48,0.2,1.51,5.04,METAL)
+		box(13.45,1.56,4+s*6.48,0.26,0.08,5.04,NAVY)
 	for i in 17:
 		for j in [-1,0,1]:
 			box(14.68+i*0.58,0.016,LANE+j*0.086,0.551,0.015,0.063,"d59634")
@@ -166,10 +168,13 @@ func animate(t: float,dt: float,visitor: Vector3,opened: bool):
 	for d in entrance:
 		d[0].position.z = move_toward(d[0].position.z,4+d[1]*(3.2 if near_exit else 1.14),dt*2.9)
 	for i in paddles.size():
-		var passage: bool = opened if i==2 else sin(t*1.4+i*2.1)>0.15
+		var passage: bool = opened or (i!=2 and sin(t*1.4+i*2.1)>0.15)
 		paddles[i].rotation.y = move_toward(paddles[i].rotation.y,1.47 if passage else 0.0,dt*4.75)
 	for i in public_flow.size():
 		var npc = public_flow[i]
+		if npc.fallen>0:
+			npc.pose(dt,0)
+			continue
 		var phase := fposmod(t*(1.13+(i%3)*0.32)+(i/3)*6.12+i%3,31.0)
 		var x := 10.77+absf(phase-15.5)
 		var lane: float = [2.42,5.58,0.84][i%3]
@@ -181,7 +186,7 @@ func animate(t: float,dt: float,visitor: Vector3,opened: bool):
 		elif i%3==2:
 			lane -= 1.04*smoothstep(14.38,16.3,x)*(1.0-smoothstep(20.3,24.38,x))
 		if x>23.44: lane = lerpf(lane,LANE+(lane-LANE)*0.55,smoothstep(23.44,25.78,x))
-		if x<12.5 and i%3==2: lane += 1.68*(12.5-x)/1.77
+		if x<12.5 and i%3==2: lane += 0.21*(12.5-x)/1.77
 		npc.position = Vector3(x,0,lane)
 		if npc.wave<=0 and npc.response<=0 and npc.fallen<=0:
 			npc.rotation.y = lerp_angle(npc.rotation.y,PI/2 if phase>15.5 else -PI/2,minf(1,dt*7))
@@ -202,29 +207,39 @@ func animate(t: float,dt: float,visitor: Vector3,opened: bool):
 			paddles[[1,3,0][i%3]].rotation.y = 1.52
 	for npc in crew: npc.pose(dt,0)
 
+const LANES = [0.84,2.42,4.0,5.58]
+
+func nearest(z: float) -> float:
+	return LANES[clampi(roundi((z-0.84)/1.58),0,3)]
+
+func in_lane(z: float) -> bool:
+	return absf(z-nearest(z))<=0.52
+
 func confine(old: Vector3,proposed: Vector3,gate_open: bool) -> Vector3:
 	var p := proposed
-	p.x = clampf(p.x,2.45,31.8)
-	if old.x<8.16 and p.x>8.16 and absf(p.z-LANE)>2.38: p.x = 8.16
-	if p.x<8.17:
-		p.z = clampf(p.z,-35.7,35.7)
-	elif p.x<11.63 or (p.x>=25.4 and p.x<=26.6):
-		p.z = clampf(p.z,LANE-2.18,LANE+2.18)
-	elif p.x>26.6:
-		p.z = clampf(p.z,-1.95,9.95)
+	p.x = clampf(p.x,2.07,32.06)
+	for door in [11.1,25.9]:
+		var radius := 3.56 if door<12 else 2.12
+		if absf(p.x-door)<0.385:
+			if absf(old.z-LANE)>radius:
+				p.x = old.x
+			else:
+				p.z = clampf(p.z,LANE-radius,LANE+radius)
+	if p.x<11.1:
+		p.z = clampf(p.z,-35.92,35.92)
+	elif p.x>25.9:
+		p.z = clampf(p.z,-2.24,10.24)
 	else:
-		p.z = clampf(p.z,-4.06,12.24)
+		p.z = clampf(p.z,-4.58,12.58)
 		if p.x>13.79 and p.x<17.16 and p.z< -1.72: p.z = -1.72
 		if p.x>17.15 and p.x<23.5 and p.z>8.12: p.z = 8.12
 		if p.x>23.92 and (absf(p.z+2)<1.58 or absf(p.z-10)<1.58): p.x = 23.92
-	if (absf(p.x-11.15)<0.56 or absf(p.x-26)<0.62) and absf(old.z-LANE)>2.18:
-		p.x = old.x
-		p.z = old.z+clampf(proposed.z-old.z,-0.15,0.15)
 	if absf(p.x-GATE)<1.12:
-		if absf(old.z-LANE)>0.51 or not gate_open:
+		if not in_lane(old.z) or not gate_open:
 			p.x = GATE+(1.12 if old.x>GATE else -1.12)
 		else:
-			p.z = clampf(p.z,LANE-0.5,LANE+0.5)
+			var lane := nearest(old.z)
+			p.z = clampf(p.z,lane-0.515,lane+0.515)
 	return p
 
 func furnishing():

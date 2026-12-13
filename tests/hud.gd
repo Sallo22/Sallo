@@ -38,7 +38,7 @@ func test():
 	frames(2)
 	g.interact()
 	for i in 4: g.console.faster()
-	frames(265)
+	frames(355)
 	check("cab")
 	g.console.exit_cab()
 	g.console.set_operator(false)

@@ -16,8 +16,8 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           engine="$RUNNER_TEMP/Godot_v4.4.1-stable_linux.x86_64"
           "$engine" --headless --import
-          for test in phone hud yard; do
-            XDG_DATA_HOME="$RUNNER_TEMP/test-$test" timeout 35 "$engine" --headless --script "res://tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
+          for test in phone hud yard sandbox; do
+            XDG_DATA_HOME="$RUNNER_TEMP/test-$test" timeout 80 "$engine" --headless --script "res://tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
             grep -i '^pass' "$RUNNER_TEMP/$test.log"
             if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/$test.log"; then exit 1; fi
           done
@@ -80,5 +80,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "veyriloq-0.7.$GITHUB_RUN_NUMBER" Veyriloq.ipa *.jpg --target "$GITHUB_SHA" --title "Veyriloq 0.7.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
-          gh release view "veyriloq-0.7.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'
+          gh release create "veyriloq-0.8.$GITHUB_RUN_NUMBER" Veyriloq.ipa *.jpg --target "$GITHUB_SHA" --title "Veyriloq 0.8.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
+          gh release view "veyriloq-0.8.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'

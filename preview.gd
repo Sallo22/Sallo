@@ -35,6 +35,10 @@ func capture():
 	game.crowd.punch()
 	game.crowd.punch_time = 0.125
 	await frame("motion")
+	game.crowd.punch_time = -1
+	game.crowd.kick()
+	game.crowd.punch_time = 0.256
+	await frame("boot")
 	game.patrol.state = 0
 	game.patrol.incident = false
 	game.crowd.subtitle_end = 0
@@ -50,7 +54,12 @@ func capture():
 	game.traffic.open()
 	await frame("yard")
 	game.traffic.close()
-	game.board()
+	game.offset = Vector3(3.36,1.63,0)
+	game.runner.ascend()
+	game.deck.highlight(0,true)
+	for j in 5: game._process(.03)
+	await frame("field")
+	game.roof_action()
 	game.t = 9.0
 	await frame("salon")
 	game.console.toggle()
@@ -81,12 +90,17 @@ func capture():
 	game.depart()
 	game.deck.highlight(0,true)
 	game.deck.highlight(1,true)
-	for j in 405: game._process(0.05)
+	for j in 715: game._process(0.05)
 	assert(absf(game.console.odometer-absf(game.train_z))<0.05)
 	assert(game.console.ride_time>20.2)
 	game.deck.highlight(1,false)
 	game.pitch = -0.31
 	await frame("roof")
+	game.runner.toggle_low()
+	for j in 15: game._process(.03)
+	await frame("prone")
+	game.runner.toggle_low()
+	for j in 15: game._process(.03)
 	game.open_phone()
 	for j in 14: game._process(.03)
 	await frame("speed")

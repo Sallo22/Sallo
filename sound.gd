@@ -112,3 +112,44 @@ func effect(impact: bool):
 	var player := contact if impact else swish
 	player.pitch_scale = randf_range(0.88,1.13)
 	player.play()
+
+var heel: AudioStreamPlayer
+var breath: AudioStreamPlayer
+func transient(air: bool) -> AudioStreamPlayer:
+	var source := AudioStreamPlayer.new()
+	var wave := AudioStreamWAV.new()
+	wave.mix_rate = 22050
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	var n := 17640 if air else 4851
+	var data := PackedByteArray()
+	data.resize(n*2)
+	var dark := 0.
+	var bright := 0.
+	for i in n:
+		var t := float(i)/22050.
+		var r := randf_range(-1.,1.)
+		dark = lerpf(dark,r,0.07)
+		bright = lerpf(bright,r,0.29)
+		var v := ((bright-dark)*0.43+dark)*pow(sin(PI*i/n),1.75)
+		if not air:
+			var hit := sin(TAU*t*(121.-235.*t))*exp(-37.*t)
+			v = 0.54*hit+bright*0.77*exp(-43.*t)+dark*0.95*exp(-48.*absf(t-0.055))
+		data.encode_s16(i*2,int(clampf(v,-1.,1.)*28400))
+	wave.data = data
+	source.stream = wave
+	add_child(source)
+	return source
+
+func footfall(fast: bool,outside: bool):
+	if DisplayServer.get_name()=="headless": return
+	if heel==null: heel = transient(false)
+	heel.pitch_scale = randf_range(0.91,1.05)*(1.07 if outside else 0.78)
+	heel.volume_db = -10.0 if fast else -17.5
+	heel.play()
+
+func breathe(energy: float):
+	if DisplayServer.get_name()=="headless": return
+	if breath==null: breath = transient(true)
+	breath.pitch_scale = randf_range(0.88,1.04)
+	breath.volume_db = -14.-energy*0.22
+	breath.play()

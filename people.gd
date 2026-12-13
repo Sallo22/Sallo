@@ -29,6 +29,7 @@ var flash := 0.0
 var fright := 0.0
 var response := 0.0
 var fallen := 0.0
+var notice := 0.0
 var chat_left := 0.0
 var stagger := Vector3.ZERO
 var anchor := Vector3.ZERO
@@ -229,12 +230,12 @@ func pose(dt: float, pace: float):
 	jaw.scale.y = 1+absf(sin(chat_left*17))*3.8 if chat_left>0 else 1.0
 	torso.rotation.x = -flash*0.94
 	if fallen>0:
-		fallen = maxf(0,fallen-dt)
-		rotation.x = lerpf(rotation.x,-1.47 if fallen>0.6 else 0.0,minf(dt*8,1))
-		if fallen<=0.01:
-			health = 100
-			bruise.hide()
-			rotation.x = 0
+		pace = 0.0
+		if seated:
+			torso.rotation.x = 0.91
+			torso.rotation.z = 0.36
+		else:
+			rotation.x = lerpf(rotation.x,-1.44,minf(dt*6.8,1))
 	else: rotation.x = move_toward(rotation.x,0,dt*4)
 	shadow.visible = not seated
 	var stride := minf(1.0,pace*0.93)
@@ -267,6 +268,13 @@ func pose(dt: float, pace: float):
 		elbows[1].rotation.x = -1.35
 
 func react(dt: float,game):
+	if fallen>0:
+		if not seated: position.y = 0.045
+		return
+	if notice>0.0:
+		notice -= dt
+		var point: Vector3 = game.eye.global_position-global_position
+		head.rotation.y = clampf(wrapf(atan2(point.x,point.z)-global_rotation.y,-PI,PI),-0.84,0.84)*smoothstep(0.,0.4,notice)
 	if response>0:
 		var before := response
 		response = maxf(response-dt,0)
