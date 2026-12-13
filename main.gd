@@ -1,539 +1,559 @@
 extends Node3D
-
-const World = preload("res://world.gd")
-const SAVE = "user://profile.cfg"
-var world := World.new()
-var camera := Camera3D.new()
+const Route = preload("res://world.gd")
+const SAVE = "user://journey.cfg"
+const DURATION = 56.0
+const SPOT_RANGE = 125.0
+var world := Route.new()
+var audio := preload("res://sound.gd").new()
+var eye := Camera3D.new()
 var ui := CanvasLayer.new()
 var hud := Label.new()
-var hint := Label.new()
-var action: Button
-var mobile: Button
-var keys := []
-var pad := Label.new()
-var panel := PanelContainer.new()
+var note := Label.new()
+var act: Button
+var alt: Button
+var phone: Button
+var shot: Button
+var stick := Control.new()
+var knob := Panel.new()
+var screen := PanelContainer.new()
 var menu := VBoxContainer.new()
-var profile := ConfigFile.new()
-var audio := preload("res://sound.gd").new()
-var events := []
-var playback := false
-var playback_time := 0.0
-var night := false
-var clock := 0.0
+var photo := TextureRect.new()
+var rain := CPUParticles3D.new()
+var save := ConfigFile.new()
+var platform := true
+var sitting := false
+var driving := false
 var station := 0
-var ride := false
+var direction := 1
 var elapsed := 0.0
-var score := 0
-var rival := 0
-var streak := 0
-var beat := 0
-var target := 0
-var resolved := false
-var yaw := 0.55
-var pitch := 0.0
-var player := Vector3(6,1.67,4)
-var stick := Vector2.ZERO
-var move_id := -1
-var look_id := -1
-var origin := Vector2.ZERO
-var notice := ""
-var expires := 0.0
-var recorded := false
-var flash := 0.0
+var t := 0.0
+var train_z := 0.0
+var speed := 0.0
+var distance_walked := 0.0
+var offset := Vector3(5.35,1.63,16)
+var velocity := Vector3.ZERO
+var yaw := 0.39
+var pitch := -0.07
+var mobile_move := -1
+var mobile_look := -1
+var drag_anchor := Vector2.ZERO
+var stick_vector := Vector2.ZERO
+var greeting := true
+var silent := false
+var busy := false
+var until := 0.0
+var sky_mode := 0
 var contact := -1
+var page_name := ""
+var seated_side := 1
+var challenge := false
+var challenge_count := 0
+var found := {}
+var last_shot := -10.0
 
 func _ready():
-	if profile.load(SAVE)!=OK: profile.clear()
-	add_child(audio)
+	save.load(SAVE)
 	add_child(world)
-	add_child(camera)
-	camera.fov = 77
-	world.construct(camera)
+	add_child(audio)
+	add_child(eye)
+	world.setup()
+	eye.far = 370
+	eye.near = 0.045
+	eye.fov = 70
+	setup_rain()
+	sky_mode = int(save.get_value("trip","sky",0))
+	set_sky(sky_mode)
 	add_child(ui)
 	setup_ui()
 	layout()
 	get_viewport().size_changed.connect(layout)
-	launch_screen()
+	welcome()
+	render_frame(0.7)
 
-var at_start := true
+func setup_rain():
+	eye.add_child(rain)
+	rain.amount = 1400
+	rain.lifetime = 0.72
+	rain.local_coords = false
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(11,1,11)
+	rain.position = Vector3(0,5,-4)
+	rain.direction = Vector3(0,-1,0)
+	rain.spread = 4
+	rain.initial_velocity_min = 10
+	rain.initial_velocity_max = 14
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.007,0.125,0.007)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("c2d4eb77")
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drop.material = mat
+	rain.mesh = drop
 
-func launch_screen():
-	camera.position = Vector3(7,1.8,5.4)
-	camera.rotation.y = 0.72
-	world.animate(0,0,true)
-	for control in [mobile,hud,pad,action,hint,keys[0],keys[1],world.hands[0],world.hands[1]]:
-		control.hide()
-	page("СОСНЫ    ━━━    ОЗЁРНАЯ")
-	var title := Label.new()
-	title.text = "VEYRILOQ"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size",48)
-	title.add_theme_color_override("font_color",Color("64efca"))
-	menu.add_child(title)
-	menu.move_child(title,0)
-	var space := Control.new()
-	space.custom_minimum_size.y = 30
-	menu.add_child(space)
-	var start := button("На платформу",begin,menu)
-	start.custom_minimum_size.y = 64
-	start.add_theme_stylebox_override("normal",style("13786e"))
-	button("Сразу в поединок Pulse",quick_start,menu)
-	var version := Label.new()
-	version.text = "Версия 0.2.1    •    30 секунд на заезд"
-	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	menu.add_child(version)
-	menu.alignment = BoxContainer.ALIGNMENT_CENTER
-
-func begin():
-	at_start = false
-	menu.alignment = BoxContainer.ALIGNMENT_BEGIN
-	panel.hide()
-	for control in [mobile,hud,pad,action,hint,world.hands[0],world.hands[1]]:
-		control.show()
-	show_message("СОСНЫ    /    Подойди к оранжевым дверям",4)
-
-func quick_start():
-	begin()
-	player = Vector3(3.2,1.67,0)
-	interact()
+func set_sky(index: int):
+	sky_mode = index
+	world.weather(index)
+	rain.emitting = index==2 and platform
+	save.set_value("trip","sky",index)
+	store()
 
 func stat(key: String) -> int:
-	return int(profile.get_value("career",key,100 if key=="cash" else 0))
+	return int(save.get_value("trip",key,100 if key=="cash" else 0))
 
-func put(key: String, value: int):
-	profile.set_value("career",key,value)
+func add_stat(key: String,amount: int):
+	save.set_value("trip",key,stat(key)+amount)
 
-func save():
-	if profile.save(SAVE)!=OK: show_message("Ошибка сохранения профиля")
+func store():
+	if save.save(SAVE)!=OK: toast("Не удалось сохранить поездку")
 
-func style(color: String, radius := 16) -> StyleBoxFlat:
+func style(color: String, radius := 14) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(color)
 	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(10)
 	return s
 
-func button(title: String, callback: Callable, parent: Node = ui) -> Button:
+func button(title: String,callback: Callable,parent: Node,primary := false) -> Button:
 	var b := Button.new()
-	b.text = title
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size",17)
-	b.add_theme_stylebox_override("normal",style("122039ec"))
-	b.add_theme_stylebox_override("pressed",style("cc482a"))
-	b.add_theme_stylebox_override("hover",style("243757"))
+	b.text = title
 	b.custom_minimum_size = Vector2(0,43)
+	b.add_theme_font_size_override("font_size",16)
+	b.add_theme_stylebox_override("normal",style("ffd395" if primary else "101d2bd9"))
+	b.add_theme_stylebox_override("hover",style("ffdfac" if primary else "243746"))
+	b.add_theme_stylebox_override("pressed",style("c58049" if primary else "39607a"))
+	if primary:
+		for key in ["font_color","font_hover_color","font_pressed_color"]:
+			b.add_theme_color_override(key,Color("16212e"))
 	b.pressed.connect(callback)
 	parent.add_child(b)
 	return b
 
 func setup_ui():
-	for label in [hud,hint,pad]:
-		ui.add_child(label)
-		label.add_theme_font_size_override("font_size",17)
-		label.add_theme_stylebox_override("normal",style("10182ccc"))
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pad.text = "✥"
-	pad.add_theme_font_size_override("font_size",40)
-	pad.add_theme_stylebox_override("normal",style("121c3477",48))
-	pad.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	action = button("Войти",interact)
-	action.add_theme_stylebox_override("normal",style("db4826"))
-	mobile = button("Телефон",phone)
-	for i in 2:
-		var b := button("ЛЕВАЯ" if i==0 else "ПРАВАЯ",hit.bind(i))
-		b.add_theme_stylebox_override("normal",style("127e79" if i==0 else "d54629"))
-		keys.append(b)
-	ui.add_child(panel)
-	panel.add_theme_stylebox_override("panel",style("0a1224fa",24))
-	panel.add_child(menu)
-	panel.hide()
+	for item in [hud,note]:
+		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		item.add_theme_font_size_override("font_size",16)
+		item.add_theme_stylebox_override("normal",style("101b29bd"))
+		item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ui.add_child(item)
+	phone = button("Телефон",open_phone,ui)
+	shot = button("Снять",take_photo,ui)
+	act = button("К дверям",interact,ui,true)
+	alt = button("Сесть",secondary,ui)
+	ui.add_child(stick)
+	stick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var circle := Panel.new()
+	circle.add_theme_stylebox_override("panel",style("12233454",60))
+	circle.size = Vector2(108,108)
+	circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stick.add_child(circle)
+	knob.add_theme_stylebox_override("panel",style("ffffff99",28))
+	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	knob.size = Vector2(48,48)
+	stick.add_child(knob)
+	ui.add_child(screen)
+	screen.add_theme_stylebox_override("panel",style("0f1c2bf4",24))
+	screen.add_child(menu)
+	menu.alignment = BoxContainer.ALIGNMENT_CENTER
+	ui.add_child(photo)
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	photo.hide()
+	photo.gui_input.connect(close_photo)
 
 func layout():
 	var size := get_viewport().get_visible_rect().size
-	hud.position = Vector2(54,16)
-	mobile.position = Vector2(size.x-179,16)
-	mobile.size = Vector2(125,45)
-	hint.position = Vector2(size.x/2-270,72)
-	hint.size = Vector2(540,44)
-	pad.position = Vector2(69,size.y-135)
-	pad.size = Vector2(95,95)
-	action.position = Vector2(size.x-265,size.y-105)
-	action.size = Vector2(210,61)
-	for i in 2:
-		keys[i].position = Vector2(60 if i==0 else size.x-225,size.y-120)
-		keys[i].size = Vector2(165,76)
-	panel.position = Vector2(size.x/2-177,12)
-	panel.size = Vector2(354,size.y-24)
+	hud.position = Vector2(55,18)
+	phone.position = Vector2(size.x-172,18)
+	phone.size = Vector2(115,46)
+	shot.position = Vector2(size.x-172,78)
+	shot.size = Vector2(115,46)
+	act.position = Vector2(size.x-255,size.y-91)
+	act.size = Vector2(198,56)
+	alt.position = Vector2(size.x-255,size.y-150)
+	alt.size = Vector2(198,48)
+	stick.position = Vector2(66,size.y-151)
+	note.position = Vector2(size.x/2-260,80)
+	note.size = Vector2(520,42)
+	screen.size = Vector2(358,size.y-38)
+	screen.position = Vector2(56 if greeting else (size.x-358)*0.5,19)
+	photo.size = size
 
-func show_message(message: String, seconds := 1.8):
-	notice = message
-	expires = clock+seconds
+func caption(text: String, font_size := 17, tint := "ebeff2") -> Label:
+	var item := Label.new()
+	item.text = text
+	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item.add_theme_font_size_override("font_size",font_size)
+	item.add_theme_color_override("font_color",Color(tint))
+	menu.add_child(item)
+	return item
 
-func page(title: String):
-	stick = Vector2.ZERO
-	move_id = -1
-	look_id = -1
-	for item in menu.get_children():
-		menu.remove_child(item)
-		item.queue_free()
-	panel.show()
-	var label := Label.new()
-	label.text = title
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size",18)
-	menu.add_child(label)
-	menu.add_theme_constant_override("separation",3)
+func clear_page(title: String):
+	stick_vector = Vector2.ZERO
+	velocity = Vector3.ZERO
+	mobile_move = -1
+	mobile_look = -1
+	for child in menu.get_children():
+		menu.remove_child(child)
+		child.queue_free()
+	page_name = title
+	screen.show()
+	for control in [act,alt,phone,shot,hud,stick,note]: control.hide()
+	if title!="": caption(title,23,"ffd599")
+	layout()
 
-func phone():
-	if at_start: return
-	if playback:
-		stop_replay()
+func welcome():
+	clear_page("")
+	caption("V E Y R I L O Q",34)
+	caption("Тихий рейс",22,"ffd599")
+	caption("Сосны   •   Речная   •   Озёрная\n",15)
+	button("Начать прогулку",start,menu,true)
+	button("Сразу к окну",express,menu)
+	button("Погода и свет",settings,menu)
+	caption("\n0.3   /   Пригород",13,"a3b8cd")
+
+func start():
+	greeting = false
+	screen.hide()
+	layout()
+	toast("Слева ходьба, справа обзор. Двери у красной полосы.",5)
+
+func express():
+	start()
+	board()
+	sit()
+	depart()
+
+func open_phone():
+	if greeting or busy: return
+	if screen.visible:
+		screen.hide()
 		return
-	if panel.visible:
-		panel.hide()
-		return
-	page("PULSE    /    %d ₽    •    %d подписч." % [stat("cash"),stat("fans")])
-	button("Камера   •   "+("выключить" if recorded else "включить"),toggle_camera,menu)
-	button("Лента и публикации",feed,menu)
-	button("Маркет и рюкзак",market,menu)
-	button("Карта и рекорды",map_page,menu)
-	button("Сообщения",chat,menu)
-	button("Настройки   /   "+("Ночь" if night else "Закат"),settings,menu)
-	button("Закрыть",panel.hide,menu)
+	home()
+
+func home():
+	clear_page("Мой маршрут")
+	caption("%d ₽     •     %d подписчиков" % [stat("cash"),stat("fans")])
+	button("Фотоальбом    /    %d из 4"%collected(),album,menu)
+	button("Карта и расписание",route_map,menu)
+	button("Сообщения",messages,menu)
+	button("Погода и свет",settings,menu)
+	button("Скрыть интерфейс",hide_ui,menu)
+	button("Продолжить",screen.hide,menu,true)
 
 func settings():
-	page("ОКРУЖЕНИЕ")
-	button("Сменить время суток",toggle_night,menu)
-	button("Тени   •   "+("Вкл" if world.sun.shadow_enabled else "Выкл"),toggle_shadows,menu)
+	clear_page("Время и погода")
+	for i in 3:
+		button(["Тёплый вечер","Синяя ночь","Дождь"][i],choose_weather.bind(i),menu,i==sky_mode)
+	button("Тени   •   "+("вкл" if world.sun.shadow_enabled else "выкл"),toggle_shadow,menu)
+	button("Звук   •   "+("выкл" if AudioServer.is_bus_mute(0) else "вкл"),mute,menu)
 	button("Назад",back,menu)
 
-func toggle_night():
-	night = not night
-	world.sun.light_energy = 0.13 if night else 1.0
-	world.environment.ambient_light_energy = 0.36 if night else 0.8
-	world.sky.sky_top_color = Color("081035" if night else "416ab0")
-	world.sky.sky_horizon_color = Color("354174" if night else "ffbf92")
-	world.environment.fog_light_color = Color("253356" if night else "ffccaa")
-	panel.hide()
+func choose_weather(i: int):
+	set_sky(i)
+	settings()
 
-func toggle_shadows():
+func back():
+	if greeting: welcome()
+	else: home()
+
+func mute():
+	AudioServer.set_bus_mute(0,not AudioServer.is_bus_mute(0))
+	settings()
+
+func toggle_shadow():
 	world.sun.shadow_enabled = not world.sun.shadow_enabled
 	settings()
 
-func chat():
-	page("МАКС   /   соперник\n\nЛови кольцо по сигналу «ЛОВИ».\nСлева мятные, справа красные.\nТри подряд дают бонус.\n\nВключи камеру перед поездкой,\nчтобы выложить результат.")
-	button("Назад",back,menu)
+func route_map():
+	clear_page("Линия М3")
+	for i in 3:
+		var mark := "●  " if i==station else "○  "
+		caption(mark+Route.NAMES[i]+"     "+str(i*720)+" м")
+	caption("\nСледующая — "+Route.NAMES[station+direction]+"\nДо отправления можно гулять.\nВ пути 56 секунд.",15)
+	button("Назад",home,menu)
 
-func back():
-	panel.hide()
-	phone()
+func messages():
+	clear_page("Лера    /    фотограф")
+	caption("Я успела снять один объект\nза перегон. Сможешь снять два?\n\nСосны — Речная\nБашня справа, парус слева.\nРечная — Озёрная\nВетряки справа, маяк слева.\n\nНа обратном пути стороны\nуказаны по ходу движения к озеру.",14)
+	if not driving: button("Принять вызов   •   80 ₽",accept,menu,true)
+	button("Назад",home,menu)
 
-func toggle_camera():
-	recorded = not recorded
-	panel.hide()
-	show_message("Камера включена" if recorded else "Камера выключена")
+func accept():
+	challenge = true
+	screen.hide()
+	toast("Сними оба ориентира за один перегон")
 
-func feed():
-	page("ЛЕНТА   /   %d просмотров\nПубликаций   %d\n\n%s" % [stat("views"),stat("posts"),profile.get_value("career","comment","Сними свой первый заезд")])
-	if not ride and profile.has_section_key("career","events"):
-		button("Смотреть повтор",replay,menu)
-	if stat("clip")>0:
-		button("Выложить заезд • %d очков" % stat("clip"),publish,menu)
-	button("Назад",back,menu)
+func hide_ui():
+	screen.hide()
+	silent = true
+	ui.hide()
 
-func replay():
-	panel.hide()
-	events = profile.get_value("career","events").duplicate(true)
-	playback = true
-	playback_time = 0
-	station = stat("film_start")
-	show_message("ПОВТОР    •    ×2",1.3)
+func collected() -> int:
+	var count := 0
+	for i in 4:
+		if stat("spot"+str(i))>0: count += 1
+	return count
 
-func replay_frame(dt: float):
-	playback_time += dt*2
-	var p := clampf(playback_time/30,0,1)
-	var z := -600*lerpf(float(station),1.0-station,smoothstep(0,1,p))
-	world.animate(clock,z,false)
-	audio.update(4*p*(1-p))
-	camera.position = Vector3(0,1.6,z)
-	camera.rotation = Vector3(0,station*PI,0)
-	var index := mini(int(playback_time/1.5),events.size()-1)
-	var event: Array = events[index]
-	var phase := fposmod(playback_time,1.5)
-	var pressed: bool = event[1]>=0 and phase>=event[1]
-	for i in 2:
-		var dir := 1-2*station
-		world.rings[i].visible = event[0]==i and not pressed
-		world.rings[i].position = Vector3((2*i-1)*0.53*dir,1.55,-maxf(0.94,8-phase*6.4)*dir)
-		var extend := 0.2 if pressed and event[2]==i else 0.0
-		world.hands[i].position = Vector3((2*i-1)*0.36,-0.31+extend,-0.45-extend)
-		keys[i].hide()
-	pad.hide()
-	action.hide()
-	hud.text = "ПОВТОР    /    %02d с" % int(playback_time)
-	hint.hide()
-	mobile.text = "Закрыть"
-	if p>=1: stop_replay()
-
-func stop_replay():
-	playback = false
-	mobile.text = "Телефон"
-	station = int(round(-player.z/600))
-	walk(0)
-	for ring in world.rings: ring.hide()
-	audio.update(0)
-	feed()
+func album():
+	clear_page("Фотоальбом")
+	for i in 4:
+		var exists := stat("spot"+str(i))>0
+		button(("✓  " if exists else "○  ")+Route.SPOTS[i],view_photo.bind(i),menu).disabled = not exists
+	if FileAccess.file_exists("user://photo4.jpg"): button("Последний снимок",view_photo.bind(4),menu)
+	if stat("draft")>0: button("Опубликовать в ленте",publish,menu,true)
+	button("Назад",home,menu)
 
 func publish():
-	var points := stat("clip")
-	if points==0: return
-	var views := points*(2+stat("lens"))+stat("fans")
-	put("views",stat("views")+views)
-	put("fans",stat("fans")+int(views/12.0))
-	put("cash",stat("cash")+int(views/9.0))
-	put("posts",stat("posts")+1)
-	put("clip",0)
-	profile.set_value("career","comment","Лера   •   Вот это серия!" if points>=120 else "Костя   •   Давай реванш?")
-	save()
-	feed()
+	var reward := 20+stat("draft")*8
+	add_stat("cash",reward)
+	add_stat("fans",stat("draft")*3)
+	save.set_value("trip","draft",0)
+	store()
+	screen.hide()
+	toast("Фото в ленте   •   +%d ₽   •   Лера оценила кадр"%reward,3)
 
-func market():
-	page("РЮКЗАК    /    %d ₽\n\nКамера ур. %d   •   Магнит ур. %d" % [stat("cash"),stat("lens")+1,stat("mag")+1])
-	for key in ["lens","mag"]:
-		var cost := 75*(stat(key)+1)
-		var b := button(("Объектив" if key=="lens" else "Магнит")+"   /   "+("MAX" if stat(key)>=3 else "%d ₽"%cost),buy.bind(key,cost),menu)
-		b.disabled = stat("cash")<cost or stat(key)>=3
-	button("Назад",back,menu)
+func view_photo(i: int):
+	var img := Image.load_from_file("user://photo%d.jpg"%i)
+	if img==null: return
+	photo.texture = ImageTexture.create_from_image(img)
+	photo.show()
 
-func buy(key: String,cost: int):
-	if stat("cash")>=cost and stat(key)<3:
-		put("cash",stat("cash")-cost)
-		put(key,stat(key)+1)
-		save()
-	market()
+func close_photo(event):
+	if event is InputEventScreenTouch or event is InputEventMouseButton: photo.hide()
 
-func map_page():
-	page("VEYRILOQ\n\nСосны   ━━━━━   Озёрная\n  0 м                            600 м\n\nПобеды   %d   /   %d\nРекорд   %d очков" % [stat("wins"),stat("runs"),stat("best")])
-	button("Назад",back,menu)
+func sight() -> int:
+	for i in 4:
+		var delta: Vector3 = Route.LOCATIONS[i]-eye.global_position
+		if delta.length()<SPOT_RANGE and -eye.global_basis.z.dot(delta.normalized())>0.9:
+			return i
+	return -1
+
+func take_photo():
+	if busy or screen.visible or t-last_shot<1.0: return
+	busy = true
+	last_shot = t
+	var id := sight()
+	ui.hide()
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	ui.show()
+	busy = false
+	if image==null or image.is_empty():
+		toast("Снимок недоступен")
+		return
+	if image.get_width()>1440: image.resize(1440,roundi(image.get_height()*1440.0/image.get_width()))
+	if image.save_jpg("user://photo4.jpg",0.9)!=OK:
+		toast("Не удалось записать снимок")
+		return
+	audio.note(1.38)
+	if id<0:
+		toast("Кадр сохранён в альбом")
+		return
+	if image.save_jpg("user://photo%d.jpg"%id,0.9)!=OK: return
+	if stat("spot"+str(id))==0: add_stat("draft",1)
+	add_stat("spot"+str(id),1)
+	if driving and not found.has(id):
+		found[id] = true
+		challenge_count += 1
+	store()
+	toast("Снято   •   "+Route.SPOTS[id])
+
+func toast(message: String,seconds := 2.8):
+	note.text = message
+	until = t+seconds
 
 func _unhandled_input(event):
+	if silent:
+		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey:
+			silent = false
+			ui.show()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode==KEY_TAB: phone()
-		if panel.visible: return
+		if event.keycode==KEY_TAB: open_phone()
+		if screen.visible: return
 		match event.keycode:
 			KEY_E: interact()
-			KEY_Q: hit(0)
-			KEY_R: hit(1)
-	if panel.visible or ride or playback: return
+			KEY_Q: secondary()
+			KEY_F: take_photo()
+	if screen.visible: return
 	if event is InputEventScreenTouch:
 		if not event.pressed:
-			if event.index==move_id:
-				move_id = -1
-				stick = Vector2.ZERO
-			if event.index==look_id: look_id = -1
-		elif event.position.x<get_viewport().get_visible_rect().size.x*0.42:
-			move_id = event.index
-			origin = event.position
-		else: look_id = event.index
+			if event.index==mobile_move:
+				mobile_move = -1
+				stick_vector = Vector2.ZERO
+			if event.index==mobile_look: mobile_look = -1
+		elif not sitting and event.position.x<get_viewport().get_visible_rect().size.x*0.4:
+			mobile_move = event.index
+			drag_anchor = event.position
+		else: mobile_look = event.index
 	if event is InputEventScreenDrag:
-		if event.index==move_id: stick = ((event.position-origin)/51).limit_length()
-		if event.index==look_id: look(event.relative)
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and look_id<0:
+		if event.index==mobile_move: stick_vector = ((event.position-drag_anchor)/48).limit_length()
+		if event.index==mobile_look: look(event.relative)
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and mobile_look<0 and mobile_move<0:
 		look(event.relative)
 
 func look(delta: Vector2):
 	yaw -= delta.x*0.005
-	pitch = clampf(pitch-delta.y*0.004,-1.15,1.15)
+	pitch = clampf(pitch-delta.y*0.004,-1.23,1.13)
+
+func board():
+	platform = false
+	rain.emitting = false
+	offset = Vector3(0,1.62,0)
+	velocity = Vector3.ZERO
+	yaw = 0
+	pitch = -0.06
+	toast("Можно пройти по салону или сесть у окна")
+
+func sit():
+	sitting = true
+	seated_side = -1 if sin(yaw)>0 else 1
+	if absf(sin(yaw))<0.15: seated_side = 1
+	offset = Vector3(seated_side*1.17,1.24,-3.69)
+	yaw = -seated_side*PI/2
+	pitch = 0
+	stick_vector = Vector2.ZERO
+	velocity = Vector3.ZERO
+
+func stand():
+	sitting = false
+	offset.x = 0
+	offset.y = 1.63
+	yaw = 0.0 if offset.z>0 else PI
+
+func depart():
+	if driving or platform: return
+	driving = true
+	elapsed = 0
+	found.clear()
+	challenge_count = 0
+	audio.note(0.84)
+	toast("Следующая станция   •   "+Route.NAMES[station+direction])
 
 func interact():
-	if ride or panel.visible or playback: return
-	if player.x>4.5 or abs(player.z+600*station)>2.6:
-		if contact>=0:
-			meet()
+	if screen.visible: return
+	if platform:
+		if by_door(): board()
 		else:
-			show_message("К дверям   •   %.0f м" % player.distance_to(Vector3(2,1.67,-600*station)))
-		return
-	events = []
-	ride = true
-	elapsed = 0
-	score = 0
-	streak = 0
-	rival = 0
-	beat = -1
-	show_message("Лови кольцо, когда оно станет большим",1.3)
+			offset = Vector3(3.45,1.63,0.23)
+			yaw = PI/2
+			pitch = -0.04
+			velocity = Vector3.ZERO
+	elif not driving: depart()
+	elif sitting: stand()
+	else: sit()
 
-func hit(side: int):
-	if not ride or resolved or panel.visible or beat<0: return
-	resolved = true
-	events[beat][1] = fposmod(elapsed,1.5)
-	events[beat][2] = side
-	var error := absf(fposmod(elapsed,1.5)-1.12)
-	if side==target and error<=0.26+stat("mag")*0.035:
-		streak += 1
-		score += 10+mini(6,streak/3)*2
-		world.sparks(camera,side)
-		audio.note(1.0+streak*0.025)
-		flash = 0.23
-		show_message("Серия ×%d" % streak,0.42)
-		if OS.has_feature("mobile"): Input.vibrate_handheld(25)
+func secondary():
+	if screen.visible: return
+	if platform:
+		if contact>=0:
+			toast(["Лера   •   За мостом виден белый парус.","Илья   •   У окна вечером лучше всего.","Миша   •   Загляни в сообщения!"][contact%3])
+		else: route_map()
+	elif not driving and (station!=0 or stat("rides")>0):
+		platform = true
+		sitting = false
+		offset = Vector3(3.4,1.63,0.2)
+		yaw = -PI/2
+		pitch = -0.04
+		rain.emitting = sky_mode==2
+		velocity = Vector3.ZERO
+	elif sitting:
+		seated_side *= -1
+		offset.x = seated_side*1.17
+		yaw = -seated_side*PI/2
+		pitch = 0
+	else: sit()
+
+func by_door() -> bool:
+	return offset.x<4.2 and absf(offset.z)<1.9
+
+func move_player(dt: float):
+	if sitting: return
+	var axes := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	axes = (axes+stick_vector).limit_length()
+	var wish := Vector3(axes.x,0,axes.y).rotated(Vector3.UP,yaw)
+	velocity = velocity.move_toward(wish*(3.25 if platform else 1.85),dt*10.0)
+	var next := offset+velocity*dt
+	if platform:
+		next.x = clampf(next.x,2.38,8.17)
+		next.z = clampf(next.z,-35.7,35.7)
 	else:
-		streak = 0
-		audio.note(0.45)
-		show_message("Мимо!" if side==target else "Другая рука",0.4)
+		next.x = clampf(next.x,-0.27,0.27)
+		next.z = clampf(next.z,-10.25,10.25)
+	offset = next
+	distance_walked += velocity.length()*dt
 
 func travel(dt: float):
-	elapsed += dt
-	var u := minf(elapsed/30.0,1.0)
-	audio.update(4*u*(1-u))
-	var progress := smoothstep(0,1,u)
-	var z := -600.0*lerpf(float(station),1.0-station,progress)
-	world.carriage.position.z = z
-	camera.position = Vector3(sin(elapsed*3)*0.035,1.6+sin(elapsed*7)*0.02,z)
-	camera.rotation = Vector3(0,PI*station,sin(elapsed*2)*0.02)
-	var current := int(elapsed/1.5)
-	if current!=beat:
-		if beat>=0:
-			if not resolved: streak = 0
-			if (beat*7+stat("runs"))%10<6: rival += 10
-		beat = current
-		target = randi_range(0,1)
-		if beat<20: events.append([target,-1.0,-1])
-		resolved = false
-	if elapsed>=30:
-		finish()
-		return
-	var phase := fposmod(elapsed,1.5)
-	var ready := absf(phase-1.12)<=0.26+stat("mag")*0.035
-	for i in 2:
-		var ring: Node3D = world.rings[i]
-		ring.visible = i==target and not resolved
-		ring.position = Vector3((2*i-1)*0.53,1.55,-maxf(0.94,8.0-phase*6.4))*(1-2*station)
-		ring.position.y = 1.55
-		keys[i].text = "ЛОВИ!" if i==target and ready and not resolved else ("ЛЕВАЯ" if i==0 else "ПРАВАЯ")
-	hud.text = "ТЫ %d    /    МАКС %d     •    %d с    %s" % [score,rival,ceil(30-elapsed),"● REC" if recorded else ""]
-	if expires<=clock: hint.text = "◀   ЛЕВАЯ" if target==0 else "ПРАВАЯ   ▶"
+	elapsed = minf(elapsed+dt,DURATION)
+	var u := clampf((elapsed-1.6)/(DURATION-1.6),0,1)
+	var curve := u*u*u*(10.0-15*u+6*u*u)
+	speed = Route.LENGTH/(DURATION-1.6)*30*u*u*(1-u)*(1-u)
+	train_z = -Route.LENGTH*(station+direction*curve)
+	if elapsed<DURATION: return
+	station += direction
+	if station==2 or station==0: direction *= -1
+	driving = false
+	speed = 0
+	add_stat("rides",1)
+	var reward := 15
+	if challenge and challenge_count>=2: reward += 80
+	challenge = false
+	add_stat("cash",reward)
+	store()
+	audio.note(1.07)
+	toast(Route.NAMES[station]+"    •    Прибыли    +%d ₽"%reward,4)
 
-func finish():
-	ride = false
-	station = 1-station
-	player = Vector3(3.2,1.67,-600*station)
-	yaw = -PI/2
-	pitch = 0
-	put("runs",stat("runs")+1)
-	if score>rival: put("wins",stat("wins")+1)
-	put("best",maxi(score,stat("best")))
-	var reward := 15+score/4+(40 if score>rival else 0)
-	put("cash",stat("cash")+reward)
-	if recorded and score>=stat("clip"):
-		put("clip",score)
-		profile.set_value("career","events",events.duplicate(true))
-		put("film_start",1-station)
-	save()
-	page("%s   /   +%d ₽\n\nТы   %d     •     Макс   %d\nРекорд   %d" % [("ПОБЕДА" if score>rival else ("НИЧЬЯ" if score==rival else "ФИНИШ")),reward,score,rival,stat("best")])
-	if recorded and stat("clip")>0: button("В ленту",feed,menu)
-	button("На платформу",panel.hide,menu)
-
-func walk(dt: float):
-	var move := stick+Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	move = move.limit_length()
-	player += Vector3(move.x,0,move.y).rotated(Vector3.UP,yaw)*dt*4.4
-	player.x = clampf(player.x,2.52,8.85)
-	player.z = clampf(player.z,-600*station-29,-600*station+29)
-	camera.position = player+Vector3.UP*sin(clock*11)*0.035*move.length()
-	camera.rotation = Vector3(pitch,yaw,0)
+func render_frame(dt: float):
+	world.tick(t,dt,train_z,not driving)
+	var v := speed/25.0
+	var bob := sin(distance_walked*8.6)*velocity.length()*0.009
+	var sway := sin(t*2.7)*v*0.024
+	var bump := sin(train_z*0.49)*v*0.009
+	if greeting:
+		eye.position = Vector3(5.6,1.55,36.4)
+		eye.rotation = Vector3(0.025,0.69+sin(t*0.14)*0.07,0)
+	else:
+		eye.position = offset+Vector3(sway,bob+bump,train_z)
+		eye.rotation = Vector3(pitch,yaw,-sway*0.29)
+	eye.fov = lerpf(eye.fov,57 if sitting else 69,minf(dt*4,1))
+	audio.update(v)
+	if screen.visible: return
+	phone.show()
+	shot.show()
+	act.show()
+	alt.show()
+	hud.show()
+	knob.position = Vector2(30,30)+stick_vector*29
+	stick.visible = not sitting
 	contact = -1
-	for i in world.walkers.size():
-		if world.walkers[i][0].position.distance_to(player-Vector3.UP*1.67)<1.9: contact=i
-	var near: bool = player.x<=4.5 and abs(player.z+600*station)<=2.6
-	action.text = "Начать Pulse" if near else ("Поговорить" if contact>=0 else "Где вход?")
-	hud.text = "%s   /   %d ₽   %s" % ["СОСНЫ" if station==0 else "ОЗЁРНАЯ",stat("cash"),"● REC" if recorded else ""]
-	world.carriage.position.z = -600*station
-	if expires<=clock: hint.text = ""
+	if platform:
+		for i in world.pedestrians.size():
+			var person: Node3D = world.pedestrians[i][0]
+			if person.position.distance_to(eye.position-Vector3.UP*1.6)<1.75: contact = i
+		hud.text = "М3    /    "+Route.NAMES[station]+"    •    %d ₽"%stat("cash")
+		act.text = "Войти в вагон" if by_door() else "К дверям   %d м"%ceili(Vector2(offset.x-2,offset.z).length())
+		alt.text = "Поговорить" if contact>=0 else "Маршрут"
+	elif driving:
+		hud.text = "→  %s    •    %d км/ч    •    %d с"%[Route.NAMES[station+direction],roundi(speed*3.6),ceili(DURATION-elapsed)]
+		act.text = "Встать" if sitting else "Сесть у окна"
+		alt.text = "Сменить сторону"
+		alt.visible = sitting
+		if t>=until:
+			for i in 4:
+				var p: Vector3 = Route.LOCATIONS[i]
+				if absf(p.z-eye.position.z)<86 and not found.has(i):
+					toast(Route.SPOTS[i]+("    •    Снимай!" if sight()==i else ("    •    У левого окна" if p.x<0 else "    •    У правого окна")),0.15)
+	else:
+		hud.text = "М3    /    "+Route.NAMES[station]
+		act.text = "Ехать  →  "+Route.NAMES[station+direction]
+		alt.text = "На платформу" if station!=0 or stat("rides")>0 else ("Сменить сторону" if sitting else "Сесть у окна")
+	note.visible = t<until
 
 func _process(dt: float):
-	if at_start:
-		clock += dt
-		world.animate(clock,0,true)
-		camera.rotation.y = 0.72+sin(clock*0.23)*0.16
-		return
-	if panel.visible: return
-	clock += dt
-	if playback:
-		replay_frame(dt)
-		return
-	flash = maxf(0,flash-dt)
-	if ride: travel(dt)
-	else: walk(dt)
-	world.animate(clock,world.carriage.position.z,not ride)
-	for i in 2:
-		keys[i].visible = ride
-		if not ride: world.rings[i].hide()
-		var reach := flash if i==target else 0.0
-		world.hands[i].position = Vector3((2*i-1)*0.36,-0.31+reach*0.72,-0.45-reach)
-		world.hands[i].rotation.x = 0.37
-	pad.visible = not ride
-	action.visible = not ride
-	if expires>clock: hint.text = notice
-	hint.visible = hint.text!=""
-
-var opponent := 0
-var health := 100
-var stamina := 100
-var foe_health := 100
-var incoming := 0
-var bout_log := ""
-
-func meet():
-	opponent = contact
-	var rank := opponent%3+1
-	page("%s   •   Уровень %d\n\n%s" % [["Миша","Лера","Макс"][rank-1],rank,["До Озёрной всего полминуты.","Сними заезд на камеру!","Хочешь проверить реакцию?"][rank-1]])
-	button("Спортивный спарринг",start_bout,menu)
-	button("Попрощаться",panel.hide,menu)
-
-func start_bout():
-	health = 100
-	foe_health = 100
-	stamina = 100
-	bout_log = "Блок восстанавливает силы"
-	next_round()
-
-func next_round():
-	incoming = randi_range(0,2)
-	var prompt: String = ["Соперник атакует","Соперник в защите","Соперник устал"][incoming]
-	page("СПАРРИНГ    /    Уровень %d\nВы %d    •    Соперник %d\nСилы %d%%\n\n%s\n%s" % [opponent%3+1,health,foe_health,stamina,prompt,bout_log])
-	button("Быстрый удар   •   10",round_action.bind(0),menu).disabled = stamina<10
-	button("Сильный удар   •   30",round_action.bind(1),menu).disabled = stamina<30
-	button("Блок   •   +25",round_action.bind(2),menu)
-	button("Закончить",panel.hide,menu)
-
-func round_action(choice: int):
-	var rank := opponent%3+1
-	var damage: int = [13,29,0][choice]
-	var received := 0
-	stamina = mini(100,stamina+int([-10,-30,25][choice]))
-	if incoming==1: damage = 3 if choice==0 else 0
-	if incoming==0:
-		received = 9+rank*6
-		if choice==2:
-			damage = 8
-			received = 0
-		elif choice==1: damage = 0
-	if choice==2 and incoming!=0: received = rank*2
-	if incoming==2 and choice==1: damage += 5
-	health = maxi(0,health-received)
-	foe_health = maxi(0,foe_health-damage)
-	audio.note(0.7 if received>0 else 1.15)
-	bout_log = "Потеряно %d   •   Нанесено %d" % [received,damage]
-	if health>0 and foe_health>0:
-		next_round()
-		return
-	if health>0:
-		put("cash",stat("cash")+rank*15)
-		put("bouts",stat("bouts")+1)
-		save()
-		page("ПОБЕДА   /   +%d ₽" % (rank*15))
-	else:
-		page("ПОРАЖЕНИЕ")
-	button("Реванш",start_bout,menu)
-	button("На платформу",panel.hide,menu)
+	if not greeting and screen.visible: return
+	t += dt
+	if not greeting:
+		move_player(dt)
+		if driving: travel(dt)
+	render_frame(dt)

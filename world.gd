@@ -1,217 +1,402 @@
 extends Node3D
-
-const INK = "182539"
-const IVORY = "eee5d6"
-const ORANGE = "ff5b30"
-const MINT = "4fe5cc"
-var blocks := {}
-var walkers := []
-var carriage: Node3D
-var doors := []
-var rings := []
-var hands := []
-var sun := DirectionalLight3D.new()
-var sky := ProceduralSkyMaterial.new()
-var environment := Environment.new()
+const INK = "1b2939"
+const STEEL = "748390"
+const WHITE = "e8e4da"
+const RUBY = "c92f30"
+const LIGHT = "ffefcc"
+const GLASS = "274359"
+const TIMBER = "995939"
+const NAMES = ["Сосны","Речная","Озёрная"]
+const LENGTH = 720.0
+const SPOTS = ["Часовая башня","Белый парус","Ветряки","Маяк"]
+const LOCATIONS = [Vector3(32,13,-170),Vector3(-29,4,-497),Vector3(48,21,-918),Vector3(-34,13,-1260)]
 var rng := RandomNumberGenerator.new()
+var batches := {}
+var meshes := {}
+var train := Node3D.new()
+var doors := []
+var pedestrians := []
+var blades := []
+var environment := Environment.new()
+var sun := DirectionalLight3D.new()
+var sky_mat := ShaderMaterial.new()
 
-func box(parent: Node3D, pos: Vector3, size: Vector3, tint: String, fixed := true) -> Node3D:
-	if fixed:
-		if not blocks.has(tint):
-			blocks[tint] = []
-		blocks[tint].append(Transform3D(Basis.from_scale(size), pos))
-		return self
-	var part := MeshInstance3D.new()
-	part.mesh = cube(tint)
-	part.scale = size
-	part.position = pos
-	parent.add_child(part)
-	return part
 
-func cube(tint: String) -> BoxMesh:
-	var mesh := BoxMesh.new()
+var clouds := NoiseTexture2D.new()
+var ground := NoiseTexture2D.new()
+
+func node(parent: Node3D,pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	parent.add_child(n)
+	n.position = pos
+	return n
+
+func mesh_for(tint: String, kind: int) -> Mesh:
+	var key := tint+str(kind)
+	if meshes.has(key): return meshes[key]
+	var mesh: PrimitiveMesh
+	if kind==0:
+		mesh = BoxMesh.new()
+	elif kind==1:
+		var cap := SphereMesh.new()
+		cap.radial_segments = 10
+		cap.rings = 5
+		mesh = cap
+	else:
+		var pipe := CylinderMesh.new()
+		pipe.radial_segments = 12
+		pipe.rings = 1
+		pipe.height = 1
+		if kind==3: pipe.top_radius = 0.035
+		mesh = pipe
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(tint)
-	if tint in [MINT, "ffdd94", "ff6746"]:
+	mat.roughness = 0.77
+	if tint in [LIGHT,"ffb550","f56548"]:
 		mat.emission_enabled = true
 		mat.emission = Color(tint)
+		mat.emission_energy_multiplier = 1.65
+	elif tint==STEEL or tint==GLASS:
+		mat.metallic = 0.5
+		mat.roughness = 0.25
+	elif tint in ["99928b","757674","898378","627442",TIMBER,"475464"]:
+		mat.albedo_texture = ground
+		mat.uv1_triplanar = true
+		mat.uv1_scale = Vector3(0.7,0.7,0.7)
 	mesh.material = mat
+	meshes[key] = mesh
 	return mesh
 
-func batch(parent: Node3D):
-	for tint in blocks:
-		var instances := MultiMeshInstance3D.new()
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = cube(tint)
-		multi.instance_count = blocks[tint].size()
-		for i in multi.instance_count:
-			multi.set_instance_transform(i, blocks[tint][i])
-		instances.multimesh = multi
-		parent.add_child(instances)
-	blocks.clear()
+func piece(pos: Vector3, size: Vector3, tint: String, kind := 0, rot := Vector3.ZERO):
+	var mesh := mesh_for(tint,kind)
+	if not batches.has(mesh): batches[mesh] = []
+	batches[mesh].append(Transform3D(Basis.from_euler(rot)*Basis.from_scale(size),pos))
 
-func signboard(parent: Node3D, title: String, pos: Vector3, angle := 0.0, px := 0.015):
-	var label := Label3D.new()
-	label.text = title
-	label.position = pos
-	label.rotation.y = angle
-	label.pixel_size = px
-	label.font_size = 48
-	label.outline_size = 2
-	parent.add_child(label)
+func merge(parent: Node3D):
+	for mesh in batches:
+		var inst := MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = batches[mesh].size()
+		for i in mm.instance_count: mm.set_instance_transform(i,batches[mesh][i])
+		inst.multimesh = mm
+		parent.add_child(inst)
+	batches.clear()
 
-func construct(camera: Camera3D):
-	rng.seed = 713
-	var world := WorldEnvironment.new()
-	environment.background_mode = Environment.BG_SKY
+func mobile(parent: Node3D,pos: Vector3,size: Vector3,tint: String,kind := 0) -> MeshInstance3D:
+	var item := MeshInstance3D.new()
+	item.mesh = mesh_for(tint,kind)
+	item.position = pos
+	item.scale = size
+	parent.add_child(item)
+	return item
+
+func label(parent: Node3D, words: String, pos: Vector3, angle: float, height: float):
+	var sign := Label3D.new()
+	sign.text = words
+	sign.position = pos
+	sign.rotation.y = angle
+	sign.font_size = 64
+	sign.pixel_size = height/64.0
+	sign.outline_size = 1
+	sign.modulate = Color("fff3db")
+	parent.add_child(sign)
+
+func setup():
+	rng.seed = 7331
+	for tex in [ground,clouds]:
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.013 if tex==clouds else 0.22
+		noise.fractal_octaves = 5
+		tex.noise = noise
+		tex.seamless = true
+		tex.width = 256
+		tex.height = 256
+	ground.color_ramp = Gradient.new()
+	ground.color_ramp.colors = PackedColorArray([Color("aeaaa6"),Color.WHITE])
+	sky_mat.shader = preload("res://evening.gdshader")
+	sky_mat.set_shader_parameter("clouds",clouds)
+	var backdrop := WorldEnvironment.new()
 	environment.sky = Sky.new()
-	environment.sky.sky_material = sky
-	sky.sky_top_color = Color("416ab0")
-	sky.sky_horizon_color = Color("ffbf92")
+	environment.sky.sky_material = sky_mat
+	environment.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	environment.sky.radiance_size = Sky.RADIANCE_SIZE_64
+	environment.background_mode = Environment.BG_SKY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("d7e4ff")
-	environment.ambient_light_energy = 0.8
+	environment.ambient_light_color = Color("d4dfff")
 	environment.fog_enabled = true
-	environment.fog_density = 0.006
-	environment.fog_light_color = Color("ffccaa")
-	world.environment = environment
-	add_child(world)
-	sun.rotation_degrees = Vector3(-26,-55,0)
-	sun.light_color = Color("ffdaa6")
+	environment.fog_sky_affect = 0.06
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.1
+	backdrop.environment = environment
+	add_child(backdrop)
+	sun.rotation_degrees = Vector3(-17,-150,0)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 55
+	sun.directional_shadow_max_distance = 66
+	sun.shadow_bias = 0.05
 	add_child(sun)
-	box(self,Vector3(0,-1.5,-300),Vector3(230,0.5,840),"607556")
-	for x in [-0.76,0.76]:
-		box(self,Vector3(x,-1,-300),Vector3(0.13,0.18,810),"687484")
-	for i in range(-60,665):
-		box(self,Vector3(0,-1.17,-i),Vector3(2.6,0.15,0.28),"534540")
-	for side in [-1,1]:
-		for i in range(-3,34):
-			var x: float = side * rng.randf_range(29,55)
-			var z := float(-20*i)
-			var floors := rng.randi_range(4,13)
-			box(self,Vector3(x,1.5*floors-1,z),Vector3(12,3*floors,17),[IVORY,"c39177","9a9da7","c7b598"][i%4])
-			for floor_id in floors:
-				for col in 6:
-					var window_tint := "ffdd94" if rng.randf()<0.24 else "46576e"
-					box(self,Vector3(x-side*6.02,0.6+floor_id*3,z+col*2.7-6.75),Vector3(0.1,1.55,1.6),window_tint)
-			for j in 3:
-				var p := Vector3(side*rng.randf_range(14,24),1,z+j*6)
-				box(self,p,Vector3(0.35,4,0.35),"614539")
-				box(self,p+Vector3.UP*2.9,Vector3(3,rng.randf_range(3,6),3),"437563" if j else "879443")
-	for stop in 2:
-		station(stop)
-	batch(self)
-	build_train()
-	for side in [-1,1]:
-		var hand := Node3D.new()
-		camera.add_child(hand)
-		hands.append(hand)
-		box(hand,Vector3(0,0,0.12),Vector3(0.12,0.13,0.32),INK,false)
-		box(hand,Vector3.ZERO,Vector3(0.13,0.13,0.1),MINT if side<0 else "ff6746",false)
-		for j in 4:
-			box(hand,Vector3((j-1.5)*0.03,0,-0.09),Vector3(0.027,0.081,0.105),"32465c",false)
-		box(hand,Vector3(-side*0.07,0.03,-0.05),Vector3(0.04,0.054,0.09),INK,false)
+	weather(0)
+	for section in range(-1,11):
+		landscape(section)
+	for i in 3: platform(i)
+	landmarks()
+	add_child(train)
+	car()
+	merge(train)
 
-func station(index: int):
-	var z := -600.0*index
-	var accent := ORANGE if index==0 else "266ca5"
-	var title := "СОСНЫ" if index==0 else "ОЗЁРНАЯ"
-	box(self,Vector3(6,-0.62,z),Vector3(8.4,1.24,62),"a6a4a0")
-	box(self,Vector3(2.26,0.014,z),Vector3(0.32,0.03,62),"ffbe49")
-	for i in range(-15,16):
-		box(self,Vector3(6,0.005,z+i*2),Vector3(8.3,0.01,0.027),"736e72")
-	box(self,Vector3(6,4.55,z),Vector3(9,0.32,42),INK)
-	box(self,Vector3(6,4.32,z),Vector3(9,0.15,42),accent)
-	for i in range(-3,4):
-		box(self,Vector3(9.8,2,z+i*6),Vector3(0.33,4.6,0.35),INK)
-		box(self,Vector3(5,4.2,z+i*6),Vector3(4,0.06,0.15),"ffdd94")
-		if i%2==0:
-			box(self,Vector3(9.6,0.5,z+i*6),Vector3(0.8,0.18,3),"955f42")
-			box(self,Vector3(9.8,0.25,z+i*6),Vector3(0.35,0.5,2),INK)
+func weather(mode: int):
+	sky_mat.set_shader_parameter("zenith",Color(["457eba","121d42","78889b"][mode]))
+	sky_mat.set_shader_parameter("rim",Color(["ffd2a1","604670","c9d6d8"][mode]))
+	sky_mat.set_shader_parameter("daylight",[1.0,0.02,0.14][mode])
+	sun.light_energy = [1.68,0.23,0.42][mode]
+	sun.light_color = Color(["ffcc92","acc8ff","d3e1ff"][mode])
+	environment.ambient_light_energy = [0.65,0.22,0.57][mode]
+	environment.fog_density = [0.0045,0.009,0.014][mode]
+	environment.fog_light_color = Color(["ffd6b8","34385e","b6c1cc"][mode])
+
+func tree(x: float,z: float):
+	var h := rng.randf_range(5.2,12.5)
+	var p := Vector3(x,-1.7,z)
+	piece(p+Vector3.UP*h*0.29,Vector3(0.29,h*0.58,0.29),"554738",2)
+	var shades := ["405b36","688345","8c9747","476840","708444"]
+	for i in 5:
+		var offset := Vector3(sin(i*1.6)*h*0.13,h*(0.62+0.072*i),cos(i*1.6)*h*0.14)
+		piece(p+offset,Vector3(h*0.36,h*0.44,h*0.35),shades[rng.randi_range(0,4)],1)
+
+func house(x: float,z: float):
+	var h := rng.randi_range(5,15)
+	var face := x-signf(x)*7
+	var paint: String = ["d3b9a2","c8c0ab","c8cccd","b99378"][rng.randi_range(0,3)]
+	piece(Vector3(x,1.5*h-2,z),Vector3(14,h*3,26),paint)
+	piece(Vector3(x,3*h-1.8,z),Vector3(14.3,0.44,26.4),STEEL)
+	piece(Vector3(x,3*h-0.8,z-5),Vector3(5,2,6),"9a8f87")
+	for i in h:
+		for j in 8:
+			var p := Vector3(face,i*3-0.24,z+j*3-10.5)
+			piece(p,Vector3(0.15,1.62,1.67),LIGHT if rng.randf()<0.17 else "47576a")
+			piece(p,Vector3(0.18,1.64,0.08),WHITE)
+			if j in [1,6]:
+				piece(p+Vector3(-signf(x)*0.46,-0.63,0),Vector3(1,0.84,2.7),WHITE)
+
+func landscape(k: int):
+	var z := -144.0*k
+	var river := k==3 or k==9
+	piece(Vector3(0,-1.37,z),Vector3(13,0.48,144),"898378")
 	for side in [-1,1]:
-		box(self,Vector3(6,3.47,z+side*7),Vector3(5,1.05,0.15),INK)
-		signboard(self,title,Vector3(6,3.46,z+side*6.91),PI if side>0 else 0.0)
-	for i in 12:
-		var person := Node3D.new()
-		add_child(person)
-		var jacket: String = ["cc5447","354963","ffb637","388978","6c506c",IVORY][i%6]
-		var skin: String = ["e6af86","af7453","f2c7a2"][i%3]
-		person.scale = Vector3.ONE*rng.randf_range(0.85,1.12)
+		var offset := 0.0 if side>0 else -5.0
+		piece(Vector3(offset,-1.04,z),Vector3(3.55,0.24,144),"757674")
+		for rail in [-0.76,0.76]:
+			piece(Vector3(offset+rail,-0.77,z),Vector3(0.11,0.16,144),STEEL)
+		for j in 170:
+			piece(Vector3(offset,-0.9,z-72+j*0.847),Vector3(2.6,0.12,0.22),"564e46")
+		piece(Vector3(side*126,-2.05 if river else -1.75,z),Vector3(240,0.22,144),"497f96" if river else "627442")
+		for j in 4:
+			var mast := Vector3(-8.1 if side<0 else 11.6,3,z-70+j*36)
+			piece(mast,Vector3(0.23,9.5,0.23),STEEL)
+			piece(mast+Vector3(-side*4.8,4,0),Vector3(9.8,0.11,0.12),INK)
+		piece(Vector3(offset,6.45,z),Vector3(0.028,0.028,144),INK)
+		if river:
+			for j in 90:
+				piece(Vector3(side*rng.randf_range(8,78),-1.932,z+rng.randf_range(-72,72)),Vector3(0.12,0.02,rng.randf_range(0.3,3.8)),"a3bdc1")
+		else:
+			for j in 27: tree(side*rng.randf_range(15,35),z+rng.randf_range(-72,72))
+		if k in [-1,0,1,4,5,6]:
+			for j in 4: house(side*rng.randf_range(42,72),z+j*33-54)
+		else:
+			for j in 7: piece(Vector3(side*110,0,z+j*23-63),Vector3(84,rng.randf_range(17,52),85),"547362",1)
+	merge(self)
+
+func landmarks():
+	var p: Vector3 = LOCATIONS[0]
+	piece(p-Vector3.UP*7,Vector3(7,18,7),"bb7556")
+	piece(p+Vector3.UP*5,Vector3(8,8,8),"486c70",3)
+	piece(p-Vector3.RIGHT*3.54,Vector3(3.4,0.15,3.4),WHITE,2,Vector3(0,0,PI/2))
+	for a in [0.1,2.1]:
+		piece(p-Vector3.RIGHT*3.66,Vector3(0.12,2.7,0.11),INK,0,Vector3(a,0,0))
+	p = LOCATIONS[1]
+	piece(p-Vector3.UP*5.7,Vector3(3,1.7,11),"fcf0d7",1)
+	piece(p,Vector3(0.15,13,0.15),INK)
+	piece(p+Vector3(0,0,1.8),Vector3(0.12,10,5),WHITE,3)
+	piece(p+Vector3(0,-1,-1.5),Vector3(0.14,8,4),"efb065",3)
+	for j in 3:
+		p = LOCATIONS[2]+Vector3(j*11,0,j*26)
+		piece(p-Vector3.UP*11,Vector3(1.5,23,1.5),WHITE,2)
+		var rotor := node(self,p-Vector3.RIGHT)
+		blades.append(rotor)
+		for i in 3:
+			var arm := node(rotor,Vector3.ZERO)
+			arm.rotation.x = TAU*i/3
+			mobile(arm,Vector3.UP*5,Vector3(0.32,11,0.83),WHITE,1)
+	p = LOCATIONS[3]
+	for i in 6:
+		piece(p-Vector3.UP*(i*2.5+1),Vector3(5+i*0.35,2.5,5+i*0.35),RUBY if i%2 else WHITE,2)
+	piece(p+Vector3.UP*1.6,Vector3(4,3,4),LIGHT,2)
+	piece(p+Vector3.UP*4,Vector3(6,2.3,6),RUBY,3)
+	merge(self)
+
+func platform(id: int):
+	var z := -LENGTH*id
+	var accent: String = [RUBY,"246b93","288072"][id]
+	piece(Vector3(6.6,-0.65,z),Vector3(9.6,1.28,74),"99928b")
+	for j in range(-37,37):
+		piece(Vector3(6.65,0,z+j),Vector3(9.48,0.02,0.98),"99928b" if j%3 else "aaa7a1")
+		for i in 4:
+			piece(Vector3(2.42,0.017,z+j+0.25*i),Vector3(0.39,0.02,0.214),"f4bc4c")
+	for i in 7: piece(Vector3(3+i*1.25,0.012,z),Vector3(0.014,0.004,73),"6a6561")
+	piece(Vector3(2.03,0.021,z),Vector3(0.095,0.01,73),WHITE)
+	for i in range(-12,13):
+		piece(Vector3(11.04,0.65,z+i*3),Vector3(0.07,1.35,0.07),STEEL)
+	for j in 5: piece(Vector3(11.04,0.22+0.24*j,z),Vector3(0.05,0.045,73),INK)
+	piece(Vector3(6.85,4.87,z-4),Vector3(9.5,0.21,39),INK)
+	piece(Vector3(6.85,4.73,z-4),Vector3(9.56,0.09,39),accent)
+	for j in 36: piece(Vector3(2.45+j*0.25,4.65,z-4),Vector3(0.21,0.1,39),TIMBER)
+	for j in range(-3,3):
+		var pos := Vector3(8.7,0,z+7*j)
+		piece(pos+Vector3.UP*2.35,Vector3(0.27,4.7,0.32),INK)
+		piece(pos+Vector3(-1.3,3.8,0),Vector3(3.2,0.18,0.18),INK,0,Vector3(0,0,-0.46))
+		piece(pos+Vector3(-2,4.5,0),Vector3(9,0.15,0.28),STEEL)
+		piece(pos+Vector3(-3.65,4.4,0),Vector3(3,0.06,0.15),LIGHT)
+		if j%2==0:
+			for leg in [-1,1]:
+				piece(pos+Vector3(0.58,0.24,leg*1.03),Vector3(0.52,0.46,0.09),INK)
+			for plank in 5:
+				piece(pos+Vector3(0.28+plank*0.128,0.5,0),Vector3(0.115,0.083,2.95),TIMBER)
+				piece(pos+Vector3(0.96,0.58+plank*0.11,0),Vector3(0.06,0.09,2.95),TIMBER)
+		else:
+			piece(pos+Vector3(-0.2,1.83,0),Vector3(0.09,0.73,3.4),accent)
+			label(self,NAMES[id],pos+Vector3(-0.26,1.82,0),-PI/2,0.41)
+	for j in [-12,9]:
+		var sign := Vector3(5.11,3.44,z+j)
+		piece(sign,Vector3(4.85,0.97,0.16),INK)
+		piece(sign+Vector3(-2,0,0),Vector3(0.83,0.98,0.19),accent)
+		for s in [-1,1]:
+			piece(sign+Vector3(1.7*s,0.75,0),Vector3(0.035,0.86,0.04),INK)
+			label(self,"1",sign+Vector3(-2,0,0.11*s),0 if s==1 else PI,0.52)
+			label(self,NAMES[id].to_upper(),sign+Vector3(0.4,0,0.1*s),0 if s==1 else PI,0.48)
+	for j in [-30,26,34]:
+		var column := Vector3(9,0,z+j)
+		piece(column+Vector3.UP*2.9,Vector3(0.11,5.8,0.11),INK,2)
+		piece(column+Vector3(-0.85,5.8,0),Vector3(1.84,0.12,0.19),INK)
+		piece(column+Vector3(-1.45,5.7,0),Vector3(0.8,0.12,0.34),LIGHT)
+	# Glazed station hall and staffed ticket desk.
+	piece(Vector3(15,1.8,z+5),Vector3(7,4.5,21),GLASS)
+	piece(Vector3(15,4.24,z+5),Vector3(8.7,0.44,22),accent)
+	for j in range(-5,17,2): piece(Vector3(11.43,2,z+j),Vector3(0.21,4,0.12),STEEL)
+	label(self,"КАССЫ     •     ВЫХОД",Vector3(11.35,3.24,z+6),-PI/2,0.44)
+	for j in 4:
+		var turn := Vector3(10,0,z+4+j*1.22)
+		piece(turn+Vector3.UP*0.53,Vector3(1.33,1.08,0.27),STEEL)
+		piece(turn+Vector3.UP*1.09,Vector3(1.29,0.07,0.29),INK)
+		piece(turn+Vector3(-0.5,1.14,0),Vector3(0.2,0.02,0.18),"ffb550")
+	merge(self)
+	for i in 10:
+		var human := person(self,i+id)
+		pedestrians.append([human,z,4.6+fmod(i*1.41,3.1),rng.randf_range(0.69,1.48),i*9.3])
+
+func person(parent: Node3D,i: int) -> Node3D:
+	var root := node(parent,Vector3.ZERO)
+	var jacket: String = ["9c4938","37536d","c49865","35554f","795269","e3d4c2","282d3c"][i%7]
+	var skin: String = ["e4ae87","ab7050","ebb998","cd906b"][i%4]
+	var hair: String = ["493d36","2f2724","a56e43"][i%3]
+	root.scale = Vector3.ONE*rng.randf_range(0.91,1.08)
+	for side in [-1,1]:
+		var leg := node(root,Vector3(0.105*side,0.86,0))
+		mobile(leg,Vector3(0,-0.39,0),Vector3(0.17,0.85,0.19),INK,2)
+		mobile(leg,Vector3(0,-0.78,0.05),Vector3(0.18,0.14,0.34),WHITE if i%2 else "272731",1)
+	for side in [-1,1]:
+		var arm := node(root,Vector3(0.228*side,1.39,0))
+		mobile(arm,Vector3(0,-0.249,0),Vector3(0.154,0.664,0.2),jacket,1)
+		mobile(arm,Vector3(0,-0.58,0),Vector3(0.105,0.17,0.124),skin,1)
+	mobile(root,Vector3(0,1.13,0),Vector3(0.47,0.66,0.34),jacket,2)
+	mobile(root,Vector3(0,1.39,0),Vector3(0.49,0.24,0.35),jacket,1)
+	mobile(root,Vector3(0,1.62,0.012),Vector3(0.27,0.36,0.29),skin,1)
+	mobile(root,Vector3(0,1.724,-0.023),Vector3(0.31,0.22,0.33),hair,1)
+	for s in [-1,1]: mobile(root,Vector3(0.055*s,1.63,0.149),Vector3(0.028,0.018,0.02),INK,1)
+	if i%2==0:
+		mobile(root,Vector3(0,1.22,-0.2),Vector3(0.411,0.5,0.23),"3e4047",1)
+		mobile(root,Vector3(0,1.75,0.09),Vector3(0.31,0.048,0.35),jacket,1)
+	return root
+
+func car():
+	for coach in range(-1,2):
+		var z := coach*22.4
+		piece(Vector3(0,-0.215,z),Vector3(3.35,0.43,22),INK)
+		piece(Vector3(0,0,z),Vector3(3.24,0.025,22),"475464")
+		piece(Vector3(0,3.01,z),Vector3(3.22,0.28,22),WHITE)
+		piece(Vector3(0,3.15,z),Vector3(3.28,0.41,22),STEEL,1)
+		for j in [-6,0,6]: piece(Vector3(0,3.32,z+j),Vector3(2,0.31,2.7),STEEL)
+		for s in [-1,1]:
+			var x: float = 1.59*s
+			for i in range(-5,6):
+				var p := Vector3(x,0,z+i*2)
+				if i==0:
+					for side in [-1,1]:
+						var door := node(train,p)
+						mobile(door,Vector3(0,1.38,0),Vector3(0.112,2.75,1),RUBY)
+						mobile(door,Vector3(0,1.75,0),Vector3(0.133,1.17,0.73),INK)
+						mobile(door,Vector3(0,1.75,0),Vector3(0.151,1.06,0.62),GLASS)
+						doors.append([door,side,z,s])
+					piece(p+Vector3.UP*2.85,Vector3(0.17,0.26,2),INK)
+					continue
+				piece(p+Vector3.UP*0.48,Vector3(0.145,0.96,2),WHITE)
+				piece(p+Vector3.UP*0.28,Vector3(0.16,0.24,2),RUBY)
+				piece(p+Vector3.UP*2.61,Vector3(0.145,0.71,2),WHITE)
+				piece(p+Vector3.UP*2.37,Vector3(0.155,0.26,2),INK)
+				piece(p+Vector3.UP*1.02,Vector3(0.16,0.17,2),INK)
+				piece(p+Vector3(0,1.64,0.82),Vector3(0.16,1.29,0.36),INK)
+				piece(p+Vector3(0,1.64,-0.93),Vector3(0.16,1.29,0.14),INK)
+				piece(p+Vector3(0,2.03,-0.08),Vector3(0.1,0.03,1.56),STEEL)
+				if coach!=0: piece(p+Vector3.UP*1.68,Vector3(0.1,1.2,2),GLASS)
+				for edge in [0.41,0.51,0.61,0.71]:
+					piece(p+Vector3.UP*edge,Vector3(0.166,0.022,1.998),"abb1ae")
+				if coach==0:
+					var seat := Vector3(s*0.977,0,i*1.84)
+					piece(seat+Vector3.UP*0.26,Vector3(0.63,0.52,0.28),STEEL)
+					for offset in [-0.258,0.258]:
+						var base := seat+Vector3(offset,0,0)
+						piece(base+Vector3.UP*0.51,Vector3(0.497,0.156,0.56),"365375")
+						piece(base+Vector3(0,0.96,0.26*signi(i)),Vector3(0.493,0.92,0.135),"385977",0,Vector3(0.09*signi(i),0,0))
+						piece(base+Vector3(0,1.35,0.29*signi(i)),Vector3(0.44,0.19,0.17),"668599")
+					piece(seat+Vector3(-s*0.53,0.738,0),Vector3(0.068,0.08,0.58),STEEL)
+			for j in [-8,8]:
+				piece(Vector3(x*0.79,-0.48,z+j),Vector3(0.31,0.66,3.7),"252930")
+				for k in [-1,1]: piece(Vector3(x*0.67,-0.46,z+j+k),Vector3(0.8,0.33,0.8),INK,2,Vector3(0,0,PI/2))
+			piece(Vector3(0.58*s,2.85,z),Vector3(0.14,0.04,21.7),LIGHT)
+			piece(Vector3(1.28*s,2.27,z),Vector3(0.48,0.048,21.6),STEEL)
+			for j in [-1.17,1.17]: piece(Vector3(0.57*s,1.43,z+j),Vector3(0.039,2.87,0.039),STEEL,2)
+			piece(Vector3(0,1.39,z+s*10.94),Vector3(3.17,2.8,0.1),WHITE)
+			piece(Vector3(0,1.18,z+s*10.94),Vector3(1.26,2.39,0.15),STEEL)
+			piece(Vector3(0,1.54,z+s*10.94),Vector3(0.98,1.06,0.18),GLASS)
+			piece(Vector3(0,2.58,z+s*10.94),Vector3(2.13,0.33,0.18),INK)
+			label(train,"МЦ   •   03     ОЗЁРНАЯ",Vector3(0,2.58,z+s*10.824),PI if s>0 else 0.0,0.144)
+	for s in [-1,1]:
+		piece(Vector3(0,1.36,11.2*s),Vector3(2.65,2.84,0.52),INK)
+		var nose := Vector3(0,1.2,s*33.53)
+		piece(nose,Vector3(3.31,3.19,0.68),RUBY)
+		piece(nose+Vector3(0,0.71,s*0.33),Vector3(2.99,1.72,0.23),INK)
+		piece(nose+Vector3(0,0.57,s*0.45),Vector3(2.79,1.1,0.05),GLASS)
+		label(train,"03   •   СОСНЫ",nose+Vector3(0,1.31,s*0.47),0.0 if s>0 else PI,0.2)
 		for side in [-1,1]:
-			box(person,Vector3(side*0.116,0.39,0),Vector3(0.17,0.78,0.21),INK,false)
-			box(person,Vector3(side*0.29,1,0),Vector3(0.13,0.62,0.2),jacket,false)
-		box(person,Vector3(0,1.08,0),Vector3(0.47,0.66,0.31),jacket,false)
-		box(person,Vector3(0,1.6,0),Vector3(0.34,0.38,0.34),skin,false)
-		box(person,Vector3(0,1.78,0),Vector3(0.37,0.12,0.38),"493538",false)
-		box(person,Vector3(0,1.12,-0.21),Vector3(0.36,0.47,0.18),"41445b",false)
-		walkers.append([person,z,4.1+(i%5)*1.12,rng.randf_range(0.65,1.6),i*4.8])
+			piece(nose+Vector3(side*1.1,-0.49,s*0.38),Vector3(0.67,0.18,0.09),LIGHT)
+	for i in [3,-4,8,-9]:
+		var rider := person(train,i+10)
+		rider.position = Vector3(signi(i)*1.23,-0.36,i)
+		rider.rotation.y = PI if i>0 else 0
+		for leg in 2: rider.get_child(leg).rotation.x = -1.32
 
-func build_train():
-	carriage = Node3D.new()
-	add_child(carriage)
-	box(carriage,Vector3(0,-0.34,0),Vector3(3.4,0.65,38),INK)
-	box(carriage,Vector3(0,3.12,0),Vector3(3.45,0.25,38),IVORY)
-	for side in [-1,1]:
-		var x: float = side*1.65
-		for i in range(-9,10):
-			if i==0: continue
-			box(carriage,Vector3(x,0.54,i*2),Vector3(0.12,1.08,2),IVORY)
-			box(carriage,Vector3(x,0.78,i*2),Vector3(0.14,0.19,2),ORANGE)
-			box(carriage,Vector3(x,2.7,i*2),Vector3(0.12,0.64,2),INK)
-			box(carriage,Vector3(x,1.73,i*2+0.9),Vector3(0.13,1.3,0.2),INK)
-			box(carriage,Vector3(side*1.27,0.53,i*2),Vector3(0.63,0.2,1.78),"38678a")
-			box(carriage,Vector3(side*1.51,0.94,i*2),Vector3(0.14,0.79,1.78),"38678a")
-			box(carriage,Vector3(side*0.85,2.96,i*2),Vector3(0.12,0.05,1.75),"ffdd94")
-		doors.append(box(carriage,Vector3(1.65,1.5,side*1.6),Vector3(0.16,3,1),ORANGE,false))
-		box(carriage,Vector3(0,0.48,side*19),Vector3(3.4,0.96,0.18),ORANGE)
-		box(carriage,Vector3(0,2.76,side*19),Vector3(3.4,0.53,0.18),INK)
-		signboard(carriage,"PULSE   /   01",Vector3(0,2.76,side*18.88),0.0 if side<0 else PI,0.009)
-	batch(carriage)
-	for i in 2:
-		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.32
-		torus.outer_radius = 0.39
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color(MINT if i==0 else "ff6746")
-		torus.material = mat
-		ring.mesh = torus
-		ring.rotation.x = PI/2
-		carriage.add_child(ring)
-		rings.append(ring)
-
-func animate(t: float, z: float, opened: bool):
-	carriage.position.z = z
-	for i in 2:
-		doors[i].position.z = move_toward(doors[i].position.z,(1.6 if opened else 0.5)*(2*i-1),0.045)
-	for data in walkers:
-		var person: Node3D = data[0]
-		var phase: float = fposmod(t*data[3]+data[4],88)
-		person.position = Vector3(data[2],abs(sin(t*5*data[3]))*0.04,data[1]+abs(phase-44)-22)
-		person.rotation.y = PI if phase<44 else 0.0
-		for j in 4:
-			person.get_child(j).rotation.x = sin(t*5*data[3])*[0.26,-0.32,-0.26,0.32][j]
-
-func sparks(eye: Camera3D, side: int):
-	var burst := CPUParticles3D.new()
-	burst.amount = 22
-	burst.lifetime = 0.34
-	burst.one_shot = true
-	burst.explosiveness = 1.0
-	burst.direction = Vector3(0,1,0)
-	burst.spread = 155
-	burst.initial_velocity_min = 0.6
-	burst.initial_velocity_max = 2.8
-	burst.gravity = Vector3(0,-5,0)
-	burst.mesh = cube("ffdd94")
-	burst.scale_amount_min = 0.007
-	burst.scale_amount_max = 0.023
-	burst.local_coords = true
-	burst.position = Vector3((2*side-1)*0.45,0,-0.98)
-	eye.add_child(burst)
-	burst.finished.connect(burst.queue_free)
-	burst.emitting = true
+func tick(t: float, dt: float, z: float, open: bool):
+	train.position.z = z
+	for d in doors:
+		var desired: float = d[2]+d[1]*(1.53 if open and d[3]>0 else 0.5)
+		d[0].position.z = move_toward(d[0].position.z,desired,dt*1.55)
+	for rotor in blades: rotor.rotation.x = t*0.48
+	for data in pedestrians:
+		var human: Node3D = data[0]
+		human.visible = absf(data[1]-z)<85
+		if not human.visible: continue
+		var phase: float = fposmod(t*data[3]+data[4],112)
+		var swing := sin(phase*4.4)
+		human.position = Vector3(data[2],absf(swing)*0.043,data[1]+absf(phase-56)-28)
+		human.rotation.y = lerp_angle(human.rotation.y,PI if phase<56 else 0.0,minf(dt*8,1))
+		for j in 4: human.get_child(j).rotation.x = swing*[0.43,-0.43,-0.33,0.33][j]
