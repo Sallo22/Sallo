@@ -25,6 +25,7 @@ var scene: Node3D
 var trees := {}
 var night := false
 var tunnel := false
+var raining := false
 var poles := []
 var lamps := []
 var current := -1
@@ -68,6 +69,11 @@ func setup():
 		station(i)
 	around(0.)
 
+func set_rain(enabled: bool):
+	if raining==enabled: return
+	raining=enabled
+	lighting(night)
+
 func lighting(on: bool):
 	night = on
 	for m in [sky_mat,house,lake]: m.set_shader_parameter("night",float(on))
@@ -79,6 +85,13 @@ func lighting(on: bool):
 	env.fog_light_energy = .73 if night else .87
 	sun.light_color = Color("b4d2ff" if night else "ffdbaf")
 	sun.light_energy = (.57 if night else 1.08)*(.12 if tunnel else 1.)
+	sky_mat.set_shader_parameter("rain",float(raining))
+	if raining:
+		env.fog_light_color = Color("353d58" if night else "90aec6")
+		env.fog_density = .014 if night else .011
+		env.ambient_light_color = Color("9bb9e7" if night else "bdd8ed")
+		sun.light_energy *= .46
+		sun.light_color = Color("b0c1db")
 
 func around(d: float):
 	var loc := floori(d/34.)

@@ -1,5 +1,6 @@
 shader_type sky;
 uniform float night = 0.0;
+uniform float rain = 0.0;
 float grain(vec2 p) {
 	vec3 v = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
 	v += dot(v,v.yzx+33.33);
@@ -25,5 +26,6 @@ void sky(){
 	col+=vec3(.61,.30,.15)*pow(q,142.)*(1.-night);
 	col=mix(col,vec3(2.,1.81,1.52),smoothstep(.99934,.99947,q)*(1.-night));
 	col+=night*vec3(.73)*step(.9993,grain(floor(dir.xz/(h+.11)*600.)))*smoothstep(.0,.32,h);
-	COLOR=col;
+	vec3 storm = mix(vec3(.30,.39,.49),vec3(.041,.062,.119),night)*(.57+.59*cloud);
+	COLOR=mix(col,storm,rain*.94);
 }

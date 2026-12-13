@@ -9,7 +9,7 @@ const F=preload("res://forge.gd")
 func _ready():
 	drops.shader=preload("res://showers.gdshader")
 	var streak := QuadMesh.new()
-	streak.size=Vector2(.016,.41)
+	streak.size=Vector2(.023,.52)
 	streak.material=drops
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D

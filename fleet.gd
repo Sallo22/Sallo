@@ -23,6 +23,7 @@ var active := []
 var patrol := []
 var rival := []
 var gate := Node3D.new()
+var finish := Node3D.new()
 var gate_glow := []
 var screens := []
 var interior: OmniLight3D
@@ -93,7 +94,26 @@ func setup(clouds: Texture2D):
 		glow.box(Vector3(0,8.07,.27),Vector3(5.65,.18,.08),tone)
 		gate_glow.append(glow.flush(gate,2,false))
 	gate.hide()
-	for k in 4: rival.append(proxy(2,k==0,k==3))
+	add_child(finish)
+	for s in [-1,1]:
+		f.box(Vector3(s*10.,4.4,0),Vector3(.32,8.8,.34),DARK)
+		glow.box(Vector3(s*10.,4.4,.18),Vector3(.135,8.8,.18),MINT)
+	f.box(Vector3(0,8.8,0),Vector3(20.3,1.37,.35),DARK)
+	for j in 34:
+		for k in 2:
+			if j in range(12,22): continue
+			if (j+k)%2==0: glow.box(Vector3(-9.57+j*.58,8.52+k*.57,.21),Vector3(.58,.57,.06),WHITE)
+	label(finish,"ФИНИШ",Vector3(0,8.8,.23),.951,MINT)
+	f.flush(finish)
+	glow.flush(finish,2,false)
+	finish.hide()
+	for k in 4:
+		var opp := proxy(2,k==0,k==3)
+		rival.append(opp)
+		for s in [-1,1]:
+			glow.box(Vector3(1.69*s,2.01,0),Vector3(.035,.06,20.05),MINT)
+			glow.box(Vector3(1.69*s,3.54,0),Vector3(.035,.13,20.05),MINT)
+		glow.flush(opp,2,false)
 	label(rival[0],"ВЕКТОР    •    07",Vector3(1.70,1.66,-3.3),.374,SUN,PI/2)
 	for i in 6:
 		var list := []
@@ -460,6 +480,9 @@ func step(dt: float,sim,mode: int):
 			place(coach,along_opp,-12.2,d)
 			along_opp = car_next(along_opp,-12.2,-CAR)
 		else: coach.hide()
+	if task.mode==1 and task.travelled>task.TRACK-315.:
+		place(finish,d+task.TRACK-task.travelled,-6.1,d)
+	else: finish.hide()
 	if task.mode==3 and task.gate<315.:
 		place(gate,d+task.gate,0.,d)
 		gate_glow[1].visible = task.green() or task.scored
@@ -467,8 +490,8 @@ func step(dt: float,sim,mode: int):
 	else: gate.hide()
 	for panel_node in screens: panel_node.visible = sim.venting
 	for door_data in moving_doors:
-		var chosen: bool = (sim.side==0 or sim.side==door_data[3]) if sim.venting else door_data[3]>0
-		door_data[0].position.z = door_data[1]+door_data[2]*(.445+(sim.doors*.861 if chosen else 0.))
+		var leaf: float = sim.right_open if door_data[3]>0 else sim.left_open
+		door_data[0].position.z = door_data[1]+door_data[2]*(.445+smoothstep(0.,1.,leaf)*.861)
 	forward_shell.visible = mode not in [0,3]
 	front_mask.visible = mode not in [0,3,4,7]
 	inside.visible = mode in [3,4,7] or (sim.doors>.01 and mode in [0,1,2,8])
@@ -489,7 +512,7 @@ func update_people(sim,dt: float,d: float):
 		p.pose(dt,1.01)
 	for i in waiting.size():
 		var p = waiting[i]
-		p.visible = not sim.venting and sim.can_open() and sim.doors>.39 and sim.opening and sim.dwell<2.85+i*.16
+		p.visible = not sim.venting and sim.can_open() and sim.right_open>.55 and sim.opening and sim.dwell<2.85+i*.16
 		if not p.visible: continue
 		var ftime := clampf((sim.dwell-i*.33)/1.92,0.,1.)
 		var into := smoothstep(0.,1.,ftime)

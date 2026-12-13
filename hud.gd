@@ -204,6 +204,9 @@ func driving():
 		tone = Color("ffda8b")
 	elif absf(s.left())<=35. and s.can_open() and not s.opening: warning = "Открой двери для посадки"
 	elif s.knocking: warning = "Пассажир у кабины    /    Связь"
+	if warning=="" and s.roam and s.challenge.mode==0 and s.challenge.result_time<=0. and g.cam_time<5.4 and Line.straight_left(s.distance)>350.:
+		warning = "Прямая  %.2f км"%[Line.straight_left(s.distance)*.001]
+		tone = LIME
 	if warning!="": toast(warning,87.,tone)
 	if s.feather>0. and g.mode==0:
 		for i in 9:
@@ -216,9 +219,8 @@ func driving():
 	var task = s.challenge
 	if task.mode!=0 or task.result_time>0.:
 		var good: bool = task.green() or task.scored or (task.mode==2 and absf(s.kmh-task.cruise)<=5.)
-		toast(task.summary(s),y-84.,LIME if good or task.mode==0 else MILK)
-	elif s.roam and not s.knocking and s.event_time<=0. and g.cam_time<5.4 and Line.straight_left(s.distance)>350.:
-		toast("Прямая  %.2f км"%[Line.straight_left(s.distance)*.001],y-88.,LIME)
+		var message_y := h*.532 if g.mode==0 else y-34.
+		toast(task.summary(s),message_y,LIME if good or task.mode==0 else MILK)
 	pill("horn","Гудок",side,y,112,s.horns>.1 or task.green())
 	pill("door","Закрыть" if s.opening else "Двери",side+120,y,117,s.can_open() or s.opening)
 	pill("stop","Тормоз",w-side-127,y,127,s.emergency)
@@ -228,7 +230,8 @@ func driving():
 	elif s.knocking: pill("rear","К двери",w-side-127,y-55,127)
 	if s.roam:
 		var turbo: String = "Форсаж" if s.boost_cd<=0. else ("Тяга  %.1f"%s.boost_left if s.boost_left>0. else "Заряд  %d"%ceili(s.boost_cd))
-		pill("boost",turbo,w-side-255,y-55,117,s.boost_left>0.)
+		var free_slot: bool = g.mode in [0,1,2,7,8] and not s.knocking
+		pill("boost",turbo,w-side-(122 if free_slot else 250),y-55,117,s.boost_left>0.)
 	if s.venting or g.mode==7:
 		pill("doorview" if g.mode!=7 else "side","У двери" if g.mode!=7 else ["Обе","Справа","Слева"][s.side],side+120,y-55,117)
 	var x := side+247

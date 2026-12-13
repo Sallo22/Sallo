@@ -167,6 +167,7 @@ func prepare():
 	fleet.step(.04,s,mode)
 	world.around(s.distance)
 	flock.hide()
+	world.set_rain(false)
 	weather.hide()
 	preview()
 
@@ -239,6 +240,7 @@ func inside(head: Node3D,at: Vector3,pitch: float,yaw:=0.):
 
 func refresh(dt: float):
 	world.around(s.distance)
+	world.set_rain(s.rain)
 	fleet.step(dt,s,mode)
 	flock.animate(dt,s)
 	var head: Node3D = fleet.active[0]

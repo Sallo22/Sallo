@@ -23,6 +23,7 @@ func capture():
 	await frame("cab")
 	g.s.doors_action()
 	g.s.doors=1.
+	g.s.right_open=1.
 	g.select_mode(1)
 	await frame("city")
 	g.select_mode(4)
@@ -48,6 +49,7 @@ func capture():
 	g.s.talk_time=0.
 	g.s.event_time=0.
 	g.s.doors=0.
+	g.s.right_open=0.
 	g.s.opening=false
 	g.s.bird_at=725.
 	g.s.walk=0.
@@ -84,6 +86,7 @@ func capture():
 	g.train=2
 	g.start()
 	g.s.distance+=770.
+	g.s.bird_at=g.s.distance+1550.
 	g.s.desired=115.
 	g.s.speed=31.96
 	g.s.event_time=0.
@@ -100,6 +103,18 @@ func capture():
 	g.s.boost()
 	for i in 45: g.s.step(1./60.)
 	await frame("duel")
+	for i in 1800:
+		g.s.step(1./60.)
+		if g.s.challenge.travelled>=1420.: break
+	g.select_mode(0)
+	await frame("finish")
+	g.s.challenge.reset()
+	g.start()
+	g.s.distance+=770.
+	g.s.bird_at=g.s.distance+1550.
+	g.s.desired=153.
+	g.s.speed=42.5
+	g.s.event_time=0.
 	g.hud.action("game3")
 	g.s.challenge.gate=48.
 	g.s.event_time=0.
@@ -114,11 +129,14 @@ func capture():
 	await frame("side")
 	g.s.doors_action()
 	g.s.rain=true
-	g.s.wipers=true
+	g.s.wipers=false
 	g.s.cabin_light=true
 	g.select_mode(0)
 	for i in 111: g.s.step(1./60.)
 	await frame("rain")
+	g.s.wipers=true
+	for i in 24: g.s.step(1./60.)
+	await frame("wipers")
 	g.change("systems")
 	await frame("systems")
 	g.s.rain=false

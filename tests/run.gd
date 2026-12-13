@@ -245,6 +245,9 @@ func test():
 	assert(g.s.wetness>0. and g.weather.arm.visible==false)
 	await click("side")
 	assert(g.s.side==0)
+	assert(g.s.left_open>.95 and g.s.right_open<.1)
+	frames(42)
+	assert(g.s.left_open==1. and g.s.right_open==1.)
 	await click("cab")
 	frames(3)
 	assert(g.weather.arm.visible and g.fleet.interior.visible)
@@ -310,6 +313,13 @@ func test():
 		assert(Line.nearest(Line.MARK[station]-23.)==Line.MARK[station])
 		assert(Line.ahead(Line.MARK[station])==Line.MARK[station]+Line.SPAN[station])
 	assert(Line.straight_left(Line.MARK[5])==6080.)
+	for id in 4:
+		var high=sim(id)
+		high.roam=true
+		high.speed=1200.
+		high.stop_now()
+		drive(high,1140)
+		assert(high.speed==0. and not high.patrol)
 	print("PASS moving doors, rain, free driving, boost, coasting, 3 challenge wins and losses")
 	g.sound.stop_all()
 	g.queue_free()

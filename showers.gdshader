@@ -15,5 +15,5 @@ void vertex(){
 }
 void fragment(){
 	ALBEDO=vec3(.65,.83,1.);
-	ALPHA=weight*(.17+.19*UV.y);
+	ALPHA=weight*(.24+.25*UV.y);
 }

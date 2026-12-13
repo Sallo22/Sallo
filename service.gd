@@ -29,6 +29,8 @@ var roam := false
 var stabilizer := true
 var venting := false
 var side := 1
+var left_open := 0.
+var right_open := 0.
 var coasting := false
 var boost_left := 0.
 var boost_cd := 0.
@@ -355,6 +357,8 @@ func reset_after_loss():
 	boost_left = 0.
 	boost_cd = 0.
 	venting = false
+	left_open = 0.
+	right_open = 0.
 	free_run = false
 	continuous = false
 	distance = last_good
@@ -481,12 +485,14 @@ func step(dt: float):
 		return
 	doors = move_toward(doors,1. if opening else 0.,dt*.92)
 	if venting and not opening and doors==0.: venting = false
-	if venting and opening and can_open() and speed==0. and desired==0. and not continuous and boost_left==0.:
+	if venting and opening and can_open() and speed==0. and desired==0. and not continuous and boost_left==0. and side==1:
 		venting = false
 		dwell = 0.
+	left_open = move_toward(left_open,1. if venting and opening and side<=0 else 0.,dt*.92)
+	right_open = move_toward(right_open,1. if opening and (not venting or side>=0) else 0.,dt*.92)
 	if not opening or venting: dwell = 0.
 	elif doors>=.998: dwell += dt
-	if opening and not venting and speed==0. and doors>=.998 and absf(left())<=35.:
+	if opening and not venting and speed==0. and right_open>=.998 and absf(left())<=35.:
 		boarding += dt
 		if boarding>=2.75: serve()
 	elif not opening: boarding = 0.
@@ -522,6 +528,10 @@ func step(dt: float):
 	if boost_left>0.:
 		power *= 1.46 if free_run else 4.5
 		jerk = maxf(jerk,28.)
+	if roam and emergency and not free_run:
+		limit = maxf(limit,speed*.23)
+		jerk = maxf(jerk,speed*2.2)
+		accel = minf(0.,accel)
 	if emergency or locked: limit *= 1.78
 	var change := clampf((requested-speed)*2.8,-limit,power)
 	accel = move_toward(accel,change,dt*jerk)
