@@ -160,7 +160,7 @@ func preview():
 	var head: Node3D = fleet.active[0]
 	var z: float = [-18.2,-20.3,-22.1,-17.35][train]
 	var aim := head.to_global(Vector3(0.,2.34,-8.6))
-	cam.position = head.to_global(Vector3(-5.11+.42*sin(time*.27),2.52+.22*sin(time*.32),z))
+	cam.position = head.to_global(Vector3(-6.43+.42*sin(time*.27),2.34+.22*sin(time*.32),z))
 	cam.look_at(aim)
 	cam.position -= cam.basis.x*2.83
 
@@ -189,7 +189,7 @@ func refresh(dt: float):
 		return
 	match mode:
 		0:
-			inside(head,Vector3(-.14,2.845,-8.236),-.127)
+			inside(head,Vector3(-.068,2.872,-8.078),-.118)
 		1,2:
 			var patrol_view := mode==2 and s.patrol
 			var focus := s.distance
@@ -200,19 +200,25 @@ func refresh(dt: float):
 			var mount := Line.point(focus,side)
 			var target := mount+Vector3.UP*2.38
 			var angle := Line.yaw(focus)+angles.x+(-2.41 if mode==1 else 2.505)
-			var h := clampf(6.7+angles.y*14.,2.,26.)
+			var h := clampf(5.13+angles.y*14.,2.,26.)
 			var vec := Vector3(sin(angle),0.,cos(angle))
 			var far := 23.8*camera_radius
+			if patrol_view:
+				vec = Vector3(sin(Line.yaw(focus)-2.51),0.,cos(Line.yaw(focus)-2.51))
+				vec = vec.rotated(Vector3.UP,angles.x)
+				target += Vector3.RIGHT.rotated(Vector3.UP,Line.yaw(focus))*3.2
+				far = 33.
+				h = 6.35+angles.y*11.
 			if mode==2 and not patrol_view:
 				target += head.basis.z*9.
 				far = 36.*camera_radius
 				h += 7.
 			cam.fov = 48.
-			cam.position = target+vec*far+Vector3.UP*(h-2.38)
+			cam.position = target+vec*far+Vector3.UP*(clampf(h,2.,26.)-2.38)
 			if world.tunnel: cam.position.y = minf(8.76,cam.position.y)
 			cam.look_at(target)
 		3:
-			inside(head,Vector3(.0,2.68,-8.94),-.064,PI)
+			inside(head,Vector3(.0,2.66,-8.04),-.064,PI)
 		4:
 			inside(head,Vector3(-.21,2.703,-6.27),-.11,PI)
 		5:

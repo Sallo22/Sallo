@@ -26,6 +26,7 @@ var emergency := false
 var doors := 0.
 var opening := false
 var boarding := 0.
+var dwell := 0.
 var closing := -1.
 var stop_count := 0
 var missed := 0
@@ -301,7 +302,7 @@ func weather(dt: float):
 			notice("Удар по стеклу   •   Нужен осмотр")
 	if d< -52.:
 		bird_at = distance+rng.randf_range(1880.,3150.)
-		if Line.segment(bird_at)==4 or (Line.segment(bird_at)==3 and fposmod(bird_at,Line.GAP)>665.): bird_at += 1120.
+		if absf(Line.position_near(3840.,bird_at)-bird_at)<355.: bird_at += 825.
 		flew = false
 	feather = maxf(0.,feather-dt)
 	horns = maxf(0.,horns-dt)
@@ -352,6 +353,8 @@ func step(dt: float):
 			speed = 0.
 		return
 	doors = move_toward(doors,1. if opening else 0.,dt*.92)
+	if not opening: dwell = 0.
+	elif doors>=.998: dwell += dt
 	if opening and doors>=.998 and absf(left())<=35.:
 		boarding += dt
 		if boarding>=2.75: serve()
@@ -368,7 +371,7 @@ func step(dt: float):
 		requested = minf(requested,minf(approach()*.246,sqrt(2.*limit*.74*maxf(0.,left()-4.))))
 		if left()<6.8 and absf(left())<=35.:
 			requested = 0.
-			if speed<.07 and not opening: doors_action()
+			if speed<.07 and not opening and not locked: doors_action()
 	if doors>.001 or opening: requested = 0.
 	if emergency or locked: limit *= 1.78
 	var change := clampf((requested-speed)*2.8,-limit,Line.POWER[kind])

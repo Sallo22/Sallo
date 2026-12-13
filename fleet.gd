@@ -82,7 +82,8 @@ func setup(clouds: Texture2D):
 		beacon.append(f.flush(siren,2,false))
 	label(patrol[0],"ПОЛИЦИЯ",Vector3(1.688,1.64,-3.48),.43,Color("214cae"),PI/2)
 	label(patrol[0],"ПОЛИЦИЯ",Vector3(1.69,1.64,4.),.409,Color("214cae"),PI/2)
-	for i in 8:
+	label(patrol[0],"ПОЛИЦИЯ",Vector3(-1.69,1.64,-2.62),.44,Color("214cae"),-PI/2)
+	for i in 11:
 		var p := Person.new()
 		add_child(p)
 		p.make(i*3+1)
@@ -183,6 +184,7 @@ func select(id: int):
 		train.hide()
 		train.queue_free()
 	kind = id
+	old_visitor = -1
 	train = node(self)
 	active.clear()
 	moving_doors.clear()
@@ -199,6 +201,7 @@ func select(id: int):
 			wall(-10.04,-6.27,s,id,front)
 			wall(-4.52,4.52,s,id,front)
 			wall(6.27,10.04,s,id,front)
+			f.flush(p,1)
 			for z in [-5.395,5.395]: door(p,z,s,id)
 			for j in 2:
 				f.box(Vector3(s*1.693,1.702,7.36+j*.842),Vector3(.015,.046,.68),DARK)
@@ -306,7 +309,7 @@ func cab(p: Node3D):
 	f.tube(Vector3(-.146,.35,0),Vector3(.146,.35,0),.054,D)
 	f.tube(Vector3(.146,.35,0),Vector3(.154,.35,0),.046,RED)
 	f.flush(lever)
-	label(p,Line.ROSTER[kind].to_upper()+"     /     М · 6",Vector3(0,3.588,-9.748),.088,MINT)
+	label(p,Line.ROSTER[kind].to_upper(),Vector3(-1.06,3.55,-9.748),.068,MINT)
 
 func cover(p: Node3D):
 	roof = node(p,Vector3.UP*4.029)
@@ -353,11 +356,19 @@ func place(obj: Node3D,d: float,lane: float,ref: float,reverse:=false):
 	obj.position = Line.point(near,lane)
 	obj.rotation = Vector3(0,Line.yaw(near)+(PI if reverse else 0.),0)
 
+func car_next(d: float,lane: float,offset: float) -> float:
+	var mid := d+offset*.5
+	var slope := Line.slope(mid)
+	var scale := sqrt(1.+slope*slope)*(1.-lane*Line.curvature(mid))
+	return d+offset/scale
+
 func step(dt: float,sim,mode: int):
 	var d: float = sim.distance
+	var here := d
 	for j in active.size():
 		var car: Node3D = active[j]
-		place(car,d-j*CAR,0.,d)
+		place(car,here,0.,d)
+		here = car_next(here,0.,-CAR)
 		var wreck := smoothstep(.0,1.85,sim.off-j*.195)
 		car.position += car.basis.x*(wreck*(-3.9+j*.44))
 		car.position.y += .76*sin(wreck*PI)
@@ -365,12 +376,20 @@ func step(dt: float,sim,mode: int):
 		car.rotation.y += wreck*.23
 	for j in other.size():
 		var dir := -1. if j<3 else 1.
-		var speed: float = [32.,44.,23.,39.,18.,54.][j]
-		var along: float = sim.start*Line.GAP+[165.,765.,1758.,-146.,422.,-976.][j]+dir*speed*sim.clock
+		# Vary the speed within a bounded timetable to preserve separation.
+		var speed := 33. if j<3 else 37.
+		var turn := float(j)*1.58
+		var variation := 87.*(sin(sim.clock*.16+turn)-sin(turn))
+		var along: float = sim.start*Line.GAP+[165.,765.,1758.,-146.,422.,-976.][j]+dir*(speed*sim.clock+variation)
+		var lane := -6.1 if j<3 else -18.3
 		for k in 3:
-			place(other[j][k],along-k*CAR*dir,-6.1 if j<3 else -18.3,d,dir<0.)
+			place(other[j][k],along,lane,d,dir<0.)
+			along = car_next(along,lane,-CAR*dir)
+	here = d-sim.police_gap
 	for j in patrol.size():
-		if sim.patrol: place(patrol[j],d-sim.police_gap-j*CAR,-12.2,d)
+		if sim.patrol:
+			place(patrol[j],here,-12.2,d)
+			here = car_next(here,-12.2,-CAR)
 		else: patrol[j].hide()
 	for j in 2: beacon[j].visible = int(sim.clock*6.)%2==j
 	for door_data in moving_doors:
@@ -389,14 +408,14 @@ func update_people(sim,dt: float,d: float):
 		p.visible = absf(base-d)<131.
 		if not p.visible: continue
 		var cycle := fposmod(sim.clock*(.84+i*.07)+i*6.6,46.)
-		p.position = Vector3(4.09+(i%3)*.74,1.106,-base+i*7.-17.+absf(cycle-23.)-9.)
+		p.position = Vector3(4.09+(i%3)*.74,1.106,-base+i*7.-34.+absf(cycle-23.)-9.)
 		p.rotation.y = PI if cycle<23. else 0.
 		p.pose(dt,1.01)
 	for i in waiting.size():
 		var p = waiting[i]
-		p.visible = absf(base-d)<65. and sim.doors>.39 and sim.opening
+		p.visible = absf(base-d)<65. and sim.doors>.39 and sim.opening and sim.dwell<2.85+i*.16
 		if not p.visible: continue
-		var ftime := clampf((sim.boarding-i*.33)/1.92,0.,1.)
+		var ftime := clampf((sim.dwell-i*.33)/1.92,0.,1.)
 		var into := smoothstep(0.,1.,ftime)
 		if i==1: into = 1.-into
 		p.position = Vector3(3.7-into*2.86,1.13,-d+[-5.37,5.37,15.08][i])

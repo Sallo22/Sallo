@@ -41,12 +41,22 @@ func capture():
 	for i in 12: g._process(.03)
 	await frame("lift")
 	g.select_mode(5)
+	g.s.knocking=false
+	g.s.stress=0.
+	g.s.talk_time=0.
+	g.s.event_time=0.
+	g.s.doors=0.
+	g.s.opening=false
+	g.s.bird_at=725.
 	g.s.distance=402.
 	g.s.kmh=91.
 	g.s.speed=91./3.6
 	g.s.desired=91.
 	await frame("gallery")
+	g.select_mode(1)
+	await frame("bend")
 	g.s.distance=1400.
+	g.s.bird_at=2140.
 	g.s.skip()
 	g.s.police_gap=15.
 	g.select_mode(2)
@@ -57,10 +67,17 @@ func capture():
 		g.start()
 		g.s.event_time=0.
 		g.select_mode(1)
+		g.angles=Vector2(.38,.019)
 		await frame("stop"+str(i))
 		g.select_mode(0)
 		await frame("inside"+str(i))
 	g.world.lighting(true)
+	g.s.distance+=173.
+	g.s.target(85.)
+	g.select_mode(1)
+	await frame("lake")
+	g.select_mode(0)
+	await frame("nightcab")
 	g.change("home")
 	await frame("night")
 	g.sound.stop_all()
