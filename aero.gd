@@ -20,7 +20,7 @@ static func point(u: float,theta: float,length: float,curve: float,sport: float)
 	return Vector3(width*signed_power(sin(theta),r),(high+low)*0.5+height*tip*(high-low)*0.5,length*u)
 
 static func build(w,kind: int,length: float,curve: float):
-	var sport: float = [0.09,1.0,0.52,0.02,0.93,0.21][kind]
+	var sport: float = [0.09,1.0,0.52,0.02,0.93,0.21,0.97,0.78][kind]
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()

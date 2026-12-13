@@ -25,16 +25,13 @@ func capture():
 	game.crowd.next_talk = 99
 	game.offset = Vector3(19.2,1.63,3.98)
 	game.yaw = PI/2
-	await frame("gate")
 	game.offset = Vector3(17.7,1.63,5.08)
 	game.yaw = 1.65
 	game.pitch = -0.15
-	await frame("inspect")
 	game.offset = Vector3(17,1.63,5.68)
 	game.yaw = PI/2
 	await process_frame
 	game.crowd.talk()
-	await frame("speech")
 	game.crowd.punch()
 	game.crowd.punch_time = 0.125
 	await frame("motion")
@@ -50,6 +47,9 @@ func capture():
 	game.offset = Vector3(6,1.63,4)
 	game.yaw = 1.09
 	await frame("platform")
+	game.traffic.open()
+	await frame("yard")
+	game.traffic.close()
 	game.board()
 	game.t = 9.0
 	await frame("salon")
@@ -59,6 +59,7 @@ func capture():
 	await frame("cabin")
 	game.crowd.subtitle_end = 0
 	game.open_phone()
+	for j in 14: game._process(.03)
 	await frame("stats")
 	game.screen.hide()
 	game.console.exit_cab()
@@ -76,7 +77,6 @@ func capture():
 	game.land()
 	game.choose_train(2)
 	game.offset.z = -9.1
-	await frame("passage")
 	game.roof_action()
 	game.depart()
 	game.deck.highlight(0,true)
@@ -88,9 +88,19 @@ func capture():
 	game.pitch = -0.31
 	await frame("roof")
 	game.open_phone()
+	for j in 14: game._process(.03)
 	await frame("speed")
 	game.screen.hide()
-	game.roof_action()
+	game.stick_vector = Vector2.UP
+	for j in 150:
+		game._process(0.03333)
+		if game.deck.returning: break
+	assert(game.deck.returning)
+	game.stick_vector = Vector2.ZERO
+	for j in 9: game._process(0.03333)
+	await frame("portal")
+	for j in 35: game._process(0.03333)
+	assert(not game.deck.live and game.driving)
 	game.sit()
 	await frame("window")
 	game.take_photo()

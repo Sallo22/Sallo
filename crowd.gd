@@ -50,18 +50,10 @@ func setup(session):
 	if OS.has_feature("ios") and DisplayServer.get_name()!="headless":
 		voice_ids = DisplayServer.tts_get_voices_for_language("ru")
 	for s in [-1,1]:
-		var form := Form.new()
-		form.shape(Vector3.ZERO,[[-0.91,0.113,0.111],[-0.48,0.084,0.093],[-0.26,0.091,0.086],[-0.12,0.084,0.078],[-0.08,0.073,0.074],[-0.05,0.078,0.073],[-0.025,0.055,0.056]],"233044",Vector3.ZERO,18)
-		form.shape(Vector3.ZERO,[[-0.076,0.078,0.076],[-0.055,0.079,0.079]],"debe87")
-		form.shape(Vector3.ZERO,[[-0.049,0.054,0.052],[0.023,0.057,0.052],[0.089,0.071,0.058],[0.126,0.066,0.044],[0.139,0.012,0.018]],"bf8565")
-		for knuckle in 4:
-			var x := (knuckle-1.5)*0.032
-			form.oval(Vector3(x,0.121-absf(x)*0.14,0),Vector3(0.018,0.035,0.051),"d59c77",Vector3(0.3,0,0))
-			form.oval(Vector3(x,0.099,-0.044),Vector3(0.016,0.033,0.018),"bc8061")
-		form.oval(Vector3(-0.049*s,0.079,-0.041),Vector3(0.023,0.054,0.029),"d6a17d",Vector3(-0.51,0,0.54*s))
-		var arm := MeshInstance3D.new()
-		arm.mesh = form.finish()
+		var arm := preload("res://palms.gd").new()
 		game.eye.add_child(arm)
+		arm.build(s)
+		arm.scale = Vector3.ONE*1.14
 		arm.hide()
 		arms.append(arm)
 
@@ -247,7 +239,8 @@ func motion(dt: float):
 		var force := sin(phase*PI) if i==sequence%2 else 0.0
 		var bend := sin(phase*TAU)*force if sequence==1 else 0.0
 		var up := (force*0.155-bend*0.06) if sequence==2 else force*0.095
-		hand.position = Vector3(s*(0.231-force*0.179+0.11*bend),-0.60+raised*0.409+up,-0.37-force*0.39)
+		hand.pose(0.82+0.18*force,game.t)
+		hand.position = Vector3(s*(0.19-force*0.137+0.11*bend),-0.60+raised*0.427+up,-0.294-force*0.292)
 		hand.rotation = Vector3(-0.4-force*0.94,0.17*s+0.42*bend,s*(0.27+0.35*force))
 
 func frame(dt: float):

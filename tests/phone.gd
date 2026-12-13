@@ -21,6 +21,8 @@ func press(title):
 	print("MISSING ",title," / ",g.page_name)
 	quit(1)
 func check():
+	for frame in 14: g._process(0.03)
+	assert(g.held_phone.visible and g.held_phone.lift==1.0)
 	await process_frame
 	await process_frame
 	print("page ",g.page_name," / ",g.screen.get_global_rect()," readout ",g.console.readout.get_global_rect()," ",g.console.readout.text)
@@ -40,6 +42,7 @@ func test():
 	tap(g.phone)
 	await check()
 	tap(g.phone)
+	for frame in 14: g._process(0.03)
 	await process_frame
 	await process_frame
 	tap(g.console.readout.apps)
@@ -59,7 +62,9 @@ func test():
 	await check()
 	print("roof ",g.deck.live," at ",g.speed*3.6)
 	assert(g.deck.live)
-	tap(g.cabin_return)
+	g.stick_vector = Vector2.UP
+	for i in 205: g._process(.03)
+	g.stick_vector = Vector2.ZERO
 	await process_frame
 	await process_frame
 	assert(not g.deck.live)

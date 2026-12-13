@@ -111,7 +111,7 @@ func faster():
 	throttle = mini(throttle+20,limit())
 
 func limit() -> int:
-	return [110,220,158,92,190,126][game.train_type]
+	return [110,220,158,92,190,126,236,172][game.train_type]
 
 func stop():
 	throttle = 0
@@ -121,8 +121,8 @@ func doors():
 	game.audio.note(0.89 if doors_open else 1.17)
 	var text := "Двери закрыты"
 	if doors_open:
-		text = "Межвагонные двери открыты" if game.driving and game.train_type!=2 else "Двери открыты"
-		if game.train_type==2 and game.driving: text = "Двери открыты    •    Поле активно"
+		text = "Межвагонные двери открыты" if game.driving and not game.Fleet.is_field(game.train_type) else "Двери открыты"
+		if game.Fleet.is_field(game.train_type) and game.driving: text = "Двери открыты    •    Поле активно"
 	game.toast(text)
 
 func drive(dt: float):
@@ -142,7 +142,7 @@ func drive(dt: float):
 
 func step(dt: float):
 	visible(not game.screen.visible and not game.greeting)
-	cab_button.text = "В салон" if in_cab else "К машинисту"
+	cab_button.text = "Покинуть кабину" if in_cab else "К машинисту"
 	if game.screen.visible: return
 	if in_cab:
 		game.stick.hide()
@@ -160,6 +160,7 @@ func stats():
 	readout = preload("res://handset.gd").new()
 	game.menu.add_child(readout)
 	readout.setup(game)
+	if not game.held_phone.active: game.held_phone.raise_phone()
 	refresh()
 
 func refresh():

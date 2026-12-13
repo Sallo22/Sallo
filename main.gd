@@ -7,6 +7,8 @@ var crowd := preload("res://crowd.gd").new()
 var hit_button: Button
 var speak: Button
 var patrol := preload("res://patrol.gd").new()
+var traffic := preload("res://traffic.gd").new()
+var held_phone := preload("res://phone_rig.gd").new()
 var deck := preload("res://magdeck.gd").new()
 var roof: Button
 var route_button: Button
@@ -21,7 +23,6 @@ var note := Label.new()
 var act: Button
 var alt: Button
 var phone: Button
-var cabin_return: Button
 var shot: Button
 var stick := Control.new()
 var knob := Panel.new()
@@ -70,7 +71,8 @@ func _ready():
 	add_child(eye)
 	world.setup()
 	patrol.setup(self)
-	choose_train(clampi(int(save.get_value("trip","kind",4)),0,Fleet.NAMES.size()-1))
+	traffic.setup(self)
+	choose_train(clampi(int(save.get_value("trip","kind",2)),0,Fleet.NAMES.size()-1))
 	eye.far = 370
 	eye.near = 0.045
 	eye.fov = 70
@@ -80,6 +82,7 @@ func _ready():
 	add_child(ui)
 	setup_ui()
 	deck.setup(eye,ui)
+	held_phone.setup(self)
 	console.setup(self)
 	add_child(crowd)
 	crowd.setup(self)
@@ -156,7 +159,6 @@ func setup_ui():
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ui.add_child(note)
 	phone = button("Телефон",open_phone,ui)
-	cabin_return = button("В салон",roof_action,ui)
 	shot = button("Камера",take_photo,ui)
 	roof = button("На крышу",roof_action,ui,true)
 	route_button = button("Поезда",show_trains,ui)
@@ -187,8 +189,6 @@ func layout():
 	var size := get_viewport().get_visible_rect().size
 	phone.position = Vector2(size.x-172,18)
 	phone.size = Vector2(115,46)
-	cabin_return.position = Vector2(56,18)
-	cabin_return.size = Vector2(119,46)
 	shot.position = Vector2(size.x-292,18)
 	shot.size = Vector2(115,46)
 	roof.position = Vector2(size.x-255,size.y-210)
@@ -245,7 +245,9 @@ func clear_page(title: String):
 	screen.show()
 	deck.release()
 	deck.mobile_box.hide()
-	for control in [act,alt,phone,shot,cabin_return,stick,note,roof,route_button]: control.hide()
+	for control in [act,alt,phone,shot,stick,note,roof,route_button]: control.hide()
+	for arm in crowd.arms: arm.hide()
+	for palm in deck.hands: palm.hide()
 	if title!="" and not console.dashboard: caption(title,23,"ffd599")
 	layout()
 
@@ -253,10 +255,10 @@ func welcome():
 	clear_page("")
 	caption("V E Y R I L O Q",34)
 	caption("Станция Сосны",22,"ffd599")
-	caption("Свободная игра   /   0.6",15)
+	caption("Свободная игра   /   0.7",15)
 	button("Начать у вокзала",start,menu,true)
 	button("Поезда   •   "+Fleet.NAMES[train_type],show_trains,menu)
-	button("Магнитная крыша   •   Полюс М",quick_deck,menu)
+	button("Быстрый старт   •   "+Fleet.NAMES[train_type if Fleet.is_field(train_type) else 2],quick_deck,menu)
 	button("Время и погода",settings,menu)
 
 func choose_train(kind: int):
@@ -270,6 +272,7 @@ func choose_train(kind: int):
 		crowd.target = null
 		world.set_train(kind)
 		world.weather(sky_mode)
+	traffic.choose(kind)
 	for hall in world.stations:
 		hall.update_board(Route.NAMES[station+direction],Fleet.NAMES[kind],34+stat("rides")%23)
 	save.set_value("trip","kind",kind)
@@ -278,9 +281,15 @@ func choose_train(kind: int):
 func show_trains():
 	if driving or deck.live or drone: return
 	clear_page("Выбор состава")
+	var grille := GridContainer.new()
+	grille.columns = 2
+	grille.add_theme_constant_override("h_separation",6)
+	grille.add_theme_constant_override("v_separation",7)
+	menu.add_child(grille)
 	for i in Fleet.NAMES.size():
-		var label: String = Fleet.NAMES[i]+"   /   "+Fleet.CATEGORY[i]
-		button(label,pick.bind(i),menu,i==train_type)
+		var label: String = Fleet.NAMES[i]+"\n"+Fleet.CATEGORY[i]
+		var item := button(label,pick.bind(i),grille,i==train_type)
+		item.custom_minimum_size = Vector2(165,57)
 	button("Назад",back_from_fleet,menu)
 
 func pick(kind: int):
@@ -301,13 +310,13 @@ func start():
 
 func quick_deck():
 	start()
-	choose_train(2)
+	if not Fleet.is_field(train_type): choose_train(2)
 	patrol.paid = true
 	patrol.inside = true
 	board()
 	roof_action()
 	depart()
-	toast("Магнитный подъём   •   Удерживай кнопки рук",4)
+	toast("Для спуска встань на светящееся стекло",4.4)
 
 func roof_action():
 	if deck.live:
@@ -319,7 +328,7 @@ func roof_action():
 		velocity = Vector3.ZERO
 		toast("Возврат в салон")
 		return
-	if train_type!=2 or platform or drone: return
+	if not Fleet.is_field(train_type) or platform or drone: return
 	if console.operator: console.set_operator(false)
 	if not driving and not patrol.paid and patrol.state==patrol.Phase.CALM:
 		patrol.gate()
@@ -329,9 +338,12 @@ func roof_action():
 	velocity = Vector3.ZERO
 	stick_vector = Vector2.ZERO
 	yaw = 0 if direction==1 else PI
-	pitch = -0.21
-	deck.enter()
-	toast("Магнитная крыша    •    Зажми кнопки рук",3)
+	pitch = -0.32
+	deck.enter(train_type,direction,audio)
+	var hint := "Удерживай обе руки"
+	if train_type==6: hint = "Нажимай для импульса"
+	if train_type==7: hint = "Сдвигай поле влево и вправо"
+	toast(hint+"   •   Для спуска встань на светящееся стекло",4.8)
 
 func open_phone():
 	if greeting or busy: return
@@ -342,6 +354,7 @@ func open_phone():
 
 func home():
 	clear_page("Мой маршрут")
+	if not held_phone.active: held_phone.raise_phone()
 	caption("%d ₽     •     %d подписчиков" % [stat("cash"),stat("fans")])
 	button("Галерея",album,menu)
 	if not drone and not deck.live: button("Камера-дрон",launch_drone,menu)
@@ -419,7 +432,7 @@ func fly(dt: float):
 	drone_offset.x = clampf(drone_offset.x,-13,13)
 	drone_offset.z = clampf(drone_offset.z,-50,50)
 	drone_offset.y = lerpf(drone_offset.y,10.5+sin(t*1.7)*0.12,dt*1.6)
-	eye.position = drone_offset+Vector3(0,0,train_z)
+	eye.position = drone_offset+Vector3(world.train.position.x if not platform else 0.0,0,train_z)
 	eye.rotation = Vector3(pitch,yaw,-drone_velocity.dot(eye.basis.x)*0.007)
 
 func hide_ui():
@@ -496,6 +509,7 @@ func toast(message: String,seconds := 2.8):
 	until = t+seconds
 
 func _input(event):
+	if held_phone.active and event is InputEventScreenTouch and event.pressed: held_phone.click = 1.0
 	if deck.live and deck.handle(event):
 		get_viewport().set_input_as_handled()
 
@@ -507,6 +521,7 @@ func _notification(what):
 		mobile_look = -1
 
 func _unhandled_input(event):
+	if traffic.overview: return
 	if silent:
 		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey:
 			silent = false
@@ -541,6 +556,8 @@ func look(delta: Vector2):
 	pitch = clampf(pitch-delta.y*0.004,-1.23,1.13)
 
 func board():
+	if platform and not traffic.overview and traffic.lane!=0 and offset.x>2.45 and offset.x<4.2 and not greeting:
+		if not traffic.boarding: choose_train(traffic.roster[0])
 	platform = false
 	if patrol.state!=patrol.Phase.CALM:
 		patrol.state = patrol.Phase.NEXT_STOP
@@ -627,7 +644,7 @@ func secondary():
 	if deck.live: return
 	if platform:
 		if offset.x>12: route_map()
-		else: show_trains()
+		else: traffic.open()
 	elif not driving:
 		console.operator = false
 		console.remote = false
@@ -713,12 +730,14 @@ func arrive():
 	patrol.arrived()
 
 func render_frame(dt: float):
-	world.lifting = deck.live and deck.lift<0.92
+	world.lifting = deck.live and deck.portal_open>0.15
+	world.burst = deck.crystal_burst if deck.live else 0.0
 	world.facing = direction
 	world.local_z = offset.z*direction
 	world.cab_view = console.in_cab or (not platform and not drone and not deck.live and offset.z*direction< -25.0)
 	world.remote_open = console.doors_open
-	world.tick(t,dt,train_z,not driving or (console.doors_open and train_type==2))
+	traffic.movement(t,dt)
+	world.tick(t,dt,train_z,not driving or (console.doors_open and Fleet.is_field(train_type)))
 	world.step_world(t,dt,station,offset,patrol.opened())
 	var v := speed/25.0
 	var bob := sin(distance_walked*8.6)*velocity.length()*0.009
@@ -729,16 +748,17 @@ func render_frame(dt: float):
 	var sway := spring.x
 	var bump := spring.y
 	if greeting:
-		eye.position = Vector3(5.54,1.24,43.89)
+		eye.position = Vector3(5.54+world.train.position.x,1.24,43.89)
 		eye.rotation = Vector3(0.025,0.972+sin(t*0.14)*0.037,0)
 	elif deck.live:
 		var walking := stick_vector.rotated(-yaw) if deck.lift>=1.0 and not screen.visible else Vector2.ZERO
 		deck.step(dt,t,speed,walking,eye,train_z,yaw,pitch,screen.visible)
+		eye.position.x += world.train.position.x
 		if deck.slip>=1: roof_action()
 	elif drone:
 		fly(dt)
 	else:
-		eye.position = offset+Vector3(sway,bob+bump,train_z)
+		eye.position = offset+Vector3(sway if platform else sway+world.train.position.x,bob+bump,train_z)
 		eye.rotation = Vector3(pitch,yaw,-sway*0.29)
 	eye.fov = lerpf(eye.fov,57 if sitting and not drone else 69,minf(dt*4,1))
 	audio.update(v)
@@ -756,12 +776,13 @@ func render_frame(dt: float):
 	stick.visible = not sitting or drone
 	stick.position.y = get_viewport().get_visible_rect().size.y-(237 if deck.live else 151)
 	stick.modulate.a = 0.6 if deck.live else 1.0
-	roof.visible = train_type==2 and not platform and not drone and not deck.live
+	roof.visible = Fleet.is_field(train_type) and not platform and not drone and not deck.live
 	route_button.visible = not driving and not drone and not deck.live and (not platform or offset.x>12)
-	roof.text = "На крышу"
+	roof.text = "На крышу" if train_type==2 else ("Импульсный старт" if train_type==6 else "Орбитальное поле")
 	deck.mobile_box.visible = deck.live
+	if deck.live:
+		for palm in deck.hands: palm.show()
 	act.position = get_viewport().get_visible_rect().size-Vector2(255,91)
-	cabin_return.visible = deck.live
 	if deck.live:
 		shot.hide()
 		alt.hide()
@@ -778,7 +799,7 @@ func render_frame(dt: float):
 		elif offset.x>14.6: act.text = "К платформе" if patrol.paid else "Билеты"
 		elif offset.x>8.2: act.text = "К платформе"
 		else: act.text = "Войти в вагон" if by_door() else "К дверям"
-		alt.text = "Маршрут" if offset.x>12 else "Выбрать поезд"
+		alt.text = "Маршрут" if offset.x>12 else "Обзор путей"
 		rain.emitting = sky_mode==2 and offset.x>27.5
 	elif driving:
 		act.text = "Встать" if sitting else "Сесть у окна"
@@ -795,6 +816,13 @@ func render_frame(dt: float):
 
 func _process(dt: float):
 	if busy: return
+	held_phone.update_rig(dt)
+	if traffic.overview:
+		t += dt
+		traffic.movement(t,dt)
+		world.tick(t,dt,train_z,true)
+		world.step_world(t,dt,station,offset,patrol.opened())
+		return
 	if not greeting and screen.visible:
 		if console.dashboard and page_name=="В пути":
 			if driving:

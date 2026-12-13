@@ -14,11 +14,12 @@ var remote_open := false
 var cab_view := false
 var facing := 1
 var station_scene := true
-var express: Node3D
 var overhead := Node3D.new()
 var cabin_lamps := []
 var hatch := []
 var lifting := false
+var portal
+var burst := 0.0
 var seat_people := []
 const INK = "1b2939"
 const STEEL = "748390"
@@ -85,7 +86,7 @@ func mesh_for(tint: String, kind: int) -> Mesh:
 	if tint in [STEEL,WHITE] or tint in Fleet.HULL:
 		mat.roughness = 0.365
 		mat.metallic = 0.22
-	if tint in [LIGHT,"ffb550","f56548","61ffbf"]:
+	if tint in [LIGHT,"ffb550","f56548","61ffbf","baa2ff"]:
 		mat.emission_enabled = true
 		mat.emission = Color(tint)
 		mat.emission_energy_multiplier = 1.65
@@ -202,7 +203,6 @@ func setup():
 		landscape(section)
 	for i in 3: platform(i)
 	landmarks()
-	express = Fleet.passing_train(self)
 	add_child(train)
 	set_train(0)
 
@@ -211,6 +211,7 @@ func set_train(kind: int):
 	for lamp in cabin_lamps: lights.erase(lamp)
 	cabin_lamps.clear()
 	hatch.clear()
+	portal = null
 	seat_people.clear()
 	riders.clear()
 	connectors.clear()
@@ -218,18 +219,19 @@ func set_train(kind: int):
 		train.remove_child(child)
 		child.queue_free()
 	doors.clear()
-	overhead.visible = kind!=2
+	overhead.visible = false
 	car()
 	merge(train)
 	Fleet.cab(self,kind)
 	Fleet.cockpit(self)
 	for mid in [-11.2,11.2]: Fleet.bridge(self,mid)
-	if model==2: Fleet.magdeck(self)
+	if Fleet.is_field(model): Fleet.magdeck(self)
 	else: Fleet.wire_gear(self)
 	merge(train)
 	for hall in stations: hall.update_board("Озёрная",Fleet.NAMES[model],34)
 
 func step_world(t: float,dt: float,here: int,viewer: Vector3,opened: bool):
+	if is_instance_valid(portal): portal.progress(burst)
 	for panel in hatch:
 		panel[0].position.x = move_toward(panel[0].position.x,panel[1]*(1.415 if lifting else 0.417),4.8*dt)
 	for index in stations.size():
@@ -250,7 +252,6 @@ func step_world(t: float,dt: float,here: int,viewer: Vector3,opened: bool):
 		human.position = Vector3(0.308*(-1 if j%2 else 1),0,-24.0+9.4*j+absf(phase-6)-3.0)
 		human.rotation.y = lerp_angle(human.rotation.y,PI if phase<6 else 0.0,dt*4.8)
 		human.pose(dt,0.75)
-	express.position = Vector3(-5,0,fposmod(48.0*t+1100.0,2700.0)-2060.0)
 
 func lighting(parent: Node3D, pos: Vector3):
 	var lamp := OmniLight3D.new()
@@ -304,12 +305,11 @@ func house(x: float,z: float):
 func landscape(k: int):
 	var z := -144.0*k
 	var river := k==3 or k==9
-	piece(Vector3(-2.51,-1.37,z),Vector3(9.46,0.48,144),"898378")
+	piece(Vector3(-11.15,-1.37,z),Vector3(26.77,0.48,144),"898378")
 	for side in [-1,1]:
 		for i in 4:
-			piece(Vector3(-2.51+side*(4.72+i*0.36),-1.21-i*0.132,z),Vector3(0.51,0.17,144),"757674",0,Vector3(0,0,-0.36*side))
-	for side in [-1,1]:
-		var offset := 0.0 if side>0 else -5.0
+			piece(Vector3(-11.15+side*(13.33+i*0.36),-1.21-i*0.132,z),Vector3(0.51,0.17,144),"757674",0,Vector3(0,0,-0.36*side))
+	for offset in [0.0,-8.1,-16.2,-22.3]:
 		piece(Vector3(offset,-1.04,z),Vector3(3.55,0.24,144),"757674")
 		for rail in [-0.76,0.76]:
 			piece(Vector3(offset+rail,-0.758,z),Vector3(0.061,0.154,144),"51423e")
@@ -317,26 +317,38 @@ func landscape(k: int):
 			piece(Vector3(offset+rail,-0.835,z),Vector3(0.172,0.025,144),"453833")
 		for j in 170:
 			piece(Vector3(offset,-0.9,z-72+j*0.847),Vector3(2.74,0.12,0.253),"554d49")
-		piece(Vector3(side*126,-2.05 if river else -1.75,z),Vector3(240,0.22,144),"497f96" if river else "627442")
-		for j in 4:
-			var mast := Vector3(-8.1 if side<0 else 10.74,3,z-70+j*36)
-			if side>0 and absf(wrapf(mast.z,-360.0,360.0))<15: continue
-			mobile(overhead,mast,Vector3(0.23,9.5,0.23),STEEL)
-			mobile(overhead,mast+Vector3(-side*5.35,4,0),Vector3(11,0.11,0.12),INK)
-		mobile(overhead,Vector3(offset,6.45,z),Vector3(0.028,0.028,144),INK)
+	for side in [-1,1]:
+		var edge := 6.0 if side>0 else 24.7
+		piece(Vector3(side*(120.+edge),-2.05 if river else -1.75,z),Vector3(240,0.22,144),"497f96" if river else "627442")
 		if river:
 			for j in 90:
 				piece(Vector3(side*rng.randf_range(8,78),-1.932,z+rng.randf_range(-72,72)),Vector3(0.12,0.02,rng.randf_range(0.3,3.8)),"a3bdc1")
 		else:
-			preload("res://district.gd").block(self,k,z,side)
-			for j in 25:
+			var outer := 24.85 if side<0 else 7.4
+			if k in [0,5,10]:
+				for j in 3: house(side*rng.randf_range(87,116),z+j*39-43)
+			for j in 39:
 				var pz := z+rng.randf_range(-72,72)
+				var setback := 8.6 if side>0 else 2.7
 				if absf(pz+170)>13 and absf(pz+918)>16 and (side<0 or absf(wrapf(pz,-360.0,360.0))>18):
-					tree(side*(rng.randf_range(23.4,26.6) if j%3 else rng.randf_range(10.61,12.34)),pz)
-		if k in [0,5,10]:
-			for j in 4: house(side*rng.randf_range(42,72),z+j*33-54)
-		elif k in [3,9]:
-			for j in 7: piece(Vector3(side*110,-4,z+j*23-63),Vector3(84,rng.randf_range(17,52),85),"547362",1)
+					tree(side*(outer+setback+rng.randf_range(0,34)),pz)
+			for j in 23:
+				var bush := Vector3(side*(outer+rng.randf_range(0.6,4.8)),-0.94,z-69+j*6.2)
+				if side<0 or absf(wrapf(bush.z,-360.0,360.0))>39:
+					piece(bush,Vector3(2.82,2.28,6.45),"476840" if j%2 else "688345",1)
+			for j in 9:
+				var p := Vector3(side*(outer+6.6),-1.5,z-65+16*j)
+				if side>0 and absf(wrapf(p.z,-360.0,360.0))<22: continue
+				piece(p+Vector3.UP*0.51,Vector3(0.14,1.72,0.163),TIMBER)
+				for u in [0.42,0.89]:
+					piece(p+Vector3.UP*u,Vector3(0.116,0.096,16.0),"766b5b")
+		if k in [1,2,4,6,7,8,11]:
+			for j in 5:
+				var peak := Vector3(side*rng.randf_range(93,143),-10,z-68+j*34)
+				piece(peak,Vector3(88,rng.randf_range(37,71),107),"465e52",1)
+		elif river:
+			for j in 9:
+				piece(Vector3(side*82,-3.3,z+j*17-70),Vector3(41,14+8*sin(j),26),"476455",1)
 	merge(self)
 
 func landmarks():
@@ -369,6 +381,7 @@ func landmarks():
 
 func platform(id: int):
 	var z := -LENGTH*id
+	for i in [1,2]: preload("res://traffic.gd").island(self,-8.1*i,z,i+1)
 	var accent: String = [RUBY,"246b93","288072"][id]
 	piece(Vector3(6.6,-0.65,z),Vector3(9.6,1.28,74),"99928b")
 	for j in range(-37,37):
@@ -438,9 +451,15 @@ func car():
 		var z := coach*22.4
 		piece(Vector3(0,-0.215,z),Vector3(3.35,0.43,22),INK)
 		piece(Vector3(0,0,z),Vector3(3.24,0.025,22),"475464")
-		piece(Vector3(0,3.01,z),Vector3(3.22,0.28,22),Fleet.HULL[model])
-		piece(Vector3(0,3.15,z),Vector3(3.28,0.41,22),STEEL,1)
-		if model!=2:
+		if Fleet.is_field(model) and coach==0:
+			for s in [-1,1]:
+				piece(Vector3(0,3.01,s*5.985),Vector3(3.22,0.28,10.03),Fleet.HULL[model])
+				piece(Vector3(s*1.235,3.01,0),Vector3(0.75,0.28,1.94),Fleet.HULL[model])
+				piece(Vector3(s*0.863,2.855,0),Vector3(0.05,0.039,1.95),Fleet.glow(model))
+		else:
+			piece(Vector3(0,3.01,z),Vector3(3.22,0.28,22),Fleet.HULL[model])
+			piece(Vector3(0,3.15,z),Vector3(3.28,0.41,22),STEEL,1)
+		if not Fleet.is_field(model):
 			for j in [-6,0,6]:
 				piece(Vector3(0,3.32,z+j),Vector3(2,0.31,2.7),STEEL)
 				for k in 9: piece(Vector3(0,3.482,z+j+k*0.26-1.04),Vector3(1.74,0.027,0.135),INK)
@@ -494,7 +513,7 @@ func car():
 			for j in [-8,8]:
 				piece(Vector3(x*0.79,-0.48,z+j),Vector3(0.31,0.66,3.7),"252930")
 				for k in [-1,1]: piece(Vector3(x*0.67,-0.46,z+j+k),Vector3(0.8,0.33,0.8),INK,2,Vector3(0,0,PI/2))
-			if model==2 and coach==0:
+			if Fleet.is_field(model) and coach==0:
 				for end in [-1,1]: piece(Vector3(0.58*s,2.85,5.96*end),Vector3(0.14,0.04,9.72),LIGHT)
 			else: piece(Vector3(0.58*s,2.85,z),Vector3(0.14,0.04,21.7),LIGHT)
 			piece(Vector3(1.28*s,2.27,z),Vector3(0.48,0.048,21.6),STEEL)

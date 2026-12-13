@@ -1,14 +1,20 @@
 extends RefCounted
-const NAMES = ["Пригород","Стрела","Полюс М","Янтарь","Линия 7","Нева"]
-const CATEGORY = ["электричка","экспресс","крыша","ретро","скоростной","городской"]
-const SECONDS = [62.0,36.0,49.0,73.0,39.0,57.0]
-const HULL = ["d9dbd8","dbe6f2","2d4254","285045","f2e9df","345284"]
-const PAINT = ["c52f30","144fa3","12bba5","e1b45c","c22137","c9d6d3"]
-const SEATS = ["364b65","2d6788","296760","8e593d","833445","345389"]
+const NAMES = ["Пригород","Стрела","Полюс М","Янтарь","Линия 7","Нева","Вектор М","Орбита М"]
+const CATEGORY = ["электричка","экспресс","подъём","ретро","скоростной","городской","импульс","орбита"]
+const SECONDS = [62.0,36.0,49.0,73.0,39.0,57.0,33.0,44.0]
+const HULL = ["d9dbd8","dbe6f2","2d4254","285045","f2e9df","345284","2c3949","c1cbd2"]
+const PAINT = ["c52f30","144fa3","12bba5","e1b45c","c22137","c9d6d3","e4942f","5848b3"]
+const SEATS = ["364b65","2d6788","296760","8e593d","833445","345389","89572c","48406c"]
+
+static func is_field(id: int) -> bool:
+	return id in [2,6,7]
+
+static func glow(id: int) -> String:
+	return "ffb550" if id==6 else ("baa2ff" if id==7 else "61ffbf")
 
 static func cab(w,kind: int):
-	var length: float = [1.16,6.35,2.4,0.78,4.79,1.52][kind]
-	var curve: float = [0.39,0.68,0.52,0.32,0.73,0.47][kind]
+	var length: float = [1.16,6.35,2.4,0.78,4.79,1.52,5.35,3.82][kind]
+	var curve: float = [0.39,0.68,0.52,0.32,0.73,0.47,0.78,0.62][kind]
 	preload("res://aero.gd").build(w,kind,length,curve)
 
 static func wire_gear(w):
@@ -22,6 +28,16 @@ static func wire_gear(w):
 		w.piece(Vector3(0,6.414,centre),Vector3(2.15,0.068,0.19),"26313f")
 
 static func magdeck(w):
+	w.portal = preload("res://crystal.gd").new()
+	w.train.add_child(w.portal)
+	w.portal.position = Vector3(0,3.487,0)
+	w.portal.build(Color(glow(w.model)))
+	for side in [-1,1]:
+		w.piece(Vector3(0.868*side,3.507,0),Vector3(0.068,0.041,2.062),glow(w.model))
+		w.piece(Vector3(0,3.507,1.002*side),Vector3(1.74,0.041,0.06),glow(w.model))
+		for j in 3:
+			for x in [-1,1]:
+				w.piece(Vector3(x*0.21,3.512,side*(1.56+j*0.42)),Vector3(0.498,0.024,0.065),glow(w.model),0,Vector3(0,-x*side*0.52,0))
 	for car in [-22.4,0.0,22.4]:
 		if car==0:
 			for s in [-1,1]:
@@ -29,32 +45,17 @@ static func magdeck(w):
 				w.piece(Vector3(1.24*s,3.32,0),Vector3(0.74,0.28,2.0),"354453")
 				var slot: Node3D = w.node(w.train,Vector3(s*0.417,3.15,0))
 				w.mobile(slot,Vector3.ZERO,Vector3(0.833,0.56,1.9),"234050")
-				w.mobile(slot,Vector3(0,0.29,0),Vector3(0.056,0.028,1.85),"61ffbf")
-				w.mobile(slot,Vector3(0,-0.296,0),Vector3(0.07,0.03,1.85),"61ffbf")
+				w.mobile(slot,Vector3(0,0.29,0),Vector3(0.056,0.028,1.85),glow(w.model))
+				w.mobile(slot,Vector3(0,-0.296,0),Vector3(0.07,0.03,1.85),glow(w.model))
 				w.hatch.append([slot,s])
 		else: w.piece(Vector3(0,3.32,car),Vector3(3.2,0.28,21.92),"354453")
 		for side in [-1,1]:
-			w.piece(Vector3(side*1.45,3.472,car),Vector3(0.04,0.035,21.93),"61ffbf")
+			w.piece(Vector3(side*1.45,3.472,car),Vector3(0.04,0.035,21.93),glow(w.model))
 			for k in range(-5,6):
 				if car!=0 or k!=0: w.piece(Vector3(side*0.78,3.465,car+k*1.97),Vector3(1.37,0.027,1.92),"506378")
-				w.piece(Vector3(side*1.23,3.49,car+k*1.97),Vector3(0.16,0.018,0.48),"61ffbf")
+				w.piece(Vector3(side*1.23,3.49,car+k*1.97),Vector3(0.16,0.018,0.48),glow(w.model))
 	for j in [-1,1]:
-		w.piece(Vector3(0,3.44,j*11.2),Vector3(2.73,0.04,0.55),"61ffbf")
-
-static func passing_train(w):
-	var other := Node3D.new()
-	w.add_child(other)
-	for i in range(-2,3):
-		var z := i*20.8
-		w.piece(Vector3(0,1.15,z),Vector3(3.24,3.1,20.35),"62756e")
-		w.piece(Vector3(0,0.65,z),Vector3(3.29,0.14,20.35),"edc583")
-		w.piece(Vector3(0,2.92,z),Vector3(3.26,0.5,20.35),w.STEEL,1)
-		for j in range(-5,6):
-			w.piece(Vector3(0,1.73,z+j*1.72),Vector3(3.28,1.24,1.39),w.INK)
-			w.piece(Vector3(0,1.74,z+j*1.72),Vector3(3.3,1.1,1.26),w.GLASS if j%3 else "ffc988")
-		for s in [-1,1]: w.piece(Vector3(0,-0.42,z+7*s),Vector3(2.6,0.74,3.85),w.INK)
-	w.merge(other)
-	return other
+		w.piece(Vector3(0,3.44,j*11.2),Vector3(2.73,0.04,0.55),glow(w.model))
 
 static func cockpit(w):
 	for s in [-1,1]:
