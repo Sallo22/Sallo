@@ -32,6 +32,8 @@ func capture():
 	g.s.stress=66.
 	g.select_mode(3)
 	await frame("guest")
+	g.change("route")
+	await frame("route")
 	g.change("radio")
 	await frame("radio")
 	g.change("panel")
@@ -48,6 +50,7 @@ func capture():
 	g.s.doors=0.
 	g.s.opening=false
 	g.s.bird_at=725.
+	g.s.walk=0.
 	g.s.distance=402.
 	g.s.kmh=91.
 	g.s.speed=91./3.6
@@ -55,6 +58,9 @@ func capture():
 	await frame("gallery")
 	g.select_mode(1)
 	await frame("bend")
+	g.select_mode(0)
+	g.s.bird_at=g.s.distance+31.
+	await frame("birds")
 	g.s.distance=1400.
 	g.s.bird_at=2140.
 	g.s.skip()
@@ -71,6 +77,21 @@ func capture():
 		await frame("stop"+str(i))
 		g.select_mode(0)
 		await frame("inside"+str(i))
+	g.from=2
+	g.train=2
+	g.start()
+	g.s.distance+=197.
+	g.s.desired=115.
+	g.s.speed=31.96
+	g.s.event_time=0.
+	g.select_mode(1)
+	g.angles=Vector2(-.37,.154)
+	g.dim=true
+	await frame("express")
+	g.dim=false
+	g.from=5
+	g.train=1
+	g.start()
 	g.world.lighting(true)
 	g.s.distance+=173.
 	g.s.target(85.)
@@ -81,6 +102,7 @@ func capture():
 	g.change("home")
 	await frame("night")
 	g.sound.stop_all()
+	await create_timer(.15).timeout
 	g.queue_free()
 	await process_frame
 	await process_frame

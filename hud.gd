@@ -93,7 +93,7 @@ func _draw():
 	match g.menu:
 		"play": driving()
 		"home","station","select": home()
-		"pause","inspect","loss","panel","camera","radio","options","help","speed": overlay()
+		"pause","inspect","loss","route","panel","camera","radio","options","help","speed": overlay()
 
 func home():
 	var y := (h-480.)*.5
@@ -116,6 +116,9 @@ func home():
 		button("options","Настройки",side,y+370,160,50,false,16)
 		button("help","Управление",side+168,y+370,160,50,false,16)
 		label("Остановки   %d     /     Баланс   %d ₽"%[g.served,g.earned],side,y+452,14,HINT)
+		rect(w-side-326,28,326,68,Color("0c1924e6"),14)
+		label("ЗАДАНИЕ ДНЯ",w-side-305,54,12,HINT,0,true)
+		label(g.shift_text(),w-side-305,78,15,LIME,0,true)
 	elif g.menu=="station":
 		back_button()
 		slant("СТАНЦИИ",side,y+123,39)
@@ -169,7 +172,9 @@ func driving():
 	elif s.probation: status = "Проверка    /    "+Line.NAMES[s.index]
 	elif s.auto_stop: status = "А   /   "+status
 	rect(mid-146,17,292,46,Color("0c1924df"),17)
-	label(status,mid,47,17,STOP if s.patrol else MILK,1,true)
+	label(status,mid-6,47,17,STOP if s.patrol else MILK,1,true)
+	label("›",mid+123,47,20,HINT,1,true)
+	hit("route",mid-146,17,292,46)
 	if s.talk_time>0.: toast(s.speech,135.,Color("ffdeaa"))
 	var warning := ""
 	var tone := MILK
@@ -232,7 +237,7 @@ func driving():
 
 func lift_view():
 	var l = g.lift
-	rect(0,0,w,h,Color("091e2abe"))
+	rect(0,0,w,h,Color("091e2a72"))
 	for i in 12:
 		var y := fposmod(i*88.+l.progress*455.,h)
 		rect(w*.199,y,w*.602,2.,Color("53f7ee2c"))
@@ -259,13 +264,34 @@ func overlay():
 	rect(0,0,w,h,Color("030f1a86"))
 	rect(x-22,y-4,450,432,Color("0c1924fb"),24)
 	var mid := w*.5
-	var title: String = {"pause":"Пауза","loss":"Сход с рельсов","inspect":"Перехват","panel":"Пульт машиниста","camera":"Обзор","radio":"Связь","speed":"Целевая скорость","help":"Управление","options":"Настройки"}[g.menu]
+	var title: String = {"route":"Линия  М6","pause":"Пауза","loss":"Сход с рельсов","inspect":"Перехват","panel":"Пульт машиниста","camera":"Обзор","radio":"Связь","speed":"Целевая скорость","help":"Управление","options":"Настройки"}[g.menu]
 	label(title,mid,y+42,26,LIME,1,true)
 	match g.menu:
 		"pause":
 			label("М6   /   "+Line.ROSTER[g.train]+"     •     "+str(sim.stop_count)+" ост.",mid,y+79,18,MILK,1,true)
 			label("Пик   %d км/ч      •      Рейс   %d ₽"%[roundi(sim.peak),sim.cash],mid,y+108,15,HINT,1)
 			for i in 5: button(["go","options","help","restart","home"][i],["Продолжить","Звук и графика","Управление","Начать заново","Выбрать состав"][i],x,y+132+i*56,406,48,i==0)
+		"route":
+			var bx := x+26
+			var by := y+85
+			var inc := 34.
+			draw_line(Vector2(bx,by),Vector2(bx,by+inc*5.),SLATE,4.)
+			for j in 6:
+				var station: int = (sim.index+j)%6
+				var sy := by+inc*j
+				var state: int = sim.logbook[station]
+				var col := LIME if j==0 else MILK
+				if j==0: rect(x,y+67,406,34,SLATE,12)
+				draw_circle(Vector2(bx,sy),8,Color(Line.TINT[station]),true,-1,true)
+				if j==0: draw_circle(Vector2(bx,sy),11,LIME,false,1.8,true)
+				label(Line.NAMES[station],bx+26,sy+6,16,col,0,true)
+				var note: String = Line.PLACES[station]
+				if j==0: note = "%d м"%maxi(0,roundi(sim.left()))
+				elif state!=0: note = "Посадка" if state>0 else "Пропуск"
+				label(note,x+390,sy+5,14,STOP if j>0 and state<0 else HINT,2)
+			label("Серия   %d      •      Рекорд   %d      •      Круг   +300 ₽"%[sim.chain,g.best_chain],mid,y+294,15,MILK,1)
+			label("ЗАДАНИЕ ДНЯ",mid,y+320,12,HINT,1,true)
+			label(g.shift_text(),mid,y+345,16,LIME,1,true)
 		"camera":
 			for i in 6:
 				button(["cab","chase","patrol","rear","salon","lift"][i],["Кабина","Снаружи","Патруль" if sim.patrol else "С высоты","К двери","Салон","Вниз" if g.mode==5 else "Панорама"][i],x+(i%2)*206,y+75+floori(i/2.)*64,199,55,g.mode==i)
@@ -297,7 +323,7 @@ func overlay():
 			for j in 5:
 				button(["fx","mute","tts","shake","day"][j],["Графика    /    "+["Авто","Лёгкая","Высокая"][g.quality],"Звук    /    "+("Выкл" if g.sound.muted else "Вкл"),"Голоса    /    "+("Вкл" if g.sound.speech else "Выкл"),"Тряска    /    "+("Мягкая" if g.shake<1 else "Обычная"),"Свет    /    "+("Ночь" if g.world.night else "Закат")][j],x,y+69+j*57,406,48)
 		"help":
-			var instructions := ["Ползунок снизу задаёт скорость.","Нажми «Цель», чтобы ввести число.","«Тормоз» сбрасывает тягу до нуля.","На станции остановись и открой двери.","«Пульт» включает автостоп и осмотр.","«Обзор» меняет камеру и открывает лифт.","При стуке выбери «Связь» для ответа.","При появлении стаи нажми «Гудок»."]
+			var instructions := ["Коснись названия станции для схемы линии.","Скорость задают ползунок и кнопка «Цель».","«Тормоз» сбрасывает тягу до нуля.","На станции остановись и открой двери.","«Пульт» включает автостоп и осмотр.","«Обзор» меняет камеру и открывает лифт.","При стуке выбери «Связь» для ответа.","При появлении стаи нажми «Гудок»."]
 			for j in instructions.size(): label(instructions[j],x+9,y+84+j*36,16,MILK)
 		"inspect":
 			label("Патруль остановил твой поезд.",mid,y+92,18,MILK,1,true)
@@ -329,7 +355,7 @@ func action(id: String):
 		"prev","next":
 			g.train = posmod(g.train+(1 if id=="next" else -1),4)
 			g.prepare()
-		"station","select","home","panel","camera","radio": g.change(id)
+		"station","select","home","panel","camera","radio","route": g.change(id)
 		"pause": g.change("pause")
 		"options","help":
 			return_to = g.menu

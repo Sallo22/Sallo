@@ -1,23 +1,33 @@
 name: Virazh iPhone
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [virazh]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
   frames:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
-      - name: Render gameplay
+      - name: Import and test driver controls
         run: |
+          set -eo pipefail
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o g.zip
           unzip -q g.zip
           cd "$GITHUB_WORKSPACE"
           engine="$RUNNER_TEMP/Godot_v4.4.1-stable_linux.x86_64"
+          echo "ENGINE=$engine" >> "$GITHUB_ENV"
           "$engine" --headless --import
-          set -o pipefail
-          timeout 408 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1256x580 --fixed-fps 30 --script res://preview.gd 2>&1 | tee "$RUNNER_TEMP/preview.log"
+          XDG_DATA_HOME="$RUNNER_TEMP/test" timeout 85 "$engine" --headless --fixed-fps 30 --script res://tests/run.gd 2>&1 | tee "$RUNNER_TEMP/test.log"
+          grep '^PASS' "$RUNNER_TEMP/test.log"
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/test.log"; then exit 1; fi
+      - name: Render gameplay
+        run: |
+          set -eo pipefail
+          timeout 408 xvfb-run -a "$ENGINE" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1256x580 --fixed-fps 30 --script res://preview.gd 2>&1 | tee "$RUNNER_TEMP/preview.log"
           if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' "$RUNNER_TEMP/preview.log"; then exit 1; fi
           test -s "$RUNNER_TEMP/cab.jpg"
           test -s "$RUNNER_TEMP/start.jpg"
@@ -25,3 +35,31 @@ jobs:
         with:
           name: scenes
           path: ${{ runner.temp }}/*.jpg
+      - name: Package the iOS player and test the exported game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          "$ENGINE" --headless --export-pack iOS /tmp/Virazh.pck
+          "$ENGINE" --headless --script tools/icons.gd
+          gh release download veyriloq-0.8.26 --pattern Veyriloq.ipa --output /tmp/runtime26.ipa
+          python3 tools/pack.py "$GITHUB_RUN_NUMBER"
+          unzip -tq Virazh.ipa
+          unzip -p Virazh.ipa Payload/Virazh.app/Virazh.pck > /tmp/packed.pck
+          cp tests/run.gd /tmp/virtest.gd
+          cd /tmp
+          XDG_DATA_HOME="$RUNNER_TEMP/packed" timeout 85 "$ENGINE" --headless --main-pack /tmp/packed.pck --script /tmp/virtest.gd --fixed-fps 30 2>&1 | tee "$RUNNER_TEMP/packed.log"
+          grep '^PASS' "$RUNNER_TEMP/packed.log"
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/packed.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Virazh-iOS-unsigned
+          path: Virazh.ipa
+          if-no-files-found: error
+      - name: Publish Virazh
+        if: github.ref == 'refs/heads/virazh'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "virazh-1.0.$GITHUB_RUN_NUMBER" Virazh.ipa "$RUNNER_TEMP"/{start,cab,patrol,guest,salon,route,express,gallery,night,inside4}.jpg --target "$GITHUB_SHA" --title "Вираж 1.0.$GITHUB_RUN_NUMBER" --notes "Машинист на линии М6. Четыре состава, шесть станций, патруль, панорама и задания дня. iOS 16+. Для установки нужна подпись iOS. Игра упакована с готовым движком Godot 4.4.1 для ARM64 из предыдущей сборки. Тесты и кадры сделаны на Linux."
+          gh release view "virazh-1.0.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'

@@ -233,8 +233,8 @@ func lounge(p: Node3D):
 			var spot := Vector3(.998*s,1.11,-3.4+j*1.315)
 			f.box(spot+Vector3.UP*.23,Vector3(.82,.46,.54),DARK)
 			f.box(spot+Vector3.UP*.499,Vector3(.973,.152,.616),TURQ)
-			f.box(spot+Vector3(0,.952,.266),Vector3(.945,.944,.169),TURQ,Basis(Vector3.RIGHT,.095))
-			f.box(spot+Vector3(0,1.333,.21),Vector3(.888,.231,.142),ALU)
+			f.box(spot+Vector3(0,.827,.266),Vector3(.941,.713,.169),TURQ,Basis(Vector3.RIGHT,.095))
+			f.box(spot+Vector3(0,1.133,.21),Vector3(.846,.185,.142),ALU)
 			if (s==1 and j==2) or (s==-1 and j==4): continue
 			var human := Person.new()
 			inside.add_child(human)
@@ -408,7 +408,8 @@ func update_people(sim,dt: float,d: float):
 		p.visible = absf(base-d)<131.
 		if not p.visible: continue
 		var cycle := fposmod(sim.clock*(.84+i*.07)+i*6.6,46.)
-		p.position = Vector3(4.09+(i%3)*.74,1.106,-base+i*7.-34.+absf(cycle-23.)-9.)
+		var rank := posmod(i*7+roundi(base/Line.GAP)*4,11)
+		p.position = Vector3(4.09+(i%3)*.74,1.106,-base+rank*7.-34.+(absf(cycle-23.)-9.)*.58)
 		p.rotation.y = PI if cycle<23. else 0.
 		p.pose(dt,1.01)
 	for i in waiting.size():
@@ -427,7 +428,8 @@ func update_people(sim,dt: float,d: float):
 		person.fright = sim.crowd_panic
 		person.pose(dt,0.)
 		var upset: float = sim.crowd_panic*(.63+.05*(j%6))
-		person.torso.rotation.x = .55*upset+.04*sin(sim.clock*1.8+j)
+		person.torso.rotation.x = (1.14 if j%3==0 else .58)*upset+.04*sin(sim.clock*1.8+j)
+		person.head.rotation.x += .47*upset
 		person.torso.rotation.z = sim.lean*(2.2+.22*(j%3))+sin(sim.clock*16.+j)*sim.shake
 		if sim.talk_time>0 and sim.talker%visitors.size()==j:
 			person.chat_left = .25

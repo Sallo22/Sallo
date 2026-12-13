@@ -1,5 +1,6 @@
 extends Node3D
 var hands := []
+var glow := OmniLight3D.new()
 var phase := 0
 var finger := -1
 var position2d := Vector2.ZERO
@@ -13,6 +14,11 @@ var path := [0,1,1,0,1,0]
 
 func setup(game):
 	g = game
+	add_child(glow)
+	glow.position = Vector3(0.,.04,-.075)
+	glow.light_color = Color("acfffb")
+	glow.omni_range = .84
+	glow.light_energy = .195
 	for s in [-1,1]:
 		var hand := preload("res://palms.gd").new()
 		add_child(hand)

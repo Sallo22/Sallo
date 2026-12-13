@@ -28,6 +28,12 @@ var profile := ConfigFile.new()
 var earned := 0
 var served := 0
 var peak := 0.
+var day := ""
+var shift_train := 0
+var shift_goal := 3
+var shift_done := 0
+var paid := false
+var best_chain := 0
 var booked := 0
 var count := 0
 var dim := false
@@ -47,6 +53,11 @@ func _ready():
 	quality = clampi(int(getv("quality",0)),0,2)
 	served = int(getv("served",0))
 	peak = float(getv("peak",0.))
+	best_chain = int(getv("best_chain",0))
+	day = getv("day","")
+	shift_done = int(getv("shift_done",0))
+	paid = bool(getv("paid",false))
+	update_day()
 	earned = int(getv("earned",0))
 	lesson = not bool(getv("seen",false))
 	shake = float(getv("shake",1.))
@@ -85,13 +96,35 @@ func _ready():
 func getv(k: String,default_value):
 	return profile.get_value("pilot",k,default_value)
 
+func update_day():
+	var today := Time.get_date_string_from_system()
+	if day!=today:
+		day = today
+		shift_done = 0
+		paid = false
+	var stamp := int(day.replace("-",""))
+	shift_train = posmod(stamp,4)
+	shift_goal = 3+posmod(stamp,3)
+
+func shift_text() -> String:
+	return "Задание дня выполнено    +400 ₽" if paid else "%s    •    Остановки %d/%d    •    +400 ₽"%[Line.ROSTER[shift_train],shift_done,shift_goal]
+
 func save():
+	update_day()
+	if s.kind==shift_train and not paid:
+		shift_done += maxi(s.stop_count-count,0)
+		if shift_done>=shift_goal:
+			paid = true
+			s.cash += 400
+			s.notice("Задание дня выполнено    +400 ₽",4.)
+	best_chain = maxi(best_chain,s.best_chain)
 	earned += s.cash-booked
 	served += s.stop_count-count
 	booked = s.cash
 	count = s.stop_count
 	peak = maxf(peak,s.peak)
 	var pairs := {"train":train,"from":from,"quality":quality,"auto":assist,"night":world.night,"earned":earned,"served":served,"peak":peak,"lights":lights,"mute":sound.muted,"voices":sound.speech,"shake":shake,"seen":not lesson}
+	pairs.merge({"day":day,"shift_done":shift_done,"paid":paid,"best_chain":best_chain})
 	for k in pairs: profile.set_value("pilot",k,pairs[k])
 	if profile.save(SAVED)!=OK: s.notice("Не удалось сохранить профиль")
 

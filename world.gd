@@ -15,6 +15,7 @@ var sun := DirectionalLight3D.new()
 var sky_mat := ShaderMaterial.new()
 var house := ShaderMaterial.new()
 var bed := ShaderMaterial.new()
+var lake := ShaderMaterial.new()
 var grain: ImageTexture
 var batches := []
 var rng := RandomNumberGenerator.new()
@@ -35,6 +36,7 @@ func setup():
 		for x in 128: image.set_pixel(x,y,Color(rng.randf(),rng.randf(),rng.randf()))
 	image.generate_mipmaps()
 	grain = ImageTexture.create_from_image(image)
+	lake.shader = preload("res://lake.gdshader")
 	bed.shader = preload("res://bed.gdshader")
 	bed.set_shader_parameter("gravel",grain)
 	house.shader = preload("res://skyline.gdshader")
@@ -68,15 +70,15 @@ func setup():
 
 func lighting(on: bool):
 	night = on
-	for m in [sky_mat,house]: m.set_shader_parameter("night",float(on))
+	for m in [sky_mat,house,lake]: m.set_shader_parameter("night",float(on))
 	env.ambient_light_color = Color("99b8fa" if night else "c6dcff")
-	env.ambient_light_energy = .66 if night else .793
-	env.tonemap_exposure = 1.16 if night else .97
+	env.ambient_light_energy = .64 if night else .743
+	env.tonemap_exposure = 1.05 if night else .91
 	env.fog_light_color = Color("404979" if night else "d3b39a")
 	env.fog_density = .0087 if night else .0057
 	env.fog_light_energy = .73 if night else .87
 	sun.light_color = Color("b4d2ff" if night else "ffdbaf")
-	sun.light_energy = .68 if night else 1.28
+	sun.light_energy = (.57 if night else 1.08)*(.12 if tunnel else 1.)
 
 func around(d: float):
 	var loc := floori(d/34.)
@@ -88,7 +90,10 @@ func around(d: float):
 		var near := Line.position_near(mid,d)
 		obj.visible = absf(near-d)<item[2]
 		if obj.visible: obj.position.z = mid-near
-	tunnel = absf(Line.position_near(3840.,d)-d)<125.
+	var enclosed := absf(Line.position_near(3840.,d)-d)<125.
+	if enclosed!=tunnel:
+		tunnel = enclosed
+		lighting(night)
 
 func make_scene(center: float,radius: float):
 	scene = Node3D.new()
@@ -158,7 +163,10 @@ func build_tile(i: int):
 			f.beam(Line.point(d+j*16.,x)+h,Line.point(d+j*16.+16.,x)+h,.018,.018,D)
 	f.flush(scene)
 	glow.flush(scene,2,false)
-	f.box(Vector3(0,-6.7 if water else -.91,-d-80.),Vector3(1200,.21,160),field)
+	if water:
+		f.box(Vector3(0,-6.7,-d-80.),Vector3(1200,.21,160),field)
+		f.flush(scene,0,false).material_override = lake
+	else: f.box(Vector3(0,-.91,-d-80.),Vector3(1200,.21,160),field)
 	for s in [-1,1]:
 		for j in 9:
 			var pos := d+j*18.
@@ -254,10 +262,38 @@ func station(i: int):
 			f.box(spot+Vector3(-.64,.52,1.1),Vector3(.88,.16,3.86),B)
 			f.box(spot+Vector3(-.23,.86,1.1),Vector3(.14,.66,3.86),B)
 			for k in [-1,1]: f.box(spot+Vector3(-.55,.27,1.1+1.35*k),Vector3(.58,.51,.126),D)
-	f.box(p+Vector3(7.5,6.018,24),Vector3(10.47,.221,135.),accent)
-	f.box(p+Vector3(2.29,5.896,24),Vector3(.14,.16,135.),MILK)
-	for j in 4:
-		var b := p+Vector3(13.7,0.,j*30.-18.)
+	if i==0:
+		for j in 15:
+			f.box(p+Vector3(7.5,6.018,9.*j-39.),Vector3(10.47,.221,7.83),accent)
+		f.box(p+Vector3(2.29,5.896,24),Vector3(.14,.16,135.),MILK)
+	elif i==1:
+		for side in [-1,1]:
+			var slope := Basis(Vector3.BACK,-.24*side)
+			f.box(p+Vector3(7.55+side*2.7,6.66,24),Vector3(5.62,.31,135.),B,slope)
+			f.box(p+Vector3(7.55+side*2.7,6.87,24),Vector3(5.67,.16,135.),Color("f6ffff"),slope)
+		for j in 19: f.box(p+Vector3(2.36,5.76,-41.+j*7.14),Vector3(.166,.66,5.96),B)
+	elif i==2 or i==5:
+		for j in 7:
+			var spot := p+Vector3(7.5,5.976,-37.+j*20.)
+			var paint := Color("fb6c42") if i==2 else Color("d9ede0")
+			f.box(spot,Vector3(10.47,.18,7.3),paint,Basis(Vector3.BACK,-.021))
+			f.box(spot+Vector3(-5.,.13,0),Vector3(.12,.21,7.3),accent)
+			for k in [-1,1]:
+				f.beam(spot+Vector3(0,-1.,-3),spot+Vector3(k*4.3,0,-3),.15,.22,paint)
+		for j in 27:
+			var a := p+Vector3(15.,1.132,-42.+j*5.)
+			f.tube(a,a+Vector3.UP*1.1,.07,ALU,8)
+			for k in 3: f.box(a+Vector3(0,.27+k*.41,2.5),Vector3(.088,.063,5.),ALU)
+	elif i==3:
+		for j in 27:
+			var a := p+Vector3(7.45,5.979,-41.+j*5.)
+			f.box(a,Vector3(10.4,.19,2.83),B)
+			f.box(a+Vector3(4.,-2.55,0),Vector3(.38,5.26,.66),B)
+	else:
+		f.box(p+Vector3(2.29,5.896,24),Vector3(.14,.16,135.),accent)
+		for j in 3: glow.box(p+Vector3(2.302+j*3.,6.021,24),Vector3(.096,.093,135.),Color("e7a1fe"))
+	for j in (4 if i in [0,4] else 1):
+		var b := p+Vector3(13.7,0.,j*30.-18. if i in [0,4] else 57.)
 		f.box(b+Vector3(0,3.,0),Vector3(2.3,4.,27.),accent if i!=1 else B)
 		f.box(b+Vector3(-1.21,3.2,0),Vector3(.15,1.25,8.),D)
 		sign_text(Line.NAMES[i].to_upper(),b+Vector3(-1.31,3.22,0),-PI/2,.67)
@@ -340,7 +376,7 @@ func landmarks(p: Vector3,i: int,accent: Color):
 				glow.box(a+Vector3(20.6*s,1.5,0),Vector3(.18,.085,8.),c)
 	else:
 		for j in 7:
-			var a := p+Vector3(-46.,0.,-137.+j*42.)
+			var a := p+Vector3(-39.,0.,-137.+j*42.)
 			f.tube(a-Vector3.UP*7.,a+Vector3.UP*26.,1.32,MILK,10,.48)
 			f.oval(a+Vector3.UP*26.,Vector3(1.2,1.2,1.2),O)
 			for k in 3:

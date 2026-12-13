@@ -29,6 +29,13 @@ var boarding := 0.
 var dwell := 0.
 var closing := -1.
 var stop_count := 0
+var logbook := [0,0,0,0,0,0]
+var best_chain := 0
+var chain := 0
+var smooth := 0
+var row_pay := 0
+var jolts := 0
+var last_incident := 0
 var missed := 0
 var cash := 0
 var seats := 0
@@ -143,6 +150,7 @@ func target(value: float):
 
 func stop_now():
 	if speed>11. and not emergency:
+		jolts += 1
 		stress = minf(100.,stress+13.)
 		say("brake")
 		crowd_panic = .6
@@ -192,15 +200,27 @@ func next_station():
 
 func serve():
 	stop_count += 1
+	logbook[index] = 1
+	chain += 1
+	best_chain = maxi(best_chain,chain)
+	var incidents := hits+jolts+missed
+	var gentle := incidents==last_incident and stress<25.
+	if gentle: smooth += 1
+	last_incident = incidents
 	last_good = next_mark
 	var pay := 90+roundi(45.*clampf(1.-absf(left())/35.,0.,1.))+roundi(40.*(1.-stress/100.))
 	if probation:
 		probation = false
 		pay += 80
 	revokes = 0
+	if gentle: pay += 25
+	if chain%6==0: pay += 300
+	row_pay = pay
 	cash += pay
 	seats = clampi(seats+rng.randi_range(-12,19),24,98)
-	notice("Посадка завершена   +%d ₽"%pay,2.9)
+	if chain%6==0: notice("Круг без пропусков   +%d ₽"%pay,3.8)
+	elif gentle: notice("Плавная поездка   +%d ₽"%pay,2.9)
+	else: notice("Посадка завершена   +%d ₽"%pay,2.9)
 	stress = maxf(0.,stress-26.)
 	knocking = false
 	wear = maxf(0.,wear-.12)
@@ -211,6 +231,8 @@ func serve():
 
 func skip():
 	missed += 1
+	logbook[index] = -1
+	chain = 0
 	stress = minf(100.,stress+43.)
 	say("miss",true)
 	if not patrol:
@@ -397,6 +419,7 @@ func step(dt: float):
 	var force := speed*speed*absf(bend)
 	var ratio: float = force/(6.6*Line.GRIP[kind]*(1.-wear*.34))
 	if ratio>1.:
+		if bend_risk==0.: jolts += 1
 		bend_risk += dt*(.086+.285*minf(4.,ratio-1.))
 		wear = minf(1.,wear+dt*.031)
 		squeal = minf(1.,squeal+dt*1.6)
@@ -406,6 +429,8 @@ func step(dt: float):
 	lean = lerpf(lean,clampf(bend*speed*speed*.009,-.15,.15),dt*4.)
 	shake = .002+.019*pow(kmh/185.,1.56)+bend_risk*.042+wear*.011+feather*.009
 	if bend_risk>=1.:
+		chain = 0
+		jolts += 1
 		off = .001
 		crowd_panic = 1.
 		say("safe",true)
