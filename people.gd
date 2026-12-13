@@ -25,6 +25,7 @@ var elbows := []
 var phase := 0.0
 var seated := false
 var looking := false
+var shadow: MeshInstance3D
 var wave := 0.0
 
 func part(parent: Node3D,center: Vector3,key: String,build: Callable) -> MeshInstance3D:
@@ -49,7 +50,17 @@ func make(id: int, job := 0):
 	var pattern := str(variant)+"_"+str(role)
 	torso = part(self,Vector3(0,0.919,0),"body"+pattern,body_mesh)
 	head = part(torso,Vector3(0,0.586,0.013),"face"+pattern,face_mesh)
-	head.visibility_range_end = 40
+	head.visibility_range_end = 63
+	shadow = MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(1.14,0.79)
+	var dark := ShaderMaterial.new()
+	dark.shader = preload("res://shade.gdshader")
+	quad.material = dark
+	shadow.mesh = quad
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shadow)
+	shadow.position.y = 0.028
 	for s in [-1,1]:
 		var leg := part(self,Vector3(s*0.094,0.915,0),"leg"+pants,thigh_mesh)
 		legs.append(leg)
@@ -106,7 +117,8 @@ func body_mesh(f: Form):
 	elif variant%3!=1:
 		f.shape(Vector3(0,0.255,-0.166),[[-0.20,0.09,0.05],[-0.18,0.158,0.082],[0.125,0.156,0.094],[0.211,0.12,0.066],[0.229,0.01,0.01]],"272e3b",Vector3.ZERO,14,0.65)
 		for s in [-1,1]:
-			f.oval(Vector3(0.133*s,0.38,0.113),Vector3(0.027,0.159,0.023),"272e3b",Vector3(-0.36,0,0.13*s))
+			f.oval(Vector3(0.133*s,0.349,0.124),Vector3(0.024,0.171,0.025),"272e3b",Vector3(-0.07,0,0.115*s))
+			f.oval(Vector3(0.129*s,0.469,0.071),Vector3(0.024,0.091,0.026),"272e3b",Vector3(-0.85,0,0))
 	else:
 		f.oval(Vector3(0,0.493,-0.108),Vector3(0.153,0.089,0.094),coat)
 
@@ -115,11 +127,17 @@ func face_mesh(f: Form):
 	f.shape(Vector3.ZERO,[[0.012,0.025,0.027,0.04],[0.026,0.057,0.069,0.025],[0.065,0.079,0.088,0.011],[0.115,0.091,0.104],[0.16,0.09,0.11,-0.002],[0.202,0.089,0.11,-0.007],[0.24,0.069,0.088,-0.008],[0.256,0.036,0.059],[0.26,0.005,0.01]],skin,Vector3.ZERO,18)
 	f.oval(Vector3(0,0.111,0.104),Vector3(0.016,0.033,0.015),skin,Vector3(-0.28,0,0))
 	f.oval(Vector3(0,0.078,0.101),Vector3(0.024,0.004,0.005),"994e43")
+	f.oval(Vector3(0,0.074,0.101),Vector3(0.019,0.004,0.004),"bb7363")
+	f.oval(Vector3(0,0.025,0.034),Vector3(0.063,0.018,0.05),Color(skin).darkened(0.22).to_html(false))
+	if variant in [2,8,11]:
+		f.shape(Vector3.ZERO,[[0.014,0.03,0.033,0.042],[0.022,0.061,0.079,0.025],[0.046,0.077,0.091,0.012],[0.071,0.084,0.093,0.007]],hair)
 	for s in [-1,1]:
 		f.oval(Vector3(0.09*s,0.121,-0.004),Vector3(0.015,0.03,0.021),skin)
 		var eye_x: float = 0.036*s
-		f.oval(Vector3(eye_x,0.139,0.097),Vector3(0.017,0.006,0.005),IVORY)
+		f.oval(Vector3(eye_x,0.139,0.097),Vector3(0.017,0.006,0.005),"dfd8cc")
 		f.oval(Vector3(eye_x,0.139,0.101),Vector3(0.006,0.006,0.003),BLACK)
+		f.oval(Vector3(eye_x,0.145,0.101),Vector3(0.017,0.0025,0.004),hair)
+		f.oval(Vector3(0.01*s,0.098,0.112),Vector3(0.005,0.003,0.005),"985c46")
 		f.oval(Vector3(eye_x,0.155,0.098),Vector3(0.023,0.004,0.005),hair,Vector3(0,0,0.08*s))
 	f.oval(Vector3(0,0.189,-0.046),Vector3(0.097,0.088,0.083),hair)
 	f.oval(Vector3(0,0.228,0.009),Vector3(0.101,0.057,0.113),hair,Vector3(0,0,0.08))
@@ -136,6 +154,7 @@ func face_mesh(f: Form):
 
 func pose(dt: float, pace: float):
 	phase += dt*(1.9+pace*3.1)
+	shadow.visible = not seated
 	var stride := minf(1.0,pace*0.93)
 	var swing := sin(phase)*stride
 	torso.rotation.y = -0.10*swing
@@ -145,8 +164,8 @@ func pose(dt: float, pace: float):
 	for i in 2:
 		var side := 2*i-1
 		var knee_bend := maxf(0,side*cos(phase))*stride
-		legs[i].rotation.x = -1.49 if seated else swing*side*0.39-0.09
-		knees[i].rotation.x = 1.48 if seated else 0.12+0.59*knee_bend
+		legs[i].rotation.x = -1.49 if seated else swing*side*0.39-0.04
+		knees[i].rotation.x = 1.48 if seated else 0.063+0.59*knee_bend
 		arms[i].rotation.z = side*0.081
 		arms[i].rotation.x = -0.21 if seated else swing*side*0.31+0.09
 		elbows[i].rotation.x = -1.08 if seated else -0.26-stride*0.15

@@ -47,11 +47,20 @@ static func wire_gear(w):
 
 static func magdeck(w):
 	for car in [-22.4,0.0,22.4]:
-		w.piece(Vector3(0,3.32,car),Vector3(3.2,0.28,21.92),"354453")
+		if car==0:
+			for s in [-1,1]:
+				w.piece(Vector3(0,3.32,s*5.96),Vector3(3.2,0.28,9.96),"354453")
+				w.piece(Vector3(1.24*s,3.32,0),Vector3(0.74,0.28,2.0),"354453")
+				var slot: Node3D = w.node(w.train,Vector3(s*0.417,3.15,0))
+				w.mobile(slot,Vector3.ZERO,Vector3(0.833,0.56,1.9),"234050")
+				w.mobile(slot,Vector3(0,0.29,0),Vector3(0.056,0.028,1.85),"61ffbf")
+				w.mobile(slot,Vector3(0,-0.296,0),Vector3(0.07,0.03,1.85),"61ffbf")
+				w.hatch.append([slot,s])
+		else: w.piece(Vector3(0,3.32,car),Vector3(3.2,0.28,21.92),"354453")
 		for side in [-1,1]:
 			w.piece(Vector3(side*1.45,3.472,car),Vector3(0.04,0.035,21.93),"61ffbf")
 			for k in range(-5,6):
-				w.piece(Vector3(side*0.78,3.465,car+k*1.97),Vector3(1.37,0.027,1.92),"506378")
+				if car!=0 or k!=0: w.piece(Vector3(side*0.78,3.465,car+k*1.97),Vector3(1.37,0.027,1.92),"506378")
 				w.piece(Vector3(side*1.23,3.49,car+k*1.97),Vector3(0.16,0.018,0.48),"61ffbf")
 	for j in [-1,1]:
 		w.piece(Vector3(0,3.44,j*11.2),Vector3(2.73,0.04,0.55),"61ffbf")

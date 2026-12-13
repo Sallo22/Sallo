@@ -36,10 +36,10 @@ var t := 0.0
 var train_z := 0.0
 var speed := 0.0
 var distance_walked := 0.0
-var offset := Vector3(31.3,1.63,4)
+var offset := Vector3(31.6,1.63,4)
 var velocity := Vector3.ZERO
 var yaw := PI/2
-var pitch := -0.07
+var pitch := 0.19
 var mobile_move := -1
 var mobile_look := -1
 var drag_anchor := Vector2.ZERO
@@ -290,6 +290,9 @@ func roof_action():
 		toast("Возврат в салон")
 		return
 	if train_type!=2 or platform or drone: return
+	if not driving and not patrol.paid and patrol.state==patrol.Phase.CALM:
+		patrol.gate()
+		return
 	sitting = false
 	offset = Vector3(0,1.63,0)
 	velocity = Vector3.ZERO
@@ -308,7 +311,7 @@ func open_phone():
 		land()
 		return
 	if screen.visible:
-		screen.hide()
+		if not page_name.begins_with("Полиция"): screen.hide()
 		return
 	home()
 
@@ -387,7 +390,7 @@ func fly(dt: float):
 	drone_velocity = drone_velocity.lerp(move*12,1-exp(-3.4*dt))
 	drone_offset += drone_velocity*dt
 	drone_offset.x = clampf(drone_offset.x,-13,13)
-	drone_offset.z = clampf(drone_offset.z,-35,35)
+	drone_offset.z = clampf(drone_offset.z,-50,50)
 	drone_offset.y = lerpf(drone_offset.y,10.5+sin(t*1.7)*0.12,dt*1.6)
 	eye.position = drone_offset+Vector3(0,0,train_z)
 	eye.rotation = Vector3(pitch,yaw,-drone_velocity.dot(eye.basis.x)*0.007)
@@ -496,7 +499,7 @@ func _unhandled_input(event):
 				mobile_move = -1
 				stick_vector = Vector2.ZERO
 			if event.index==mobile_look: mobile_look = -1
-		elif (not sitting or drone) and not deck.live and event.position.x<get_viewport().get_visible_rect().size.x*0.4:
+		elif (not sitting or drone) and event.position.x<get_viewport().get_visible_rect().size.x*0.4:
 			mobile_move = event.index
 			drag_anchor = event.position
 		else: mobile_look = event.index
@@ -512,7 +515,8 @@ func look(delta: Vector2):
 
 func board():
 	platform = false
-	if not patrol.paid and patrol.state!=0: patrol.state = patrol.Phase.NEXT_STOP
+	if not patrol.paid and patrol.state!=patrol.Phase.CALM:
+		patrol.state = patrol.Phase.NEXT_STOP
 	rain.emitting = false
 	offset = Vector3(0,1.62,0)
 	velocity = Vector3.ZERO
@@ -556,7 +560,10 @@ func interact():
 		if patrol.shift_near(): patrol.earn()
 		elif patrol.near_desk(): patrol.cashier()
 		elif patrol.near_gate() and not patrol.opened(): patrol.gate()
-		elif offset.x>14.6: patrol.cashier()
+		elif offset.x>14.6:
+			if patrol.paid:
+				toast("Пройди по жёлтой полосе через турникет")
+			else: patrol.cashier()
 		elif by_door(): board()
 		elif offset.x<=8.2:
 			offset = Vector3(3.45,1.63,0.23)
@@ -564,7 +571,10 @@ func interact():
 			pitch = -0.04
 			velocity = Vector3.ZERO
 		else: toast("Иди прямо к платформе")
-	elif not driving: depart()
+	elif not driving:
+		if not patrol.paid and patrol.state==patrol.Phase.CALM:
+			patrol.gate()
+		else: depart()
 	elif sitting: stand()
 	else: sit()
 
@@ -607,6 +617,8 @@ func move_player(dt: float):
 	var axes := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	axes = (axes+stick_vector).limit_length()
 	var wish := Vector3(axes.x,0,axes.y).rotated(Vector3.UP,yaw)
+	if platform and offset.x>22 and velocity.x< -1.0 and mobile_look<0:
+		pitch = lerpf(pitch,-0.027,dt*1.7)
 	velocity = velocity.move_toward(wish*(3.25 if platform else 1.85),dt*10.0)
 	var next := offset+velocity*dt
 	if platform:
@@ -645,6 +657,7 @@ func travel(dt: float):
 	patrol.arrived()
 
 func render_frame(dt: float):
+	world.lifting = deck.live and deck.lift<0.92
 	world.tick(t,dt,train_z,not driving)
 	world.step_world(t,dt,station,offset,patrol.opened())
 	var v := speed/25.0
@@ -659,7 +672,8 @@ func render_frame(dt: float):
 		eye.position = Vector3(4.5,1.55,42.4)
 		eye.rotation = Vector3(0.025,0.76+sin(t*0.14)*0.055,0)
 	elif deck.live:
-		deck.step(dt,t,speed,Vector2.ZERO,eye,train_z,yaw,pitch)
+		var walking := stick_vector.rotated(-yaw) if deck.lift>=1.0 else Vector2.ZERO
+		deck.step(dt,t,speed,walking,eye,train_z,yaw,pitch)
 		if deck.slip>=1: roof_action()
 	elif drone:
 		fly(dt)
@@ -676,7 +690,9 @@ func render_frame(dt: float):
 	alt.show()
 	hud.show()
 	knob.position = Vector2(30,30)+stick_vector*29
-	stick.visible = (not sitting or drone) and not deck.live
+	stick.visible = not sitting or drone
+	stick.position.y = get_viewport().get_visible_rect().size.y-(237 if deck.live else 151)
+	stick.modulate.a = 0.6 if deck.live else 1.0
 	roof.visible = train_type==2 and not platform and not drone and not deck.live
 	route_button.visible = not driving and not drone and not deck.live and (not platform or offset.x>12)
 	roof.text = "На крышу"
@@ -704,7 +720,7 @@ func render_frame(dt: float):
 		if patrol.shift_near(): act.text = "Проверить табло"
 		elif patrol.near_desk(): act.text = "Касса"
 		elif patrol.near_gate() and not patrol.opened(): act.text = "Турникет"
-		elif offset.x>14.6: act.text = "Билеты"
+		elif offset.x>14.6: act.text = "К платформе" if patrol.paid else "Билеты"
 		elif offset.x>8.2: act.text = "К платформе"
 		else: act.text = "Войти в вагон" if by_door() else "К дверям   %d м"%ceili(Vector2(offset.x-2,offset.z).length())
 		alt.text = "Поговорить" if contact>=0 else ("Маршрут" if offset.x>12 else "Выбрать поезд")

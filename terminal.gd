@@ -29,9 +29,7 @@ func build(route,index: int,hue: String):
 	var nameplate: String = w.NAMES[index].to_upper()
 	# Forecourt and concourse share a floor so the player can walk through.
 	box(22, -0.8,4,22,1.58,22,"99928b")
-	for j in 17:
-		for k in 14:
-			box(11.8+j*1.25,0, -4.125+k*1.25,1.24,0.022,1.24,"bab7b0" if (k+j)%4 else "b2b0ad")
+	furnishing()
 	for s in [-1,1]:
 		var z: float = 4.0+s*9.0
 		box(18.5,2.4,z,15.2,4.8,0.24,"315064")
@@ -113,7 +111,7 @@ func build(route,index: int,hue: String):
 		for side in [-1,1]: box(24.6,0.26,z+side*0.8,0.54,0.52,0.12,NAVY)
 	for x in [15.3,20,25.1]:
 		for z in [0.9,7.1]:
-			w.lighting(self,Vector3(x,4.15,z))
+			w.lighting(self,Vector3(x,3.65,z))
 	w.merge(self)
 	for i in 4:
 		var npc = w.person(self,4+i,i+1)
@@ -130,7 +128,7 @@ func update_board(destination: String,kind: String,minutes: int):
 
 func animate(t: float,dt: float,visitor: Vector3,opened: bool):
 	if not active: return
-	var near_exit := absf(visitor.x-26)<3.15
+	var near_exit := absf(visitor.x-26)<3.15 or sin(t*0.57)>0.26
 	for d in entrance:
 		d[0].position.z = move_toward(d[0].position.z,4+d[1]*(3.2 if near_exit else 1.14),dt*2.9)
 	for i in paddles.size():
@@ -160,6 +158,7 @@ func confine(old: Vector3,proposed: Vector3,gate_open: bool) -> Vector3:
 		p.z = clampf(p.z,-1.95,9.95)
 	else:
 		p.z = clampf(p.z,-4.06,12.24)
+		if p.x>13.79 and p.x<17.16 and p.z< -1.72: p.z = -1.72
 		if p.x>17.15 and p.x<23.5 and p.z>8.12: p.z = 8.12
 		if p.x>23.92 and (absf(p.z+2)<1.58 or absf(p.z-10)<1.58): p.x = 23.92
 	if (absf(p.x-11.15)<0.56 or absf(p.x-26)<0.62) and absf(old.z-LANE)>2.18:
@@ -171,3 +170,62 @@ func confine(old: Vector3,proposed: Vector3,gate_open: bool) -> Vector3:
 		else:
 			p.z = clampf(p.z,LANE-0.5,LANE+0.5)
 	return p
+
+func furnishing():
+	var ground := PlaneMesh.new()
+	ground.size = Vector2(21.67,18.3)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://terrazzo.gdshader")
+	mat.set_shader_parameter("flecks",w.ground)
+	ground.material = mat
+	var floor_node := MeshInstance3D.new()
+	floor_node.mesh = ground
+	floor_node.position = Vector3(22.05,0.008,4)
+	add_child(floor_node)
+	for s in [-1,1]:
+		var place := Vector3(15.75,0.0,4+s*6.86)
+		box(place.x,0.32,place.z,0.74,0.62,0.74,PANEL,2)
+		box(place.x,0.64,place.z,0.68,0.086,0.68,"4a4134",2)
+		for j in 17:
+			var a := TAU*j/17
+			var r := 0.19+0.07*(j%3)
+			var p := place+Vector3(sin(a)*r,0.96+0.013*j,cos(a)*r)
+			w.piece(p,Vector3(0.13,0.92+0.035*j,0.13),"386440" if j%2==0 else "61804d",1,Vector3(cos(a)*0.63,0,-sin(a)*0.63))
+		for q in [0.4,1.3,2.4,3.8]: box(18.57,q,4+s*8.83,14.2,0.062,0.095,NAVY)
+		for j in 9: box(11.25+0.211*j,2.04,4+s*5.5,0.15,3.9,0.19,OAK)
+		for j in 11: box(11.34,2,4+s*(3.28+j*0.205),0.16,4.0,0.13,OAK)
+		box(11.62,1.7,4+6.84*s,0.23,2.28,1.5,NAVY)
+		box(11.75,1.7,4+6.84*s,0.04,2.12,1.36,"146766" if s==1 else "893448")
+		print_x("М3",11.79,2.13,4+6.84*s,0.59)
+		print_x("ПРИГОРОД",11.79,1.35,4+6.84*s,0.175)
+	for j in range(-2,3):
+		var z := LANE+j*1.58+0.79
+		for x in [GATE-0.77,GATE+0.77]:
+			box(x,0.53,z,0.082,1.05,0.35,"334150")
+			box(x+0.052,0.84,z,0.024,0.126,0.125,"61ffbf" if j!=0 else "f56548")
+			box(x,0.074,z,0.22,0.14,0.38,NAVY)
+			if x>GATE: print_x("0"+str(j+3),x+0.056,0.58,z,0.116)
+	for k in range(10):
+		box(20.3,0.1+k*0.094,8.739,5.48,0.016,0.053,"702639")
+	for j in 3:
+		box(17.6+j*2.7,1.76,8.97,0.067,1.2,0.09,METAL)
+	box(20.3,2.34,8.97,5.48,0.075,0.09,METAL)
+	box(20.3,2.86,8.965,5.3,0.062,0.1,LIGHT)
+	for j in 5:
+		box(22.7+j*0.28,2.21,-4.75,0.18,4.3,0.31,OAK)
+	# Platform clock, hands are separate from the face to stay legible in motion.
+	box(15.47,2.48,-4.73,2.98,1.0,0.22,"102d59")
+	w.label(self,"ПОЛИЦИЯ",Vector3(15.47,2.48,-4.56),0,0.348)
+	box(15.47,0.49,-2.36,2.78,1.01,0.56,"193251")
+	box(15.47,1.026,-2.36,2.92,0.081,0.67,OAK)
+	box(14.84,1.27,-2.43,0.56,0.343,0.07,NAVY)
+	var center := Vector3(14.98,3.47,0.023)
+	w.piece(center,Vector3(1.0,0.123,1.0),NAVY,2,Vector3(0,0,PI/2))
+	w.piece(center+Vector3.RIGHT*0.067,Vector3(0.904,0.07,0.904),LIGHT,2,Vector3(0,0,PI/2))
+	for j in 12:
+		var angle := TAU*j/12.0
+		w.piece(center+Vector3(0.121,0.376*cos(angle),0.376*sin(angle)),Vector3(0.021,0.078,0.021),NAVY,0,Vector3(angle,0,0))
+	for angle in [3.38,1.21]:
+		var length := 0.273 if angle>2 else 0.361
+		w.piece(center+Vector3(0.136,length*0.5*cos(angle),length*0.5*sin(angle)),Vector3(0.018,length,0.034),NAVY,0,Vector3(angle,0,0))
+	box(14.98,4.33,0.023,0.05,1,0.04,NAVY)

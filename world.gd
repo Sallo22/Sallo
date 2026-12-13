@@ -7,6 +7,8 @@ var model := 0
 var express: Node3D
 var overhead := Node3D.new()
 var cabin_lamps := []
+var hatch := []
+var lifting := false
 var seat_people := []
 const INK = "1b2939"
 const STEEL = "748390"
@@ -63,6 +65,9 @@ func mesh_for(tint: String, kind: int) -> Mesh:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(tint)
 	mat.roughness = 0.77
+	if tint in [STEEL,WHITE] or tint in Fleet.HULL:
+		mat.roughness = 0.365
+		mat.metallic = 0.22
 	if tint in [LIGHT,"ffb550","f56548","61ffbf"]:
 		mat.emission_enabled = true
 		mat.emission = Color(tint)
@@ -171,6 +176,7 @@ func set_train(kind: int):
 	model = kind
 	for lamp in cabin_lamps: lights.erase(lamp)
 	cabin_lamps.clear()
+	hatch.clear()
 	seat_people.clear()
 	for child in train.get_children():
 		train.remove_child(child)
@@ -185,6 +191,8 @@ func set_train(kind: int):
 	for hall in stations: hall.update_board("Озёрная",Fleet.NAMES[model],34)
 
 func step_world(t: float,dt: float,here: int,viewer: Vector3,opened: bool):
+	for panel in hatch:
+		panel[0].position.x = move_toward(panel[0].position.x,panel[1]*(1.415 if lifting else 0.417),4.8*dt)
 	for index in stations.size():
 		var hall = stations[index]
 		hall.active = index==here and absf(train.position.z+index*LENGTH)<76
@@ -205,7 +213,7 @@ func lighting(parent: Node3D, pos: Vector3):
 
 func weather(mode: int):
 	glass.set_shader_parameter("wetness",1.0 if mode==2 else 0.0)
-	for lamp in lights: lamp.light_energy = [0.36,2.4,1.05][mode]
+	for lamp in lights: lamp.light_energy = [1.32,2.4,1.25][mode] if lamp.get_parent() is Terminal else [0.42,2.4,1.05][mode]
 	sky_mat.set_shader_parameter("zenith",Color(["457eba","121d42","78889b"][mode]))
 	sky_mat.set_shader_parameter("rim",Color(["ffd2a1","604670","c9d6d8"][mode]))
 	sky_mat.set_shader_parameter("daylight",[1.0,0.02,0.14][mode])
@@ -372,7 +380,10 @@ func car():
 		piece(Vector3(0,0,z),Vector3(3.24,0.025,22),"475464")
 		piece(Vector3(0,3.01,z),Vector3(3.22,0.28,22),Fleet.HULL[model])
 		piece(Vector3(0,3.15,z),Vector3(3.28,0.41,22),STEEL,1)
-		for j in ([] if model==2 else [-6,0,6]): piece(Vector3(0,3.32,z+j),Vector3(2,0.31,2.7),STEEL)
+		if model!=2:
+			for j in [-6,0,6]:
+				piece(Vector3(0,3.32,z+j),Vector3(2,0.31,2.7),STEEL)
+				for k in 9: piece(Vector3(0,3.482,z+j+k*0.26-1.04),Vector3(1.74,0.027,0.135),INK)
 		for s in [-1,1]:
 			var x: float = 1.59*s
 			for i in range(-5,6):
@@ -417,7 +428,9 @@ func car():
 			for j in [-8,8]:
 				piece(Vector3(x*0.79,-0.48,z+j),Vector3(0.31,0.66,3.7),"252930")
 				for k in [-1,1]: piece(Vector3(x*0.67,-0.46,z+j+k),Vector3(0.8,0.33,0.8),INK,2,Vector3(0,0,PI/2))
-			piece(Vector3(0.58*s,2.85,z),Vector3(0.14,0.04,21.7),LIGHT)
+			if model==2 and coach==0:
+				for end in [-1,1]: piece(Vector3(0.58*s,2.85,5.96*end),Vector3(0.14,0.04,9.72),LIGHT)
+			else: piece(Vector3(0.58*s,2.85,z),Vector3(0.14,0.04,21.7),LIGHT)
 			piece(Vector3(1.28*s,2.27,z),Vector3(0.48,0.048,21.6),STEEL)
 			for j in [-1.17,1.17]: piece(Vector3(0.57*s,1.43,z+j),Vector3(0.039,2.87,0.039),STEEL,2)
 			piece(Vector3(0,1.39,z+s*10.94),Vector3(3.17,2.8,0.1),Fleet.HULL[model])
@@ -427,7 +440,7 @@ func car():
 			label(train,"М3   •   "+Fleet.NAMES[model].to_upper(),Vector3(0,2.58,z+s*10.824),PI if s>0 else 0.0,0.144)
 	for s in [-1,1]:
 		piece(Vector3(0,1.36,11.2*s),Vector3(2.65,2.84,0.52),INK)
-	for i in [3,-4,8,-9]:
+	for i in [3,-6,8,-9]:
 		var rider := person(train,i+10)
 		rider.position = Vector3(signi(i)*1.23,-0.296,signi(i)*roundf(absf(i)/1.84)*1.84)
 		rider.rotation.y = PI if i>0 else 0
@@ -446,6 +459,6 @@ func tick(t: float, dt: float, z: float, open: bool):
 		if not human.visible: continue
 		var phase: float = fposmod(t*data[3]+data[4],112)
 		var swing := sin(phase*4.4)
-		human.position = Vector3(data[2],absf(swing)*0.043,data[1]+absf(phase-56)-28)
-		human.rotation.y = lerp_angle(human.rotation.y,PI if phase<56 else 0.0,minf(dt*8,1))
+		human.position = Vector3(data[2],0.004-absf(swing)*0.02,data[1]+absf(phase-56)-28)
+		if human.wave<=0: human.rotation.y = lerp_angle(human.rotation.y,PI if phase<56 else 0.0,minf(dt*8,1))
 		human.pose(dt,data[3])

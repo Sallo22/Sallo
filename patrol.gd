@@ -102,9 +102,11 @@ func cashier():
 	game.button("Закрыть",game.screen.hide,game.menu)
 
 func gate():
-	game.clear_page("Турникеты   •   М3")
-	game.caption("Вход на платформу\nОдна поездка   40 ₽")
-	game.button("Оплатить проход",ticket,game.menu,true)
+	game.clear_page("Турникеты   •   М3" if game.platform else "Следующий перегон")
+	game.caption("Одна поездка   40 ₽")
+	if afford(): game.button("Купить билет   •   40 ₽",ticket,game.menu,true)
+	elif game.platform: game.button("Взять подработку",shift,game.menu)
+	else: game.caption("Пополнить баланс можно в кассе",14)
 	game.button("Пройти без билета",breach,game.menu)
 	game.button("Назад",game.screen.hide,game.menu)
 
@@ -112,16 +114,19 @@ func breach():
 	if paid: return
 	passed = true
 	show_until = game.t+5
-	state = Phase.INSPECTOR
+	state = Phase.INSPECTOR if game.platform else Phase.NEXT_STOP
 	stage_time = 0.0
 	game.screen.hide()
-	game.toast("Контролёр   •   Покажите билет, пожалуйста")
+	game.toast("Контролёр   •   Покажите билет, пожалуйста" if game.platform else "Проверка на следующей станции")
 	game.audio.note(0.65)
 
 func advance(next: int):
 	state = next
 	stage_time = 0
 	game.screen.hide()
+	if state in [Phase.SECURITY,Phase.POLICE]:
+		game.yaw = PI/2 if game.offset.x>8 else 1.06
+		game.pitch = -0.035
 	if state==Phase.SECURITY: game.toast("Контролёр вызвал охрану")
 	if state==Phase.POLICE: game.toast("К вам идёт патруль")
 
@@ -129,6 +134,7 @@ func dialogue():
 	if state==Phase.CALM or state==Phase.NEXT_STOP: return
 	var actor = hall().crew[state-1]
 	actor.wave = 1.1
+	actor.rotation.y = atan2(game.offset.x-actor.position.x,game.offset.z-actor.position.z)
 	var d: Vector3 = actor.position-game.offset
 	game.yaw = atan2(-d.x,-d.z)
 	game.pitch = -0.07
@@ -158,7 +164,9 @@ func resolve(at_office: bool):
 	inside = false
 	show_until = 0
 	game.velocity = Vector3.ZERO
-	game.offset = Vector3(18.35,1.63,2.52)
+	game.offset = Vector3(15.81,1.63,-0.98)
+	hall().crew[2].position = Vector3(15.75,0,-3.18)
+	hall().crew[2].rotation.y = 0.0
 	game.yaw = 0.12
 	game.pitch = -0.08
 	game.toast("В отделе оформили долг   •   2 000 ₽" if at_office else "Штраф оплачен",4.0)
@@ -194,7 +202,8 @@ func step(dt: float):
 		if track: destination = focus
 		elif i==2: destination.x += 1.7*sin(game.t*0.49)
 		var dist: float = actor.position.distance_to(destination)
-		if track and dist<1.53 and stage_time>0.38:
+		var wait_time: float = [1.32,2.7,1.3][i]
+		if track and dist<1.56 and stage_time>wait_time:
 			if game.drone: game.land()
 			game.silent = false
 			game.ui.show()
@@ -208,7 +217,7 @@ func step(dt: float):
 				path.z = 4
 		var delta: Vector3 = path-actor.position
 		var pace: float = [2.65,3.8,4.0][i] if track else 0.92
-		if dist>0.11 and delta.length()>0.01:
+		if dist>(1.32 if track else 0.11) and delta.length()>0.01:
 			actor.position = actor.position.move_toward(path,dt*pace)
 			actor.rotation.y = lerp_angle(actor.rotation.y,atan2(delta.x,delta.z),minf(1,dt*9))
 			actor.pose(dt,pace)
