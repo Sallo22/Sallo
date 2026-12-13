@@ -8,7 +8,7 @@ const NAVY = "192944"
 const BADGE = "ffcc79"
 const IVORY = "eee7db"
 const BLACK = "191c24"
-const ROLES = ["","Контролёр","Охрана","Полиция","Касса"]
+const ROLES = ["","Контролёр","Охрана","Полиция","Касса","Машинист"]
 static var library := {}
 var role := 0
 var variant := 0
@@ -24,6 +24,15 @@ var arms := []
 var elbows := []
 var phase := 0.0
 var seated := false
+var health := 100
+var flash := 0.0
+var fright := 0.0
+var response := 0.0
+var fallen := 0.0
+var chat_left := 0.0
+var stagger := Vector3.ZERO
+var bruise: MeshInstance3D
+var jaw: MeshInstance3D
 var looking := false
 var shadow: MeshInstance3D
 var wave := 0.0
@@ -45,12 +54,17 @@ func make(id: int, job := 0):
 	role = job
 	skin = SKIN[(variant+job)%SKIN.size()]
 	hair = HAIR[(variant*3+job)%HAIR.size()]
-	coat = JACKETS[variant%JACKETS.size()] if role==0 else ["","8b2739","343d42",NAVY,"277873"][role]
+	coat = JACKETS[variant%JACKETS.size()] if role==0 else ["","8b2739","343d42",NAVY,"277873","314775"][role]
 	pants = PANTS[variant%PANTS.size()] if role==0 else NAVY
 	var pattern := str(variant)+"_"+str(role)
 	torso = part(self,Vector3(0,0.919,0),"body"+pattern,body_mesh)
 	head = part(torso,Vector3(0,0.586,0.013),"face"+pattern,face_mesh)
 	head.visibility_range_end = 63
+	bruise = part(head,Vector3(0.048,0.12,0.091),"bruise",mark_face)
+	bruise.hide()
+	jaw = part(head,Vector3(0,0.076,0.099),"mouth",mouth)
+	jaw.visibility_range_end = 10
+	bruise.visibility_range_end = 9
 	shadow = MeshInstance3D.new()
 	var quad := PlaneMesh.new()
 	quad.size = Vector2(1.14,0.79)
@@ -74,6 +88,10 @@ func make(id: int, job := 0):
 	phase = id*1.347
 	pose(0,0)
 
+func mouth(f: Form):
+	f.oval(Vector3.ZERO,Vector3(0.019,0.002,0.004),"663937")
+func mark_face(f: Form):
+	f.oval(Vector3.ZERO,Vector3(0.024,0.012,0.005),"87525b",Vector3(0,0.42,0.17))
 func thigh_mesh(f: Form):
 	f.shape(Vector3.ZERO,[[-0.48,0.018,0.022],[-0.45,0.074,0.079],[-0.4,0.078,0.09],[-0.37,0.074,0.085],[-0.18,0.092,0.105],[-0.035,0.103,0.126],[0.051,0.078,0.09],[0.063,0.01,0.01]],pants)
 
@@ -144,7 +162,7 @@ func face_mesh(f: Form):
 	if role==1 or (role==0 and variant%3==0):
 		f.oval(Vector3(0,0.112,-0.09),Vector3(0.091,0.163,0.071),hair)
 		for s in [-1,1]: f.oval(Vector3(s*0.088,0.117,-0.023),Vector3(0.022,0.105,0.06),hair)
-	if role in [1,2,3] or (role==0 and variant%3==1):
+	if role in [1,2,3,5] or (role==0 and variant%3==1):
 		var fabric := coat if role!=3 else "13213a"
 		f.shape(Vector3.ZERO,[[0.184,0.106,0.123],[0.22,0.109,0.126],[0.265,0.126,0.135],[0.291,0.101,0.109],[0.301,0.002,0.002]],fabric)
 		f.oval(Vector3(0,0.193,0.104),Vector3(0.099,0.013,0.078),BLACK,Vector3(0.13,0,0))
@@ -154,6 +172,18 @@ func face_mesh(f: Form):
 
 func pose(dt: float, pace: float):
 	phase += dt*(1.9+pace*3.1)
+	flash = maxf(0,flash-dt)
+	chat_left = maxf(0,chat_left-dt)
+	jaw.scale.y = 1+absf(sin(chat_left*17))*3.8 if chat_left>0 else 1.0
+	torso.rotation.x = -flash*0.94
+	if fallen>0:
+		fallen = maxf(0,fallen-dt)
+		rotation.x = lerpf(rotation.x,-1.47 if fallen>0.6 else 0.0,minf(dt*8,1))
+		if fallen<=0.01:
+			health = 100
+			bruise.hide()
+			rotation.x = 0
+	else: rotation.x = move_toward(rotation.x,0,dt*4)
 	shadow.visible = not seated
 	var stride := minf(1.0,pace*0.93)
 	var swing := sin(phase)*stride
@@ -169,7 +199,40 @@ func pose(dt: float, pace: float):
 		arms[i].rotation.z = side*0.081
 		arms[i].rotation.x = -0.21 if seated else swing*side*0.31+0.09
 		elbows[i].rotation.x = -1.08 if seated else -0.26-stride*0.15
-	if wave>0:
+	if response>0:
+		var extension := sin(PI*clampf((0.58-response)/0.42,0,1))
+		arms[0].rotation.x = -0.5-extension*0.99
+		elbows[0].rotation.x = -1.88+1.79*extension
+		arms[1].rotation.x = -0.65
+		elbows[1].rotation.x = -1.75
+	elif fright>0 and seated:
+		for i in 2:
+			arms[i].rotation.x = -0.84
+			elbows[i].rotation.x = -1.86
+	elif wave>0:
 		wave -= dt
 		arms[1].rotation.x = -1.1
 		elbows[1].rotation.x = -1.35
+
+func react(dt: float,game):
+	if response>0:
+		var before := response
+		response = maxf(response-dt,0)
+		if before>0.38 and response<=0.38: game.crowd.counter(self)
+	if fright>0:
+		fright = maxf(0.0,fright-dt)
+		if not seated and role==0:
+			var diff := global_position.z-float(game.eye.global_position.z)
+			stagger.z = clampf(stagger.z+(1 if diff>=0 else -1)*dt*2.7,-5.5,5.5)
+			rotation.y = 0 if diff>=0 else PI
+	elif not stagger.is_zero_approx():
+		stagger = stagger.move_toward(Vector3.ZERO,dt*2.4)
+	if role==0 and not seated:
+		position += stagger
+		if game.platform:
+			var here: float = game.train_z if get_parent()==game.world else 0.0
+			var bound := 32.0 if get_parent()==game.world else 6.7
+			var center: float = here if bound>10 else 4.0
+			position.z = clampf(position.z,center-bound,center+bound)
+		else:
+			position.z = clampf(position.z,-9.6,9.6)

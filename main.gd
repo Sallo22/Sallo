@@ -2,6 +2,10 @@ extends Node3D
 const Route = preload("res://world.gd")
 const SAVE = "user://journey.cfg"
 const Fleet = preload("res://fleet.gd")
+var console := preload("res://drive.gd").new()
+var crowd := preload("res://crowd.gd").new()
+var hit_button: Button
+var speak: Button
 var patrol := preload("res://patrol.gd").new()
 var deck := preload("res://magdeck.gd").new()
 var roof: Button
@@ -77,6 +81,11 @@ func _ready():
 	add_child(ui)
 	setup_ui()
 	deck.setup(eye,ui)
+	console.setup(self)
+	add_child(crowd)
+	crowd.setup(self)
+	hit_button = button("Удар",crowd.punch,ui)
+	speak = button("Говорить",crowd.talk,ui)
 	layout()
 	get_viewport().size_changed.connect(layout)
 	welcome()
@@ -187,6 +196,11 @@ func layout():
 	route_button.position = Vector2(size.x-172,137)
 	route_button.size = Vector2(115,43)
 	deck.resize()
+	console.layout()
+	hit_button.position = Vector2(size.x-367,size.y-91)
+	hit_button.size = Vector2(102,56)
+	speak.position = Vector2(size.x-388,size.y-149)
+	speak.size = Vector2(123,48)
 	act.position = Vector2(size.x-255,size.y-91)
 	act.size = Vector2(198,56)
 	alt.position = Vector2(size.x-255,size.y-150)
@@ -216,6 +230,11 @@ func clear_page(title: String):
 		menu.remove_child(child)
 		child.queue_free()
 	page_name = title
+	console.visible(false)
+	crowd.words.hide()
+	crowd.mark.hide()
+	hit_button.hide()
+	speak.hide()
 	screen.show()
 	deck.release()
 	deck.mobile_box.hide()
@@ -227,7 +246,7 @@ func welcome():
 	clear_page("")
 	caption("V E Y R I L O Q",34)
 	caption("Станция Сосны",22,"ffd599")
-	caption("Свободная игра   /   0.4",15)
+	caption("Свободная игра   /   0.5",15)
 	button("Начать у вокзала",start,menu,true)
 	button("Поезда   •   "+Fleet.NAMES[train_type],show_trains,menu)
 	button("Магнитная крыша   •   Полюс М",quick_deck,menu)
@@ -237,6 +256,11 @@ func choose_train(kind: int):
 	train_type = kind
 	duration = Fleet.SECONDS[kind]
 	if world.model!=kind:
+		console.exit_cab()
+		console.remote = false
+		console.operator = false
+		console.doors_open = false
+		crowd.target = null
 		world.set_train(kind)
 		world.weather(sky_mode)
 	for hall in world.stations:
@@ -320,7 +344,7 @@ func home():
 	caption("%d ₽     •     %d подписчиков" % [stat("cash"),stat("fans")])
 	button("Галерея",album,menu)
 	button("Камера-дрон",launch_drone,menu)
-	button("Карта и расписание",route_map,menu)
+	button("Скорость и статистика",console.stats,menu)
 	button("Билет и баланс",passes,menu)
 	button("Погода и свет",settings,menu)
 	button("Скрыть интерфейс",hide_ui,menu)
@@ -362,12 +386,14 @@ func passes():
 	clear_page("Проезд")
 	caption(Fleet.NAMES[train_type]+"   •   "+patrol.status(),16)
 	caption("Баланс   %d ₽     /     Долг   %d ₽"%[stat("cash"),stat("debt")],15)
+	button("Карта линии",route_map,menu)
 	if not patrol.paid and not driving and patrol.afford() and patrol.state==0:
 		button("Билет   •   40 ₽",patrol.ticket,menu,true)
 	if stat("debt")>0 and stat("cash")>0: button("Погасить долг",patrol.pay_debt,menu)
 	button("Назад",home,menu)
 
 func launch_drone():
+	if console.in_cab: console.exit_cab()
 	screen.hide()
 	previous_view = Vector2(yaw,pitch)
 	drone = true
@@ -515,7 +541,7 @@ func look(delta: Vector2):
 
 func board():
 	platform = false
-	if not patrol.paid and patrol.state!=patrol.Phase.CALM:
+	if patrol.state!=patrol.Phase.CALM:
 		patrol.state = patrol.Phase.NEXT_STOP
 	rain.emitting = false
 	offset = Vector3(0,1.62,0)
@@ -542,6 +568,10 @@ func stand():
 
 func depart():
 	if driving or platform: return
+	if not patrol.paid and patrol.state==patrol.Phase.CALM:
+		patrol.gate()
+		return
+	console.doors_open = false
 	driving = true
 	elapsed = 0
 	deck.release()
@@ -550,6 +580,13 @@ func depart():
 
 func interact():
 	if screen.visible: return
+	if console.in_cab:
+		if console.remote: console.set_operator(not console.operator)
+		else: console.get_remote()
+		return
+	if console.operator and not driving and not drone and not deck.live:
+		console.set_operator(false)
+		return
 	if drone:
 		land()
 		return
@@ -580,6 +617,9 @@ func interact():
 
 func secondary():
 	if screen.visible: return
+	if console.in_cab:
+		crowd.say(world.driver,"Пульт у тебя." if console.remote else "Сегодня можно взять управление.",true)
+		return
 	if drone:
 		hide_ui()
 		return
@@ -595,6 +635,10 @@ func secondary():
 		elif offset.x>12: route_map()
 		else: show_trains()
 	elif not driving:
+		console.operator = false
+		console.remote = false
+		console.doors_open = false
+		world.remote_prop.show()
 		platform = true
 		sitting = false
 		offset = Vector3(3.4,1.63,0.2)
@@ -613,7 +657,7 @@ func by_door() -> bool:
 	return offset.x<4.2 and absf(offset.z)<1.9
 
 func move_player(dt: float):
-	if sitting or drone or deck.live: return
+	if sitting or drone or deck.live or console.in_cab: return
 	var axes := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	axes = (axes+stick_vector).limit_length()
 	var wish := Vector3(axes.x,0,axes.y).rotated(Vector3.UP,yaw)
@@ -628,19 +672,25 @@ func move_player(dt: float):
 			return
 	else:
 		next.x = clampf(next.x,-0.27,0.27)
-		next.z = clampf(next.z,-10.25,10.25)
+		next.z = clampf(next.z,-29.95,32.53)
 	var old := offset
 	offset = next
 	if platform: patrol.position_changed(old)
 	distance_walked += velocity.length()*dt
 
 func travel(dt: float):
+	if console.operator:
+		console.drive(dt)
+		return
 	elapsed = minf(elapsed+dt,duration)
 	var u := clampf((elapsed-1.6)/(duration-1.6),0,1)
 	var curve := u*u*u*(10.0-15*u+6*u*u)
 	speed = Route.LENGTH/(duration-1.6)*30*u*u*(1-u)*(1-u)
 	train_z = -Route.LENGTH*(station+direction*curve)
 	if elapsed<duration: return
+	arrive()
+
+func arrive():
 	if drone: land()
 	station += direction
 	if station==2 or station==0: direction *= -1
@@ -648,6 +698,11 @@ func travel(dt: float):
 	speed = 0
 	add_stat("rides",1)
 	if deck.live: roof_action()
+	if console.in_cab: console.exit_cab()
+	console.operator = false
+	console.doors_open = false
+	offset = Vector3(0,1.63,0)
+	sitting = false
 	var reward := 50 if patrol.paid else 0
 	add_stat("cash",reward)
 	for hall in world.stations: hall.update_board(Route.NAMES[station+direction],Fleet.NAMES[train_type],34+stat("rides")%23)
@@ -658,7 +713,11 @@ func travel(dt: float):
 
 func render_frame(dt: float):
 	world.lifting = deck.live and deck.lift<0.92
-	world.tick(t,dt,train_z,not driving)
+	world.local_z = offset.z
+	world.cab_view = console.in_cab or (not platform and not drone and not deck.live and offset.z< -25.0)
+	world.lane_speed = speed
+	world.remote_open = console.doors_open
+	world.tick(t,dt,train_z,not driving or (console.doors_open and train_type==2))
 	world.step_world(t,dt,station,offset,patrol.opened())
 	var v := speed/25.0
 	var bob := sin(distance_walked*8.6)*velocity.length()*0.009
@@ -683,7 +742,11 @@ func render_frame(dt: float):
 	eye.fov = lerpf(eye.fov,57 if sitting and not drone else 69,minf(dt*4,1))
 	audio.update(v)
 	audio.ambience(sky_mode,platform or drone or deck.live)
-	if screen.visible: return
+	if screen.visible:
+		console.visible(false)
+		hit_button.hide()
+		speak.hide()
+		return
 	phone.show()
 	shot.show()
 	act.show()
@@ -735,10 +798,23 @@ func render_frame(dt: float):
 		act.text = "Ехать  →  "+Route.NAMES[station+direction]
 		alt.text = "На платформу"
 	note.visible = t<until
+	console.step(dt)
+	crowd.frame(dt)
+	hit_button.visible = crowd.active and not sitting and not console.operator
+	speak.visible = crowd.active and is_instance_valid(crowd.target) and not console.operator and not sitting
+	if crowd.hearts<100 and not deck.live: hud.text += "    •    HP %d"%crowd.hearts
 
 func _process(dt: float):
 	if busy: return
 	if not greeting and screen.visible:
+		if console.dashboard and page_name=="В пути":
+			if driving:
+				travel(dt)
+				world.tick(t,dt,train_z,not driving)
+				if not driving: screen.hide()
+				console.step(dt)
+			console.refresh()
+			return
 		audio.update(0.0)
 		return
 	t += dt

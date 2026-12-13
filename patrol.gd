@@ -6,6 +6,7 @@ const PENALTY := 2000
 var game
 var state := Phase.CALM
 var paid := false
+var incident := false
 var inside := false
 var passed := false
 var show_until := 0.0
@@ -45,6 +46,9 @@ func status() -> String:
 	return "Касса   •   40 ₽" if game.offset.x>13.5 else "Платформа"
 
 func ticket():
+	if incident:
+		game.screen.hide()
+		return
 	if paid:
 		game.screen.hide()
 		return
@@ -141,10 +145,15 @@ func dialogue():
 	game.eye.rotation = Vector3(game.pitch,game.yaw,0)
 	if state==Phase.POLICE:
 		game.clear_page("Полиция   •   М3")
-		game.caption("Проезд без билета\nИгровой штраф   2 000 ₽\nНа руках   %d ₽"%game.stat("cash"))
+		game.caption(("Конфликт на станции" if incident else "Проезд без билета")+"\nИгровой штраф   2 000 ₽\nНа руках   %d ₽"%game.stat("cash"))
 		if game.stat("cash")>=PENALTY:
 			game.button("Оплатить 2 000 ₽",resolve.bind(false),game.menu,true)
 		game.button("Оформить в отделе",resolve.bind(true),game.menu)
+		return
+	if incident:
+		game.clear_page("Сотрудник охраны")
+		game.caption("Остановитесь. Патруль уже здесь.")
+		game.button("Поговорить с полицией",advance.bind(Phase.POLICE),game.menu,true)
 		return
 	game.clear_page("Контролёр" if state==Phase.INSPECTOR else "Сотрудник охраны")
 	game.caption("Вы прошли без билета.\nОформить поездку за 40 ₽?" if state==Phase.INSPECTOR else "Нужно решить вопрос с билетом.\nВызвать патруль?")
@@ -156,6 +165,7 @@ func resolve(at_office: bool):
 	if at_office: game.add_stat("debt",PENALTY)
 	else: game.add_stat("cash",-PENALTY)
 	game.add_stat("cases",1)
+	incident = false
 	game.store()
 	game.screen.hide()
 	state = Phase.CALM
@@ -203,6 +213,7 @@ func step(dt: float):
 		elif i==2: destination.x += 1.7*sin(game.t*0.49)
 		var dist: float = actor.position.distance_to(destination)
 		var wait_time: float = [1.32,2.7,1.3][i]
+		if actor.fallen>0: continue
 		if track and dist<1.56 and stage_time>wait_time:
 			if game.drone: game.land()
 			game.silent = false

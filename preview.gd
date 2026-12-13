@@ -24,6 +24,16 @@ func capture():
 	game.yaw = 1.65
 	game.pitch = -0.15
 	await frame("inspect")
+	game.offset = Vector3(17,1.63,5.68)
+	game.yaw = PI/2
+	await process_frame
+	game.crowd.talk()
+	await frame("speech")
+	game.crowd.punch()
+	await frame("motion")
+	game.patrol.state = 0
+	game.patrol.incident = false
+	game.crowd.subtitle_end = 0
 	game.offset = Vector3(20.8,1.63,2.45)
 	game.yaw = 1.18
 	await frame("patrol")
@@ -33,14 +43,22 @@ func capture():
 	await frame("platform")
 	game.board()
 	await frame("salon")
+	game.console.toggle()
+	await frame("driver")
+	game.console.get_remote()
+	await frame("cabin")
+	game.console.exit_cab()
+	game.console.set_operator(false)
 	game.choose_train(1)
 	game.launch_drone()
-	game.drone_offset = Vector3(-6,3.8,47)
-	game.yaw = -0.42
-	game.pitch = -0.21
+	game.drone_offset = Vector3(-5.3,1.56,44.88)
+	game.yaw = -0.48
+	game.pitch = 0.02
 	await frame("express")
 	game.land()
 	game.choose_train(2)
+	game.offset.z = -9.1
+	await frame("passage")
 	game.roof_action()
 	game.depart()
 	game.deck.lift = 1

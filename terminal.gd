@@ -73,6 +73,13 @@ func build(route,index: int,hue: String):
 		box(GATE+0.48,1.087,z,0.34,0.08,0.27,BLUE)
 		box(GATE+0.5,1.135,z,0.19,0.015,0.16,"ffb550")
 		box(GATE+0.75,0.79,z,0.06,0.13,0.18,"f56548" if j==0 else "61ffbf")
+		box(GATE-0.218,1.145,z,0.989,0.175,0.369,"a9b5b9")
+		w.piece(Vector3(GATE-0.498,1.343,z),Vector3(0.095,0.516,0.39),METAL,0,Vector3(0,0,0.38))
+		w.piece(Vector3(GATE-0.437,1.39,z),Vector3(0.021,0.339,0.312),NAVY,0,Vector3(0,0,0.38))
+		for q in [-1,1]:
+			box(GATE+0.63,0.99,z+q*0.176,0.31,0.026,0.023,"f56548" if j==0 else "61ffbf")
+		box(GATE+0.835,0.49,z,0.155,1.03,0.378,METAL,2)
+		box(GATE+0.835,1.05,z,0.171,0.039,0.38,"f56548" if j==0 else "61ffbf",2)
 		if j<2:
 			var barrier: Node3D = w.node(self,Vector3(GATE,0.68,z-0.16))
 			w.mobile(barrier,Vector3(0,0,-0.554),Vector3(0.07,0.48,1.13),"42678a")
@@ -118,7 +125,7 @@ func build(route,index: int,hue: String):
 		crew.append(npc)
 		npc.position = [Vector3(15.63,0,5.68),Vector3(11.7,0,1.5),Vector3(18.1,0,0.9),Vector3(19.6,0,10.06)][i]
 		npc.rotation.y = [2.13,1.1,0.64,PI][i]
-	for i in 6:
+	for i in 15:
 		var npc = w.person(self,12+i+index)
 		public_flow.append(npc)
 		npc.rotation.y = PI/2 if i%2 else -PI/2
@@ -136,14 +143,24 @@ func animate(t: float,dt: float,visitor: Vector3,opened: bool):
 		paddles[i].rotation.y = move_toward(paddles[i].rotation.y,1.47 if passage else 0.0,dt*4.75)
 	for i in public_flow.size():
 		var npc = public_flow[i]
-		var phase := fposmod(t*(0.78+i*0.068)+i*4.64,26.0)
-		var x := 11.84+absf(phase-13.0)
-		var lane := 2.42 if i%2==0 else 5.58
+		var phase := fposmod(t*(1.13+(i%3)*0.32)+(i/3)*6.12+i%3,31.0)
+		var x := 10.77+absf(phase-15.5)
+		var lane: float = [2.42,5.58,0.84][i%3]
+		if x<12.5 and i%3==2: lane += 1.68*(12.5-x)/1.77
 		npc.position = Vector3(x,0,lane)
-		npc.rotation.y = lerp_angle(npc.rotation.y,PI/2 if phase>13 else -PI/2,minf(1,dt*7))
-		npc.pose(dt,1.0)
-		if absf(x-GATE)<1.17:
-			paddles[1 if i%2==0 else 3].rotation.y = 1.52
+		npc.rotation.y = lerp_angle(npc.rotation.y,PI/2 if phase>15.5 else -PI/2,minf(1,dt*7))
+		var hurried: bool = i%5==1
+		var jump := maxf(0.0,1.0-pow((x-GATE)/1.4,2.0)) if hurried else 0.0
+		npc.pose(dt,1.9 if hurried else 1.06)
+		if jump>0:
+			npc.position.y += jump*1.13
+			npc.legs[0].rotation.x = -jump*1.4
+			npc.legs[1].rotation.x = -jump*0.91
+			for leg in npc.knees: leg.rotation.x = jump*1.46
+			for arm in npc.arms: arm.rotation.x = -jump*1.35
+			npc.shadow.hide()
+		if not hurried and absf(x-GATE)<1.17:
+			paddles[[1,3,0][i%3]].rotation.y = 1.52
 	for npc in crew: npc.pose(dt,0)
 
 func confine(old: Vector3,proposed: Vector3,gate_open: bool) -> Vector3:

@@ -75,5 +75,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "veyriloq-0.4.$GITHUB_RUN_NUMBER" Veyriloq.ipa *.jpg --target "$GITHUB_SHA" --title "Veyriloq 0.4.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
-          gh release view "veyriloq-0.4.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'
+          gh release create "veyriloq-0.5.$GITHUB_RUN_NUMBER" Veyriloq.ipa *.jpg --target "$GITHUB_SHA" --title "Veyriloq 0.5.$GITHUB_RUN_NUMBER" --notes "iPhone • iOS 16+ • Сборка без подписи. Для установки нужна подпись iOS."
+          gh release view "veyriloq-0.5.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'

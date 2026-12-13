@@ -85,3 +85,30 @@ func weather_sound() -> AudioStreamWAV:
 	wave.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wave.loop_end = 88200
 	return wave
+
+var swish: AudioStreamPlayer
+var contact: AudioStreamPlayer
+func effect(impact: bool):
+	if DisplayServer.get_name()=="headless" or AudioServer.is_bus_mute(0): return
+	if swish==null:
+		for i in 2:
+			var source := AudioStreamPlayer.new()
+			add_child(source)
+			var sound := AudioStreamWAV.new()
+			sound.mix_rate = 22050
+			sound.format = AudioStreamWAV.FORMAT_16_BITS
+			var raw := PackedByteArray()
+			raw.resize(9600)
+			var air := 0.0
+			for j in 4800:
+				var x := j/4800.0
+				air = lerpf(air,randf_range(-1,1),0.19)
+				var wave := sin(PI*x)*air*0.25 if i==0 else (sin(TAU*(21.0*x-8*x*x))*0.46+air*0.28)*exp(-6*x)
+				raw.encode_s16(j*2,int(30000*wave))
+			sound.data = raw
+			source.stream = sound
+			if i==0: swish = source
+			else: contact = source
+	var player := contact if impact else swish
+	player.pitch_scale = randf_range(0.88,1.13)
+	player.play()

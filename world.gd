@@ -4,6 +4,16 @@ const Person = preload("res://people.gd")
 const Fleet = preload("res://fleet.gd")
 var stations := []
 var model := 0
+var riders := []
+var connectors := []
+var driver: Person
+var dial: Label3D
+var remote_prop: Node3D
+var local_z := 0.0
+var remote_open := false
+var cab_view := false
+var lane_speed := 0.0
+var station_scene := true
 var express: Node3D
 var overhead := Node3D.new()
 var cabin_lamps := []
@@ -178,6 +188,8 @@ func set_train(kind: int):
 	cabin_lamps.clear()
 	hatch.clear()
 	seat_people.clear()
+	riders.clear()
+	connectors.clear()
 	for child in train.get_children():
 		train.remove_child(child)
 		child.queue_free()
@@ -185,6 +197,8 @@ func set_train(kind: int):
 	overhead.visible = kind!=2
 	car()
 	Fleet.cab(self,kind)
+	Fleet.cockpit(self)
+	for mid in [-11.2,11.2]: Fleet.bridge(self,mid)
 	if model==2: Fleet.magdeck(self)
 	else: Fleet.wire_gear(self)
 	merge(train)
@@ -199,6 +213,18 @@ func step_world(t: float,dt: float,here: int,viewer: Vector3,opened: bool):
 		hall.visible = absf(train.position.z+index*LENGTH)<300
 		hall.animate(t,dt,viewer,opened)
 	for rider in seat_people: rider.pose(dt,0)
+	driver.pose(dt,0)
+	dial.text = "%03d км/ч" % roundi(lane_speed*3.6)
+	for panel in connectors:
+		var passing: bool = remote_open or absf(local_z-panel[1])<2.1
+		panel[0].position.x = move_toward(panel[0].position.x,(1.31 if passing else 0.41)*panel[2],2.65*dt)
+	for shell in get_tree().get_nodes_in_group("forward_shell"): shell.visible = not cab_view
+	for j in riders.size():
+		var human: Person = riders[j]
+		var phase := fposmod(t*0.76+j*4.12,12)
+		human.position = Vector3(0.308*(-1 if j%2 else 1),0,-24.0+9.4*j+absf(phase-6)-3.0)
+		human.rotation.y = lerp_angle(human.rotation.y,PI if phase<6 else 0.0,dt*4.8)
+		human.pose(dt,0.75)
 	express.position = Vector3(-5,0,fposmod(48.0*t+1100.0,2700.0)-2060.0)
 
 func lighting(parent: Node3D, pos: Vector3):
@@ -362,9 +388,9 @@ func platform(id: int):
 	add_child(hall)
 	hall.build(self,id,accent)
 	stations.append(hall)
-	for i in 10:
+	for i in 19:
 		var human := person(self,i+id)
-		pedestrians.append([human,z,4.6+fmod(i*1.41,3.1),rng.randf_range(0.69,1.48),i*9.3])
+		pedestrians.append([human,z,4.6+fmod(i*1.41,3.1),rng.randf_range(0.69,1.48),i*6.13])
 
 func person(parent: Node3D,i: int,role := 0) -> Person:
 	var human := Person.new()
@@ -405,10 +431,9 @@ func car():
 				piece(p+Vector3(0,1.64,0.82),Vector3(0.16,1.29,0.36),INK)
 				piece(p+Vector3(0,1.64,-0.93),Vector3(0.16,1.29,0.14),INK)
 				piece(p+Vector3(0,2.03,-0.08),Vector3(0.1,0.03,1.56),STEEL)
-				if coach!=0: piece(p+Vector3.UP*1.68,Vector3(0.1,1.2,2),GLASS)
 				for edge in [0.41,0.51,0.61,0.71]:
 					piece(p+Vector3.UP*edge,Vector3(0.166,0.022,1.998),"abb1ae")
-				if coach==0:
+				if coach!=-1 or i>=-4:
 					var window := MeshInstance3D.new()
 					var plane := QuadMesh.new()
 					plane.size = Vector2(1.68,1.21)
@@ -433,13 +458,20 @@ func car():
 			else: piece(Vector3(0.58*s,2.85,z),Vector3(0.14,0.04,21.7),LIGHT)
 			piece(Vector3(1.28*s,2.27,z),Vector3(0.48,0.048,21.6),STEEL)
 			for j in [-1.17,1.17]: piece(Vector3(0.57*s,1.43,z+j),Vector3(0.039,2.87,0.039),STEEL,2)
-			piece(Vector3(0,1.39,z+s*10.94),Vector3(3.17,2.8,0.1),Fleet.HULL[model])
-			piece(Vector3(0,1.18,z+s*10.94),Vector3(1.26,2.39,0.15),STEEL)
-			piece(Vector3(0,1.54,z+s*10.94),Vector3(0.98,1.06,0.18),GLASS)
-			piece(Vector3(0,2.58,z+s*10.94),Vector3(2.13,0.33,0.18),INK)
-			label(train,"М3   •   "+Fleet.NAMES[model].to_upper(),Vector3(0,2.58,z+s*10.824),PI if s>0 else 0.0,0.144)
-	for s in [-1,1]:
-		piece(Vector3(0,1.36,11.2*s),Vector3(2.65,2.84,0.52),INK)
+			if coach==1 and s==1:
+				piece(Vector3(0,1.39,z+s*10.94),Vector3(3.17,2.8,0.1),WHITE)
+				piece(Vector3(0,1.54,z+s*10.94),Vector3(0.98,1.06,0.18),GLASS)
+			if not (coach==-1 and s==-1):
+				piece(Vector3(0,2.64,z+s*10.94),Vector3(2.13,0.33,0.18),INK)
+				label(train,"М3   •   "+Fleet.NAMES[model].to_upper(),Vector3(0,2.64,z+s*10.824),PI if s>0 else 0.0,0.144)
+	for j in 6: riders.append(person(train,j+5))
+	for row in [-3,-2,1,2,4,5]:
+		for coach in [-1,0,1]:
+			var rider := person(train,12+row*2+coach)
+			rider.position = Vector3(0.76 if row%2==0 else -0.75,-0.30,coach*22.4+row*1.84)
+			rider.rotation.y = PI if row>0 else 0
+			rider.seated = true
+			seat_people.append(rider)
 	for i in [3,-6,8,-9]:
 		var rider := person(train,i+10)
 		rider.position = Vector3(signi(i)*1.23,-0.296,signi(i)*roundf(absf(i)/1.84)*1.84)
@@ -461,4 +493,5 @@ func tick(t: float, dt: float, z: float, open: bool):
 		var swing := sin(phase*4.4)
 		human.position = Vector3(data[2],0.004-absf(swing)*0.02,data[1]+absf(phase-56)-28)
 		if human.wave<=0: human.rotation.y = lerp_angle(human.rotation.y,PI if phase<56 else 0.0,minf(dt*8,1))
-		human.pose(dt,data[3])
+		if human.fallen>0 or human.wave>0: human.pose(dt,0)
+		else: human.pose(dt,data[3])
