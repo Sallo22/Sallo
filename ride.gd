@@ -6,8 +6,8 @@ const DRIVE = [9.6,12.4,11.0]
 const COST = [0,280,610]
 const LIMIT_X := 48.0
 const LIMIT_Z := 104.
-const RAMPS = [[0.,35.,9.,8.,1.68],[-22.,-18.,11.,10.,2.55],[22.,-47.,10.,9.,1.98],[0.,-80.,13.,12.,3.18],[-28.,74.,10.,-9.,2.16],[25.,55.,11.,-12.,3.2],[-1.,-18.,12.,-7.,1.32]]
-const GATES = [Vector2(0,48),Vector2(0,19),Vector2(-20,-2),Vector2(-22,-45),Vector2(-10,-81),Vector2(19,-78),Vector2(24,-20),Vector2(25,41),Vector2(22,79),Vector2(-6,87)]
+const RAMPS = [[0.,35.,9.,8.,1.68],[-22.,-18.,11.,10.,2.55],[22.,-47.,10.,-9.,1.98],[0.,-80.,13.,12.,3.18],[-28.,74.,10.,-9.,2.16],[25.,55.,11.,-12.,3.2],[-1.,-18.,12.,-7.,1.32]]
+const GATES = [Vector2(0,48),Vector2(0,19),Vector2(-20,-2),Vector2(-22,-45),Vector2(-12,-94),Vector2(19,-94),Vector2(24,-20),Vector2(25,41),Vector2(22,79),Vector2(-6,87)]
 var model := 0
 var upgrades := [0,0,0]
 var pos := Vector3(0,0,76)
@@ -137,7 +137,7 @@ func fall():
 func credit(points: float,what: String):
 	var award := maxi(1,roundi(points*combo))
 	score += award
-	coins += maxi(1,int(award/12.))
+	coins += maxi(1,int(award/(36. if what=="Ворота" else 15.)))
 	combo_time = 3.8
 	report(what+"   +"+str(award))
 	combo = mini(combo+1,6)

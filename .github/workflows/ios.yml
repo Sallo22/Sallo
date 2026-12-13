@@ -19,6 +19,9 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/test" timeout 80 "$engine" --headless --fixed-fps 30 --script res://tests/driving.gd 2>&1 | tee "$RUNNER_TEMP/driving.log"
           grep '^PASS' "$RUNNER_TEMP/driving.log"
           if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/driving.log"; then exit 1; fi
+          timeout 40 "$engine" --headless --script res://tests/course.gd 2>&1 | tee "$RUNNER_TEMP/course.log"
+          grep '^PASS' "$RUNNER_TEMP/course.log"
+          if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/course.log"; then exit 1; fi
           set -o pipefail
           timeout 408 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1256x580 --fixed-fps 30 --script res://preview.gd 2>&1 | tee "$RUNNER_TEMP/preview.log"
           if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' "$RUNNER_TEMP/preview.log"; then exit 1; fi
@@ -29,7 +32,7 @@ jobs:
           name: scenes
           path: ${{ runner.temp }}/*.jpg
   ios:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
