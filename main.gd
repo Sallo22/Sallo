@@ -1,7 +1,13 @@
 extends Node3D
 const Route = preload("res://world.gd")
 const SAVE = "user://journey.cfg"
-const DURATION = 56.0
+const Fleet = preload("res://fleet.gd")
+var patrol := preload("res://patrol.gd").new()
+var deck := preload("res://magdeck.gd").new()
+var roof: Button
+var route_button: Button
+var duration := 62.0
+var train_type := 0
 const SPOT_RANGE = 125.0
 var world := Route.new()
 var audio := preload("res://sound.gd").new()
@@ -30,9 +36,9 @@ var t := 0.0
 var train_z := 0.0
 var speed := 0.0
 var distance_walked := 0.0
-var offset := Vector3(5.35,1.63,16)
+var offset := Vector3(31.3,1.63,4)
 var velocity := Vector3.ZERO
-var yaw := 0.39
+var yaw := PI/2
 var pitch := -0.07
 var mobile_move := -1
 var mobile_look := -1
@@ -52,9 +58,6 @@ var drone_velocity := Vector3.ZERO
 var previous_view := Vector2.ZERO
 var spring := Vector2.ZERO
 var spring_speed := Vector2.ZERO
-var challenge := false
-var challenge_count := 0
-var found := {}
 var last_shot := -10.0
 
 func _ready():
@@ -63,6 +66,8 @@ func _ready():
 	add_child(audio)
 	add_child(eye)
 	world.setup()
+	patrol.setup(self)
+	choose_train(clampi(stat("kind"),0,2))
 	eye.far = 370
 	eye.near = 0.045
 	eye.fov = 70
@@ -71,6 +76,7 @@ func _ready():
 	set_sky(sky_mode)
 	add_child(ui)
 	setup_ui()
+	deck.setup(eye,ui)
 	layout()
 	get_viewport().size_changed.connect(layout)
 	welcome()
@@ -143,7 +149,9 @@ func setup_ui():
 		item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		ui.add_child(item)
 	phone = button("Телефон",open_phone,ui)
-	shot = button("Снять",take_photo,ui)
+	shot = button("Камера",take_photo,ui)
+	roof = button("На крышу",roof_action,ui,true)
+	route_button = button("Поезда",show_trains,ui)
 	act = button("К дверям",interact,ui,true)
 	alt = button("Сесть",secondary,ui)
 	ui.add_child(stick)
@@ -174,12 +182,17 @@ func layout():
 	phone.size = Vector2(115,46)
 	shot.position = Vector2(size.x-172,78)
 	shot.size = Vector2(115,46)
+	roof.position = Vector2(size.x-255,size.y-210)
+	roof.size = Vector2(198,46)
+	route_button.position = Vector2(size.x-172,137)
+	route_button.size = Vector2(115,43)
+	deck.resize()
 	act.position = Vector2(size.x-255,size.y-91)
 	act.size = Vector2(198,56)
 	alt.position = Vector2(size.x-255,size.y-150)
 	alt.size = Vector2(198,48)
 	stick.position = Vector2(66,size.y-151)
-	note.position = Vector2(size.x/2-260,80)
+	note.position = Vector2(size.x/2-260,68)
 	note.size = Vector2(520,42)
 	screen.size = Vector2(358,size.y-38)
 	screen.position = Vector2(56 if greeting else (size.x-358)*0.5,19)
@@ -204,34 +217,93 @@ func clear_page(title: String):
 		child.queue_free()
 	page_name = title
 	screen.show()
-	for control in [act,alt,phone,shot,hud,stick,note]: control.hide()
+	deck.release()
+	deck.mobile_box.hide()
+	for control in [act,alt,phone,shot,hud,stick,note,roof,route_button]: control.hide()
 	if title!="": caption(title,23,"ffd599")
 	layout()
 
 func welcome():
 	clear_page("")
 	caption("V E Y R I L O Q",34)
-	caption("Тихий рейс",22,"ffd599")
-	caption("Сосны   •   Речная   •   Озёрная\n",15)
-	button("Начать прогулку",start,menu,true)
-	button("Сразу к окну",express,menu)
-	button("Погода и свет",settings,menu)
-	caption("\n0.3   /   Пригород",13,"a3b8cd")
+	caption("Станция Сосны",22,"ffd599")
+	caption("Свободная игра   /   0.4",15)
+	button("Начать у вокзала",start,menu,true)
+	button("Поезда   •   "+Fleet.NAMES[train_type],show_trains,menu)
+	button("Магнитная крыша   •   Полюс М",quick_deck,menu)
+	button("Время и погода",settings,menu)
+
+func choose_train(kind: int):
+	train_type = kind
+	duration = Fleet.SECONDS[kind]
+	if world.model!=kind:
+		world.set_train(kind)
+		world.weather(sky_mode)
+	for hall in world.stations:
+		hall.update_board(Route.NAMES[station+direction],Fleet.NAMES[kind],34+stat("rides")%23)
+	save.set_value("trip","kind",kind)
+	store()
+
+func show_trains():
+	if driving or deck.live or drone: return
+	clear_page("Выбор состава")
+	caption("Следующая   •   "+Route.NAMES[station+direction],15)
+	for i in 3:
+		button(Fleet.NAMES[i]+"     /     %d с"%Fleet.SECONDS[i],pick.bind(i),menu,i==train_type)
+	caption("Пригород и Стрела   •   салон\nПолюс М   •   салон и магнитная крыша",14)
+	button("Назад",back_from_fleet,menu)
+
+func pick(kind: int):
+	choose_train(kind)
+	back_from_fleet()
+	if not greeting: toast("Выбран состав   •   "+Fleet.NAMES[kind])
+
+func back_from_fleet():
+	if greeting: welcome()
+	else: screen.hide()
 
 func start():
 	greeting = false
 	screen.hide()
 	layout()
-	toast("Слева ходьба    •    Справа обзор",5)
+	eye.fov = 69
+	toast("Вход прямо   •   Кассы в зале слева",3)
 
-func express():
+func quick_deck():
 	start()
+	choose_train(2)
+	patrol.paid = true
+	patrol.inside = true
 	board()
-	sit()
+	roof_action()
 	depart()
+	toast("Магнитный подъём   •   Удерживай кнопки рук",4)
+
+func roof_action():
+	if deck.live:
+		deck.leave()
+		stand()
+		offset.z = 0
+		yaw = 0 if direction==1 else PI
+		pitch = -0.07
+		velocity = Vector3.ZERO
+		toast("Возврат в салон")
+		return
+	if train_type!=2 or platform or drone: return
+	sitting = false
+	offset = Vector3(0,1.63,0)
+	velocity = Vector3.ZERO
+	stick_vector = Vector2.ZERO
+	yaw = 0 if direction==1 else PI
+	pitch = -0.21
+	deck.enter()
+	toast("Магнитная крыша    •    Зажми кнопки рук",3)
 
 func open_phone():
 	if greeting or busy: return
+	if deck.live:
+		roof_action()
+		return
 	if drone:
 		land()
 		return
@@ -243,10 +315,10 @@ func open_phone():
 func home():
 	clear_page("Мой маршрут")
 	caption("%d ₽     •     %d подписчиков" % [stat("cash"),stat("fans")])
-	button("Фотоальбом    /    %d из 4"%collected(),album,menu)
+	button("Галерея",album,menu)
 	button("Камера-дрон",launch_drone,menu)
 	button("Карта и расписание",route_map,menu)
-	button("Сообщения",messages,menu)
+	button("Билет и баланс",passes,menu)
 	button("Погода и свет",settings,menu)
 	button("Скрыть интерфейс",hide_ui,menu)
 	button("Продолжить",screen.hide,menu,true)
@@ -280,19 +352,17 @@ func route_map():
 	for i in 3:
 		var mark := "●  " if i==station else "○  "
 		caption(mark+Route.NAMES[i]+"     "+str(i*720)+" м")
-	caption("\nСледующая — "+Route.NAMES[station+direction]+"\nДо отправления можно гулять.\nВ пути 56 секунд.",15)
+	caption("\nСледующая — "+Route.NAMES[station+direction]+"\nПоезд отправляется по команде.\nВ пути %d с."%int(duration),15)
 	button("Назад",home,menu)
 
-func messages():
-	clear_page("Лера    /    фотограф")
-	caption("Я успела снять один объект\nза перегон. Сможешь снять два?\n\nСосны — Речная\nБашня справа, парус слева.\nРечная — Озёрная\nВетряки справа, маяк слева.\n\nСтороны указаны по ходу\nдвижения к озеру.",14)
-	if not driving: button("Принять вызов   •   80 ₽",accept,menu,true)
+func passes():
+	clear_page("Проезд")
+	caption(Fleet.NAMES[train_type]+"   •   "+patrol.status(),16)
+	caption("Баланс   %d ₽     /     Долг   %d ₽"%[stat("cash"),stat("debt")],15)
+	if not patrol.paid and not driving and patrol.afford() and patrol.state==0:
+		button("Билет   •   40 ₽",patrol.ticket,menu,true)
+	if stat("debt")>0 and stat("cash")>0: button("Погасить долг",patrol.pay_debt,menu)
 	button("Назад",home,menu)
-
-func accept():
-	challenge = true
-	screen.hide()
-	toast("Сними оба ориентира за один перегон")
 
 func launch_drone():
 	screen.hide()
@@ -327,18 +397,13 @@ func hide_ui():
 	silent = true
 	ui.hide()
 
-func collected() -> int:
-	var count := 0
-	for i in 4:
-		if stat("spot"+str(i))>0: count += 1
-	return count
-
 func album():
-	clear_page("Фотоальбом")
+	clear_page("Галерея")
 	for i in 4:
-		var exists := stat("spot"+str(i))>0
-		button(("✓  " if exists else "○  ")+Route.SPOTS[i],view_photo.bind(i),menu).disabled = not exists
+		if FileAccess.file_exists("user://photo%d.jpg"%i):
+			button(Route.SPOTS[i],view_photo.bind(i),menu)
 	if FileAccess.file_exists("user://photo4.jpg"): button("Последний снимок",view_photo.bind(4),menu)
+	else: caption("Здесь будут твои фотографии")
 	if stat("draft")>0: button("Опубликовать в ленте",publish,menu,true)
 	button("Назад",home,menu)
 
@@ -386,20 +451,30 @@ func take_photo():
 		return
 	audio.note(1.38)
 	if id<0:
-		toast("Кадр сохранён в альбом")
+		save.set_value("trip","draft",maxi(1,stat("draft")))
+		store()
+		toast("Кадр сохранён в галерею")
 		return
 	if image.save_jpg("user://photo%d.jpg"%id,0.9)!=OK: return
 	if stat("spot"+str(id))==0: add_stat("draft",1)
 	add_stat("spot"+str(id),1)
-	if driving and not found.has(id):
-		found[id] = true
-		challenge_count += 1
 	store()
 	toast("Снято   •   "+Route.SPOTS[id])
 
 func toast(message: String,seconds := 2.8):
 	note.text = message
 	until = t+seconds
+
+func _input(event):
+	if deck.live and deck.handle(event):
+		get_viewport().set_input_as_handled()
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		deck.release()
+		stick_vector = Vector2.ZERO
+		mobile_move = -1
+		mobile_look = -1
 
 func _unhandled_input(event):
 	if silent:
@@ -421,7 +496,7 @@ func _unhandled_input(event):
 				mobile_move = -1
 				stick_vector = Vector2.ZERO
 			if event.index==mobile_look: mobile_look = -1
-		elif (not sitting or drone) and event.position.x<get_viewport().get_visible_rect().size.x*0.4:
+		elif (not sitting or drone) and not deck.live and event.position.x<get_viewport().get_visible_rect().size.x*0.4:
 			mobile_move = event.index
 			drag_anchor = event.position
 		else: mobile_look = event.index
@@ -437,6 +512,7 @@ func look(delta: Vector2):
 
 func board():
 	platform = false
+	if not patrol.paid and patrol.state!=0: patrol.state = patrol.Phase.NEXT_STOP
 	rain.emitting = false
 	offset = Vector3(0,1.62,0)
 	velocity = Vector3.ZERO
@@ -464,36 +540,50 @@ func depart():
 	if driving or platform: return
 	driving = true
 	elapsed = 0
-	found.clear()
-	challenge_count = 0
+	deck.release()
 	audio.note(0.84)
 	toast("Следующая станция   •   "+Route.NAMES[station+direction])
 
 func interact():
+	if screen.visible: return
 	if drone:
 		land()
 		return
-	if screen.visible: return
+	if deck.live:
+		if not driving: depart()
+		return
 	if platform:
-		if by_door(): board()
-		else:
+		if patrol.shift_near(): patrol.earn()
+		elif patrol.near_desk(): patrol.cashier()
+		elif patrol.near_gate() and not patrol.opened(): patrol.gate()
+		elif offset.x>14.6: patrol.cashier()
+		elif by_door(): board()
+		elif offset.x<=8.2:
 			offset = Vector3(3.45,1.63,0.23)
 			yaw = PI/2
 			pitch = -0.04
 			velocity = Vector3.ZERO
+		else: toast("Иди прямо к платформе")
 	elif not driving: depart()
 	elif sitting: stand()
 	else: sit()
 
 func secondary():
+	if screen.visible: return
 	if drone:
 		hide_ui()
 		return
-	if screen.visible: return
+	if deck.live: return
 	if platform:
 		if contact>=0:
-			toast(["Лера   •   За мостом виден белый парус.","Илья   •   У окна вечером лучше всего.","Миша   •   Загляни в сообщения!"][contact%3])
-		else: route_map()
+			var human = world.pedestrians[contact][0]
+			human.wave = 1.6
+			var d: Vector3 = eye.position-human.position
+			human.rotation.y = atan2(d.x,d.z)
+			if patrol.state!=0: toast("Пассажир   •   Там вас ищут!")
+			else: toast(["Лера   •   Билеты продают в зале.","Илья   •   Стрела идёт быстрее всех.","Миша   •   Сегодня ходит Полюс М."][contact%3])
+		elif offset.x>12: route_map()
+		else: show_trains()
 	elif not driving:
 		platform = true
 		sitting = false
@@ -513,44 +603,50 @@ func by_door() -> bool:
 	return offset.x<4.2 and absf(offset.z)<1.9
 
 func move_player(dt: float):
-	if sitting or drone: return
+	if sitting or drone or deck.live: return
 	var axes := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	axes = (axes+stick_vector).limit_length()
 	var wish := Vector3(axes.x,0,axes.y).rotated(Vector3.UP,yaw)
 	velocity = velocity.move_toward(wish*(3.25 if platform else 1.85),dt*10.0)
 	var next := offset+velocity*dt
 	if platform:
-		next.x = clampf(next.x,2.38,8.17)
-		next.z = clampf(next.z,-35.7,35.7)
+		next = patrol.hall().confine(offset,next,patrol.opened())
+		if offset.x>=14.62 and offset.x<15.15 and absf(offset.z-4)<0.65 and velocity.x< -1.0 and not patrol.opened():
+			patrol.gate()
+			return
 	else:
 		next.x = clampf(next.x,-0.27,0.27)
 		next.z = clampf(next.z,-10.25,10.25)
+	var old := offset
 	offset = next
+	if platform: patrol.position_changed(old)
 	distance_walked += velocity.length()*dt
 
 func travel(dt: float):
-	elapsed = minf(elapsed+dt,DURATION)
-	var u := clampf((elapsed-1.6)/(DURATION-1.6),0,1)
+	elapsed = minf(elapsed+dt,duration)
+	var u := clampf((elapsed-1.6)/(duration-1.6),0,1)
 	var curve := u*u*u*(10.0-15*u+6*u*u)
-	speed = Route.LENGTH/(DURATION-1.6)*30*u*u*(1-u)*(1-u)
+	speed = Route.LENGTH/(duration-1.6)*30*u*u*(1-u)*(1-u)
 	train_z = -Route.LENGTH*(station+direction*curve)
-	if elapsed<DURATION: return
+	if elapsed<duration: return
 	if drone: land()
 	station += direction
 	if station==2 or station==0: direction *= -1
 	driving = false
 	speed = 0
 	add_stat("rides",1)
-	var reward := 15
-	if challenge and challenge_count>=2: reward += 80
-	challenge = false
+	if deck.live: roof_action()
+	var reward := 50 if patrol.paid else 0
 	add_stat("cash",reward)
+	for hall in world.stations: hall.update_board(Route.NAMES[station+direction],Fleet.NAMES[train_type],34+stat("rides")%23)
 	store()
 	audio.note(1.07)
 	toast(Route.NAMES[station]+"    •    Прибыли    +%d ₽"%reward,4)
+	patrol.arrived()
 
 func render_frame(dt: float):
 	world.tick(t,dt,train_z,not driving)
+	world.step_world(t,dt,station,offset,patrol.opened())
 	var v := speed/25.0
 	var bob := sin(distance_walked*8.6)*velocity.length()*0.009
 	var target := Vector2(sin(train_z*0.14)*0.028,0.008*sin(train_z*0.49))*v
@@ -560,8 +656,11 @@ func render_frame(dt: float):
 	var sway := spring.x
 	var bump := spring.y
 	if greeting:
-		eye.position = Vector3(5.2,1.55,41.0)
+		eye.position = Vector3(4.5,1.55,42.4)
 		eye.rotation = Vector3(0.025,0.76+sin(t*0.14)*0.055,0)
+	elif deck.live:
+		deck.step(dt,t,speed,Vector2.ZERO,eye,train_z,yaw,pitch)
+		if deck.slip>=1: roof_action()
 	elif drone:
 		fly(dt)
 	else:
@@ -569,7 +668,7 @@ func render_frame(dt: float):
 		eye.rotation = Vector3(pitch,yaw,-sway*0.29)
 	eye.fov = lerpf(eye.fov,57 if sitting and not drone else 69,minf(dt*4,1))
 	audio.update(v)
-	audio.ambience(sky_mode,platform or drone)
+	audio.ambience(sky_mode,platform or drone or deck.live)
 	if screen.visible: return
 	phone.show()
 	shot.show()
@@ -577,10 +676,23 @@ func render_frame(dt: float):
 	alt.show()
 	hud.show()
 	knob.position = Vector2(30,30)+stick_vector*29
-	stick.visible = not sitting or drone
+	stick.visible = (not sitting or drone) and not deck.live
+	roof.visible = train_type==2 and not platform and not drone and not deck.live
+	route_button.visible = not driving and not drone and not deck.live and (not platform or offset.x>12)
+	roof.text = "На крышу"
+	deck.mobile_box.visible = deck.live
+	act.position = get_viewport().get_visible_rect().size-Vector2(255,91)
 	phone.text = "Вернуться" if drone else "Телефон"
 	contact = -1
-	if drone:
+	if deck.live:
+		hud.text = "Полюс М    •    %d км/ч"%roundi(speed*3.6)
+		phone.text = "В салон"
+		shot.hide()
+		alt.hide()
+		act.visible = not driving
+		act.position = Vector2(get_viewport().get_visible_rect().size.x-255,86)
+		act.text = "Отправиться"
+	elif drone:
 		hud.text = "ДРОН   /   %d км/ч" % roundi(speed*3.6)
 		act.text = "К пассажиру"
 		alt.text = "Без интерфейса"
@@ -588,21 +700,22 @@ func render_frame(dt: float):
 		for i in world.pedestrians.size():
 			var person: Node3D = world.pedestrians[i][0]
 			if person.position.distance_to(eye.position-Vector3.UP*1.6)<1.75: contact = i
-		hud.text = "М3    /    "+Route.NAMES[station]+"    •    %d ₽"%stat("cash")
-		act.text = "Войти в вагон" if by_door() else "К дверям   %d м"%ceili(Vector2(offset.x-2,offset.z).length())
-		alt.text = "Поговорить" if contact>=0 else "Маршрут"
+		hud.text = "%s   •   %d ₽   /   %s"%[Route.NAMES[station],stat("cash"),patrol.status()]
+		if patrol.shift_near(): act.text = "Проверить табло"
+		elif patrol.near_desk(): act.text = "Касса"
+		elif patrol.near_gate() and not patrol.opened(): act.text = "Турникет"
+		elif offset.x>14.6: act.text = "Билеты"
+		elif offset.x>8.2: act.text = "К платформе"
+		else: act.text = "Войти в вагон" if by_door() else "К дверям   %d м"%ceili(Vector2(offset.x-2,offset.z).length())
+		alt.text = "Поговорить" if contact>=0 else ("Маршрут" if offset.x>12 else "Выбрать поезд")
+		rain.emitting = sky_mode==2 and offset.x>27.5
 	elif driving:
-		hud.text = "→  %s    •    %d км/ч    •    %d с"%[Route.NAMES[station+direction],roundi(speed*3.6),ceili(DURATION-elapsed)]
+		hud.text = "→  %s    •    %d км/ч    •    %d с"%[Route.NAMES[station+direction],roundi(speed*3.6),ceili(duration-elapsed)]
 		act.text = "Встать" if sitting else "Сесть у окна"
 		alt.text = "Сменить сторону"
 		alt.visible = sitting
-		if t>=until:
-			for i in 4:
-				var p: Vector3 = Route.LOCATIONS[i]
-				if absf(p.z-eye.position.z)<86 and not found.has(i):
-					toast(Route.SPOTS[i]+("    •    Снимай!" if sight()==i else ("    •    У левого окна" if p.x<0 else "    •    У правого окна")),0.15)
 	else:
-		hud.text = "М3    /    "+Route.NAMES[station]
+		hud.text = Fleet.NAMES[train_type]+"   /   "+Route.NAMES[station]
 		act.text = "Ехать  →  "+Route.NAMES[station+direction]
 		alt.text = "На платформу"
 	note.visible = t<until
@@ -616,4 +729,5 @@ func _process(dt: float):
 	if not greeting:
 		move_player(dt)
 		if driving: travel(dt)
+		if not screen.visible: patrol.step(dt)
 	render_frame(dt)
