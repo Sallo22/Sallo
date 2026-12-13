@@ -207,6 +207,10 @@ func test():
 	drive(g.s,600)
 	frames(4)
 	assert(g.s.kmh>2000. and g.s.continuous and g.cam.transform.is_finite())
+	for tick in 9:
+		frames(1)
+		assert(g.fleet.dials[1].text=="%d км/ч\nЦель ∞"%roundi(g.s.kmh))
+		assert(g.fleet.dials[0].text.ends_with("\n%d м"%maxi(0,roundi(g.s.left()))))
 	await click("stop")
 	drive(g.s,720)
 	frames(2)

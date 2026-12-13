@@ -43,7 +43,6 @@ var cab_door: Node3D
 var dial: Label3D
 var dials := []
 var last_text := ""
-var display_time := 0.
 var previous_area := -1
 var extra := []
 
@@ -343,12 +342,15 @@ func cover(p: Node3D):
 
 const MILK = Color("ffe6cf")
 func update_signs(sim):
-	if display_time>sim.clock and sim.clock>=display_time-.36: return
-	display_time = sim.clock+.135
-	dials[0].text = "М6  /  "+Line.NAMES[sim.index].to_upper()+"\n%d м"%maxi(0,roundi(sim.left()))
-	dials[1].text = "%s км/ч\nЦель %s"%[Line.speed_text(sim.kmh),sim.target_text()]
-	dials[1].pixel_size = (.047 if sim.kmh>=10000. or sim.desired>=10000. else .065)/82.
-	dials[2].text = ("ПАТРУЛЬ\n%d м"%ceili(sim.police_gap)) if sim.patrol else ("ДВЕРИ\n"+("Открыты" if sim.doors>.5 else "Закрыты"))
+	# Match the HUD at every rendered frame. Avoid reshaping unchanged labels.
+	var departure: String = "М6  /  "+Line.NAMES[sim.index].to_upper()+"\n%d м"%maxi(0,roundi(sim.left()))
+	var current: String = "%s км/ч\nЦель %s"%[Line.speed_text(sim.kmh),sim.target_text()]
+	var state: String = ("ПАТРУЛЬ\n%d м"%ceili(sim.police_gap)) if sim.patrol else ("ДВЕРИ\n"+("Открыты" if sim.doors>.5 else "Закрыты"))
+	if dials[0].text!=departure: dials[0].text = departure
+	if dials[1].text!=current:
+		dials[1].text = current
+		dials[1].pixel_size = (.047 if sim.kmh>=10000. or sim.desired>=10000. else .065)/82.
+	if dials[2].text!=state: dials[2].text = state
 
 func place(obj: Node3D,d: float,lane: float,ref: float,reverse:=false):
 	var near := Line.position_near(d,ref)

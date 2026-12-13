@@ -137,7 +137,6 @@ func prepare():
 	angles = Vector2.ZERO
 	mode = 1
 	sound.said = 0
-	fleet.display_time = 0.
 	fleet.step(.04,s,mode)
 	world.around(s.distance)
 	flock.hide()
