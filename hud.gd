@@ -1,35 +1,29 @@
 extends Control
 const MILK := Color("fbfcf1")
-const LIME := Color("dbff4a")
-const INK := Color("121920")
-const SLATE := Color("2a333c")
+const LIME := Color("79f5c2")
+const INK := Color("0d1924")
+const SLATE := Color("20313f")
 const STOP := Color("ff7949")
 const HINT := Color("bdc6c6")
 const GLASS := Color("0d1822b5")
-const Sim = preload("res://ride.gd")
-const Bike = preload("res://bike.gd")
+const Line = preload("res://line.gd")
+const Sim = preload("res://service.gd")
 var g
 var base: Font
 var bold: FontVariation
-var axis := Vector2.ZERO
-var gas := 0.
-var brake := 0.
-var joy := -1
-var throttle := -1
-var orbit_id := -1
-var home := Vector2.ZERO
-var gas_start := Vector2.ZERO
-var swipe := false
-var previous_x := 0.
 var buttons := {}
 var down := {}
 var side := 52.
 var w := 1000.
 var h := 480.
-var pad := Vector2.ZERO
-var power := Vector2.ZERO
-var stop := Vector2.ZERO
 var styles := {}
+var glance := -1
+var throttle := -1
+var previous := Vector2.ZERO
+var slider := Rect2()
+var pin := ""
+var tab := 0
+var return_to := "home"
 
 func setup(session):
 	g = session
@@ -45,10 +39,6 @@ func layout():
 	w = size.x
 	h = size.y
 	side = maxf(52.,(w-1150.)*.35)
-	pad = Vector2(side+93,h-126.)
-	power = Vector2(w-side-62,h-110.)
-	stop = power+Vector2(-128,26)
-
 func rect(x: float,y: float,dx: float,dy: float,tint: Color,radius:=0):
 	if radius==0:
 		draw_rect(Rect2(x,y,dx,dy),tint)
@@ -91,288 +81,377 @@ func button(id: String,s: String,x: float,y: float,dx: float,dy: float,primary:=
 func back_button():
 	button("back","‹   Назад",side,h*.5-208,110,44,false,16)
 
-func credits(x: float,y: float,amount: int):
-	draw_circle(Vector2(x,y),10,LIME,true,-1,true)
-	draw_circle(Vector2(x,y),6,INK,false,1.5,true)
-	label(str(amount)+" кр.",x+18,y+6,17,MILK,0,true)
+func pill(id: String,s: String,x: float,y: float,dx: float,on:=false):
+	rect(x,y,dx,44,LIME if on else GLASS,18)
+	label(s,x+dx*.5,y+28,15,INK if on else MILK,1,true)
+	hit(id,x,y,dx,44)
 
 func _draw():
-	if g==null: return
+	if not g: return
 	buttons.clear()
 	layout()
-	if g.page=="ride":
-		in_game()
-		return
-	if g.page in ["pause","finish"]:
-		pause_screen()
-		return
+	match g.menu:
+		"play": driving()
+		"home","station","select": home()
+		"pause","inspect","loss","panel","camera","radio","options","help","speed": overlay()
+
+func home():
+	var y := (h-480.)*.5
 	var edge := side+380.
-	draw_colored_polygon(PackedVector2Array([Vector2.ZERO,Vector2(edge+35,0),Vector2(edge-20,h),Vector2(0,h)]),Color("0c131af5"))
-	var y := (h-480)*.5
-	if g.page=="main":
+	draw_colored_polygon(PackedVector2Array([Vector2.ZERO,Vector2(edge+35,0),Vector2(edge-13,h),Vector2(0,h)]),Color("0a1620f7"))
+	if g.menu=="home":
 		for j in 3: stripe(Vector2(side+2+j*9,y+49),5,16,LIME if j==0 else STOP)
-		label("МОТОПАРК   /   ПОРТ 17",side+39,y+46,14,HINT,0,true)
-		slant("КРЕН",side-1,y+140,89)
-		stripe(Vector2(side+275,y+139),18,63,LIME)
-		stripe(Vector2(side+301,y+139),10,63,LIME)
-		label("РЕЖИМ",side,y+188,13,HINT,0,true)
-		button("free","Свободный",side,y+201,163,48,not g.mode,16)
-		button("race","Заезд   90 с",side+171,y+201,158,48,g.mode,16)
-		label("Рекорд    %d очков"%g.record if g.mode else "Лучшее вилли    %d м"%floori(g.best),side,y+276,15,HINT)
-		button("start","",side,y+297,329,61,true,21)
-		label("ЕХАТЬ",side+21,y+335,21,INK,0,true)
-		var arrow := Vector2(side+299,y+327)
-		for j in 2:
-			draw_polyline(PackedVector2Array([arrow+Vector2(-11*j,-7),arrow+Vector2(7-11*j,0),arrow+Vector2(-11*j,7)]),INK,3.,true)
-		button("garage","Гараж",side,y+369,161,51,false,17)
-		button("help","Управление",side+169,y+369,160,51,false,16)
-		label("НАСТРОЙКИ",side+3,y+452,13,HINT,0,true)
-		hit("settings",side,y+423,136,48)
-		credits(side+229,y+447,g.wallet)
-		machine_tag()
-	elif g.page=="garage":
+		label("ЛИНИЯ   М6      /      МАШИНИСТ",side+39,y+46,14,HINT,0,true)
+		slant("ВИРАЖ",side,y+124,73)
+		stripe(Vector2(side+302,y+123),12,52,LIME)
+		stripe(Vector2(side+321,y+123),7,52,STOP)
+		label("СОСТАВ",side,y+163,13,HINT,0,true)
+		button("prev","‹",side,y+177,48,48,false,24)
+		button("select",Line.ROSTER[g.train],side+55,y+177,218,48,false,18)
+		button("next","›",side+280,y+177,48,48,false,24)
+		button("station","Старт    /    "+Line.NAMES[g.from],side,y+237,328,45,false,16)
+		button("start","",side,y+298,328,60,true)
+		label("В КАБИНУ",side+21,y+335,20,INK,0,true)
+		label("››",side+303,y+337,26,INK,2,true)
+		button("options","Настройки",side,y+370,160,50,false,16)
+		button("help","Управление",side+168,y+370,160,50,false,16)
+		label("Остановки   %d     /     Баланс   %d ₽"%[g.served,g.earned],side,y+452,14,HINT)
+	elif g.menu=="station":
 		back_button()
-		credits(side+220,y+54,g.wallet)
-		slant("ГАРАЖ",side,y+126,44)
-		for i in 3:
-			button("bike%d"%i,Sim.TITLES[i],side+111*i,y+148,104,43,g.sim.model==i,14)
-		label("ЦВЕТ",side,y+226,13,HINT,0,true)
-		for i in 6:
-			var center := Vector2(side+102+i*41,y+221)
-			draw_circle(center,12,Bike.PAINT[i],true,-1,true)
-			if g.paint[g.sim.model]==i: draw_circle(center,16,MILK,false,1.55,true)
-			hit("color%d"%i,center.x-19,center.y-20,39,41)
-		for i in 3:
-			var level: int = g.sim.upgrades[i]
-			var row := y+249.+i*43.
-			label(["Разгон","Баланс","Тормоз"][i],side,row+23,15,MILK,0,true)
-			for k in 3: rect(side+105+k*24,row+12,19,9,LIME if level>k else SLATE,3)
-			button("tune%d"%i,"+  %d кр."%((level+1)*70) if level<3 else "Макс.",side+197,row,130,35,false,14)
-		var title := "Выбрать" if g.owns[g.sim.model] else "Открыть   •   %d кр."%Sim.COST[g.sim.model]
-		button("buy",title,side,y+395,327,55,true,19)
-		machine_tag()
-	elif g.page=="settings":
-		back_button()
-		slant("НАСТРОЙКИ",side,y+135,40)
-		button("sun","Свет    /    "+("Ночь" if g.park.night else "Закат"),side,y+169,331,54)
-		button("fx","Графика    /    "+["Авто","Лёгкая","Высокая"][g.fps_mode],side,y+235,331,54)
-		button("sound","Звук    /    "+("Выкл" if g.sound.muted else "Вкл"),side,y+301,331,54)
-		button("back","Готово",side,y+388,331,54,true)
-	elif g.page=="help":
-		back_button()
-		slant("УПРАВЛЕНИЕ",side,y+126,38)
-		var rows := [["Левый круг","Повороты и наклон"],["Потяни вниз","Поднять колесо"],["Зелёный круг","Газ"],["Свайп от газа вверх","Трюк или 360°"],["Серый круг","Тормоз"]]
-		for i in rows.size():
-			var off := y+165.+i*39.
-			label(rows[i][0],side,off,14,HINT)
-			label(rows[i][1],side+329,off,14,MILK,2,true)
-			rect(side,off+11,329,1,SLATE)
-		label("Опусти колесо, чтобы забрать очки.",side,y+364,15,LIME)
-		button("start","Ехать",side,y+394,330,54,true)
-	if g.tip_time>0: toast(g.tip,w*.70,65.)
-
-func machine_tag():
-	var i: int = g.sim.model
-	rect(w-side-284,h-90,284,64,Color("101921d9"),14)
-	stripe(Vector2(w-side-264,h-44),6,29,Bike.PAINT[g.paint[i]])
-	label(Sim.TITLES[i],w-side-238,h-59,20,MILK,0,true)
-	label(["Питбайк","Электробайк","Мотард"][i],w-side-238,h-39,14,HINT)
-	label("%d"%roundi((Sim.TOP[i]+g.sim.upgrades[0]*1.3)*3.6),w-side-36,h-58,22,LIME,1,true)
-	label("км/ч",w-side-36,h-39,12,HINT,1)
-
-func pause_screen():
-	rect(0,0,w,h,Color("0c121ab9"))
-	var cx := w*.5
-	var y := h*.5-211.
-	var x := cx-162
-	rect(cx-194,y,388,422,Color("121a21f9"),24)
-	var end: bool = g.page=="finish"
-	label("ЛИЧНЫЙ РЕКОРД" if end and g.new_best else ("ФИНИШ" if end else "ПАУЗА"),cx,y+55,28,LIME,1,true)
-	label("%d очков   /   +%d кр."%[g.sim.score,g.sim.coins],cx,y+98,20,MILK,1,true)
-	label("Вилли %d м   •   Ворота %d   •   Путь %.2f км"%[floori(g.sim.longest),g.sim.marks,g.sim.travel/1000.],cx,y+129,14,HINT,1)
-	button("again" if end else "continue","Ещё заезд" if end else "Продолжить",x,y+157,324,52,true)
-	if end:
-		button("garage","Гараж",x,y+222,324,48)
-		button("swap","Свободная езда",x,y+282,324,48)
+		slant("СТАНЦИИ",side,y+123,39)
+		draw_line(Vector2(side+16,y+158),Vector2(side+16,y+415),SLATE,4)
+		for j in 6:
+			var yy := y+159+j*52.
+			if g.from==j: rect(side+36,yy-20,296,44,SLATE,11)
+			draw_circle(Vector2(side+16,yy),9,Color(Line.TINT[j]),true,-1,true)
+			if g.from==j: draw_circle(Vector2(side+16,yy),13,MILK,false,1.9,true)
+			label(Line.NAMES[j],side+51,yy+7,17,MILK,0,true)
+			label(Line.PLACES[j],side+322,yy+6,13,HINT,2)
+			hit("st%d"%j,side,yy-22,334,47)
 	else:
-		button("again","Сначала",x,y+222,324,48)
-		button("reset","Вернуть байк",x,y+282,324,48)
-	button("menu","Главное меню",x,y+342,324,48)
+		back_button()
+		slant("СОСТАВЫ",side,y+126,42)
+		for i in 4:
+			var yy := y+151+i*72
+			button("car%d"%i,"",side,yy,332,58,i==g.train)
+			label(Line.ROSTER[i],side+18,yy+36,20,INK if g.train==i else MILK,0,true)
+			label("%d км/ч"%Line.MAX_KMH[i],side+309,yy+35,16,INK if g.train==i else HINT,2)
+	rect(w-side-321,h-96,321,69,Color("0c1924e6"),14)
+	stripe(Vector2(w-side-300,h-43),6,34,Color(Line.PAINT[g.train]))
+	label(Line.TYPE[g.train],w-side-276,h-64,18,MILK,0,true)
+	label("%d ваг.   /   %s"%[Line.LENGTH[g.train],Line.PLACES[g.from]],w-side-276,h-42,14,HINT)
+	label(str(Line.MAX_KMH[g.train]),w-side-43,h-62,22,LIME,1,true)
+	label("км/ч",w-side-43,h-42,12,HINT,1)
 
-func toast(s: String,x: float,y: float):
-	var width := base.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+43
-	rect(x-width/2,y-22,width,40,Color("101920dd"),14)
-	label(s,x,y+4,16,MILK,1,true)
+func toast(s: String,cy: float,col:=MILK):
+	var width := minf(w-56,base.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+41.)
+	rect((w-width)*.5,cy-19,width,38,Color("08151fea"),12)
+	label(s,w*.5,cy+5,15,col,1,true)
 
-func in_game():
-	var sim = g.sim
-	rect(side,22,57,45,GLASS,16)
-	for i in 2: rect(side+20+i*11,35,6,19,MILK,2)
-	hit("pause",side-4,17,65,56)
-	rect(w-side-105,22,105,45,GLASS,16)
-	label(["Сзади","От лица","Сбоку"][g.view],w-side-52,50,16,MILK,1,true)
-	hit("camera",w-side-110,16,115,56)
-	if sim.timed:
-		var offset: Vector2 = sim.checkpoint()-Vector2(sim.pos.x,sim.pos.z)
-		var phi: float = wrapf(atan2(-offset.x,-offset.y)-sim.yaw,-PI,PI)
-		rect(w*.5-146,20,292,51,Color("111921db"),17)
-		label("%d:%02d"%[ceili(90.-sim.elapsed)/60,ceili(90.-sim.elapsed)%60],w*.5-124,53,22,LIME,0,true)
-		label(str(sim.score),w*.5+4,54,23,MILK,1,true)
-		var center := Vector2(w*.5+73,46)
-		var up := Vector2.UP.rotated(-phi)
-		var right := up.rotated(PI*.5)
-		draw_colored_polygon(PackedVector2Array([center+up*11,center-up*9+right*8,center-up*5,center-up*9-right*8]),LIME)
-		label("%d м"%ceili(offset.length()),w*.5+119,51,14,MILK,1)
-	if sim.message_time>0.:
-		toast(sim.message,w*.5,105)
-	elif sim.wheelie>1.5:
-		var msg := "%d м    ×%d"%[floori(sim.wheelie),sim.combo]
-		if sim.pitch>1.24: msg = "Баланс!"
-		label(msg,w*.5,108,23,LIME if sim.pitch<1.24 else STOP,1,true,true)
-	elif g.first and g.playtime<9. and sim.crash<=0.:
-		toast("Газ справа   •   Левый круг вниз для вилли" if g.playtime<4.4 else "Свайп вверх от газа для трюка",w*.5,102)
-	if sim.crash>0.:
-		rect(0,0,w,h,Color(.11,.065,.046,sin(sim.crash*PI/1.16)*.32))
-	for circle in [[pad,83.,Color("101c275c")],[stop,45.,GLASS],[power,59.,LIME if gas>0 else Color("daff4bd4")]]:
-		draw_circle(circle[0],circle[1],circle[2],true,-1,true)
-		draw_circle(circle[0],circle[1],Color("ffffff60"),false,1.3,true)
-	draw_line(pad-Vector2(63,0),pad+Vector2(63,0),Color("ffffff4c"),1.6,true)
-	draw_line(pad-Vector2(0,64),pad+Vector2(0,61),Color("ffffff4c"),1.6,true)
-	draw_arc(pad,76,1.04,2.1,28,STOP if sim.pitch>1.24 else LIME,4.,true)
-	draw_circle(pad+axis*61.,28.,Color("f6f7f1cf"),true,-1,true)
-	label("ВИЛЛИ",pad.x,pad.y+104,12,MILK,1,true,true)
-	label("ТОРМОЗ",stop.x,stop.y+5,13,STOP if brake>0 else MILK,1,true)
-	label("ГАЗ",power.x,power.y+8,22,INK,1,true)
-	for j in 2:
-		var p := power+Vector2(0,-82-j*9)
-		draw_polyline(PackedVector2Array([p+Vector2(-11,5),p+Vector2(0,-2),p+Vector2(11,5)]),MILK,2.,true)
-	if sim.air or sim.pitch>.34: label("ТРЮК",power.x,power.y-111,14,LIME,1,true,true)
+func driving():
+	var s = g.s
+	if g.dim and s.off==0.: return
+	if s.off>0.:
+		toast("Сход с рельсов",h*.20,STOP)
+		return
+	if g.lift.active:
+		lift_view()
+		return
+	var mid := w*.5
+	var y := h-83.
+	pill("pause","Ⅱ",side,18,53)
+	pill("camera","Обзор",side+61,18,91)
+	pill("panel","Пульт",w-side-96,18,96)
+	pill("radio","Связь",w-side-202,18,98,s.knocking or s.walk>.01)
+	var status := "%s    •    %d м"%[Line.NAMES[s.index],maxi(0,roundi(s.left()))]
+	if s.opening: status = "Идёт посадка" if s.boarding>.0 or s.doors<.998 else "Двери открыты"
+	elif s.patrol: status = "Перехват" if s.close_time>0 else "Патруль    •    %d м"%ceili(s.police_gap)
+	elif s.probation: status = "Проверка    /    "+Line.NAMES[s.index]
+	elif s.auto_stop: status = "А   /   "+status
+	rect(mid-146,17,292,46,Color("0c1924df"),17)
+	label(status,mid,47,17,STOP if s.patrol else MILK,1,true)
+	if s.talk_time>0.: toast(s.speech,135.,Color("ffdeaa"))
+	var warning := ""
+	var tone := MILK
+	if s.patrol and s.close_time>0.:
+		warning = "Патруль рядом    •    Остановка"
+		tone = STOP
+	elif s.bend_risk>.07:
+		warning = "Снизь скорость    /    Неустойчивый состав"
+		tone = STOP
+		rect(mid-116,109,232,4,SLATE,2)
+		rect(mid-116,109,232*minf(1.,s.bend_risk),4,STOP,2)
+	elif s.bird_at-s.distance<169. and not s.flew:
+		warning = "Стая на пути    •    Нажми «Гудок»"
+		tone = LIME
+	elif s.event_time>0.: warning = s.event
+	elif s.kmh>s.approach()+4.:
+		warning = "Поворот    /    До %d км/ч"%floori(s.approach())
+		tone = STOP
+	elif s.left()<s.speed*s.speed/(1.82*Line.BRAKE[s.kind])+25. and s.speed>.1 and not s.auto_stop:
+		warning = "Станция близко    /    Тормози"
+		tone = Color("ffda8b")
+	elif absf(s.left())<=35. and s.can_open() and not s.opening: warning = "Открой двери для посадки"
+	elif s.knocking: warning = "Пассажир у кабины    /    Связь"
+	if warning!="": toast(warning,87.,tone)
+	if s.feather>0. and g.mode==0:
+		for i in 9:
+			var p := Vector2(w*.59,h*.36)
+			var col := Color(.71,.91,.98,.18*minf(1.,s.feather))
+			for j in 4:
+				var b := p+Vector2.RIGHT.rotated(.698*i+.14*sin(i*8+j*4))*(16.+j*7.)
+				draw_line(p,b,col,1.4,true)
+				p = b
+	pill("horn","Гудок",side,y,112,s.horns>.1)
+	pill("door","Закрыть" if s.opening else "Двери",side+120,y,117,s.can_open())
+	pill("stop","Тормоз",w-side-127,y,127,s.emergency)
+	if s.patrol and g.mode!=2: pill("patrol","Патруль",w-side-127,y-55,127)
+	elif g.mode==5: pill("lift","Вниз",w-side-127,y-55,127)
+	elif g.mode in [3,4]: pill("cab","В кабину",w-side-127,y-55,127)
+	elif s.knocking: pill("rear","К двери",w-side-127,y-55,127)
+	var x := side+247
+	var span := w-side*2.-386.
+	rect(x,y-6,span,56,Color("0b1824e8"),17)
+	label("%d"%roundi(s.kmh),x+41,y+24,22,LIME,1,true)
+	label("км/ч",x+41,y+40,11,HINT,1)
+	var bar := x+88
+	var width := span-178.
+	var thumb: float = bar+width*s.desired/Line.MAX_KMH[s.kind]
+	rect(bar,y+20,width,5,Color("4b5c66"),2)
+	rect(bar,y+20,maxf(1.,thumb-bar),5,LIME,2)
+	for j in 11:
+		draw_line(Vector2(bar+j*width*.1,y+11),Vector2(bar+j*width*.1,y+15),HINT,1.22,true)
+	draw_circle(Vector2(thumb,y+22),11.,MILK,true,-1,true)
+	label("%d"%roundi(s.desired),x+span-43,y+23,19,MILK,1,true)
+	label("ЦЕЛЬ",x+span-43,y+40,10,HINT,1)
+	slider = Rect2(bar,y-5,width,54)
+	hit("speed",x+span-75.,y-6,75.,56.)
+	if g.mode in [1,2,5]:
+		pill("cab","В кабину",side,y-55,116)
+	if g.mode==4: pill("lift","Наверх",side,y-55,118)
+
+func lift_view():
+	var l = g.lift
+	rect(0,0,w,h,Color("091e2abe"))
+	for i in 12:
+		var y := fposmod(i*88.+l.progress*455.,h)
+		rect(w*.199,y,w*.602,2.,Color("53f7ee2c"))
+	for x in [.193,.807]: rect(x*w,0,3.,h,Color("a7ffebaa"))
+	pill("cancel","Назад",side,18,99)
+	label("МАГНИТНЫЙ ЛИФТ",w*.5,46,17,LIME,1,true)
+	for j in 6: rect(w*.5-88+j*30,62,24,4,LIME if j<l.phase else SLATE,2)
+	if l.phase<6:
+		var a: Vector2 = l.origin() if l.finger<0 else l.position2d
+		var b: Vector2 = l.aim()
+		draw_dashed_line(a,b,Color("b8fce09b"),2.,7.,true,true)
+		draw_circle(b,36.+3.*sin(g.time*5.),LIME,false,3.,true)
+		draw_circle(b,23.,Color("c7fcea61"),true,-1,true)
+		draw_circle(a,39.,Color("75fbe553"),true,-1,true)
+		draw_circle(a,39.,MILK,false,2.,true)
+		label("Л" if l.path[l.phase]==0 else "П",a.x,a.y+7,19,MILK,1,true,true)
+	label("Перетащи светящийся круг в кольцо",w*.5,h-42,17,MILK,1,true,true)
+	pill("stop","Тормоз",w-side-124,h-81,124)
+
+func overlay():
+	var sim = g.s
+	var x := w*.5-203.
+	var y := (h-424.)*.5
+	rect(0,0,w,h,Color("030f1a86"))
+	rect(x-22,y-4,450,432,Color("0c1924fb"),24)
+	var mid := w*.5
+	var title: String = {"pause":"Пауза","loss":"Сход с рельсов","inspect":"Перехват","panel":"Пульт машиниста","camera":"Обзор","radio":"Связь","speed":"Целевая скорость","help":"Управление","options":"Настройки"}[g.menu]
+	label(title,mid,y+42,26,LIME,1,true)
+	match g.menu:
+		"pause":
+			label("М6   /   "+Line.ROSTER[g.train]+"     •     "+str(sim.stop_count)+" ост.",mid,y+79,18,MILK,1,true)
+			label("Пик   %d км/ч      •      Рейс   %d ₽"%[roundi(sim.peak),sim.cash],mid,y+108,15,HINT,1)
+			for i in 5: button(["go","options","help","restart","home"][i],["Продолжить","Звук и графика","Управление","Начать заново","Выбрать состав"][i],x,y+132+i*56,406,48,i==0)
+		"camera":
+			for i in 6:
+				button(["cab","chase","patrol","rear","salon","lift"][i],["Кабина","Снаружи","Патруль" if sim.patrol else "С высоты","К двери","Салон","Вниз" if g.mode==5 else "Панорама"][i],x+(i%2)*206,y+75+floori(i/2.)*64,199,55,g.mode==i)
+			label("Веди пальцем, чтобы осмотреться",mid,y+288,15,HINT,1)
+			button("clean","Скрыть интерфейс",x,y+307,406,45)
+		"panel":
+			label("Следующая    /    "+Line.NAMES[sim.index],mid,y+76,16,MILK,1)
+			label("Пассажиры   %d     •     Тревога   %d%%"%[sim.seats,roundi(sim.stress)],mid,y+103,16,HINT,1)
+			label("Состояние состава   %d%%"%roundi((1.-sim.wear)*100.),mid,y+128,16,MILK,1)
+			button("auto","Автостоп    /    "+("Вкл" if sim.auto_stop else "Выкл"),x,y+145,406,46,sim.auto_stop)
+			button("speed","Задать скорость",x,y+201,199,46)
+			button("repair","Осмотр",x+206,y+201,200,46)
+			button("lamp","Фары   "+("Вкл" if g.lights else "Выкл"),x,y+256,199,46)
+			button("day","Рассвет" if g.world.night else "Ночь",x+206,y+256,200,46)
+			button("lift","Спуститься" if g.mode==5 else "Наверх   /   Магнитный лифт",x,y+311,406,44)
+		"radio":
+			label("Волнение в салоне   %d%%"%roundi(sim.stress),mid,y+85,17,MILK,1,true)
+			label("Пассажир стучит в дверь" if sim.knocking else "Дверь кабины закрыта",mid,y+114,16,HINT,1)
+			button("rear","Посмотреть в дверь",x,y+143,406,58)
+			button("speak","Объявление" if sim.intercom<=0. else "Микрофон   /   %d с"%ceili(sim.intercom),x,y+211,406,58)
+			button("guard","Тревожная кнопка   /   Охрана",x,y+279,406,58,true)
+		"speed":
+			label((pin if pin!="" else "0")+" км/ч",mid,y+88,27,MILK,1,true)
+			label("Максимум   %d км/ч"%Line.MAX_KMH[g.train],mid,y+115,14,HINT,1)
+			for j in 12:
+				var text: String = ["1","2","3","4","5","6","7","8","9","Стереть","0","ОК"][j]
+				button("key"+str(j),text,x+(j%3)*137,y+132+floori(j/3.)*56,131,49,j==11)
+		"options":
+			for j in 5:
+				button(["fx","mute","tts","shake","day"][j],["Графика    /    "+["Авто","Лёгкая","Высокая"][g.quality],"Звук    /    "+("Выкл" if g.sound.muted else "Вкл"),"Голоса    /    "+("Вкл" if g.sound.speech else "Выкл"),"Тряска    /    "+("Мягкая" if g.shake<1 else "Обычная"),"Свет    /    "+("Ночь" if g.world.night else "Закат")][j],x,y+69+j*57,406,48)
+		"help":
+			var instructions := ["Ползунок снизу задаёт скорость.","Нажми «Цель», чтобы ввести число.","«Тормоз» сбрасывает тягу до нуля.","На станции остановись и открой двери.","«Пульт» включает автостоп и осмотр.","«Обзор» меняет камеру и открывает лифт.","При стуке выбери «Связь» для ответа.","При появлении стаи нажми «Гудок»."]
+			for j in instructions.size(): label(instructions[j],x+9,y+84+j*36,16,MILK)
+		"inspect":
+			label("Патруль остановил твой поезд.",mid,y+92,18,MILK,1,true)
+			label("Пропущено станций   %d"%sim.missed,mid,y+128,16,HINT,1)
+			label("Проверочный рейс ограничивает скорость",mid,y+181,16,MILK,1)
+			label("до следующей посадки пассажиров.",mid,y+207,16,MILK,1)
+			button("check","Проверочный рейс",x,y+251,406,58,true)
+			button("fine","Принять штраф   •   250 ₽",x,y+324,406,58)
+		"loss":
+			label("Состав потерял устойчивость в повороте.",mid,y+105,17,MILK,1)
+			label("Остановки   %d     /     Пик   %d км/ч"%[sim.stop_count,roundi(sim.peak)],mid,y+157,16,HINT,1)
+			label("Можно вернуться на последнюю станцию.",mid,y+204,15,MILK,1)
+			button("retry","Вернуться на станцию",x,y+254,406,56,true)
+			button("home","В главное меню",x,y+324,406,56)
+	if g.menu not in ["pause","loss","inspect"]:
+		button("back","Назад" if g.menu in ["options","help"] else "Закрыть",x,y+366,406,45,false,16)
 
 func release():
 	buttons.clear()
-	joy = -1
-	throttle = -1
-	orbit_id = -1
-	gas = 0.
-	brake = 0.
-	axis = Vector2.ZERO
 	down.clear()
-	swipe = false
+	glance = -1
+	throttle = -1
+	if g and g.lift: g.lift.finger = -1
 
-func keyboard():
-	if joy<0:
-		var x := float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A))
-		var y := float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W))
-		axis = Vector2(x,y*.7)
-	if throttle<0:
-		gas = float(Input.is_key_pressed(KEY_UP))
-		brake = float(Input.is_key_pressed(KEY_DOWN))
+func action(id: String):
+	var sim = g.s
+	match id:
+		"start","restart": g.start()
+		"prev","next":
+			g.train = posmod(g.train+(1 if id=="next" else -1),4)
+			g.prepare()
+		"station","select","home","panel","camera","radio": g.change(id)
+		"pause": g.change("pause")
+		"options","help":
+			return_to = g.menu
+			g.change(id)
+		"back":
+			var origin: String = g.menu
+			g.save()
+			if origin in ["options","help"]: g.change(return_to)
+			elif origin in ["station","select"]: g.change("home")
+			else: g.change("play")
+		"clean":
+			g.change("play")
+			g.dim = true
+		"go": g.change("play")
+		"cab","chase","patrol","rear","salon":
+			g.select_mode(["cab","chase","patrol","rear","salon"].find(id))
+		"lift":
+			g.change("play")
+			g.lift.begin(g.mode==5)
+		"cancel": g.lift.cancel()
+		"day":
+			g.world.lighting(not g.world.night)
+			g.save()
+		"fx":
+			g.quality = (g.quality+1)%3
+			g.graphics()
+		"mute": g.sound.mute(not g.sound.muted)
+		"tts":
+			g.sound.speech = not g.sound.speech
+			if not g.sound.speech and not g.sound.voices.is_empty(): DisplayServer.tts_stop()
+		"shake": g.shake = .33 if g.shake==1. else 1.
+		"auto": g.toggle_assist()
+		"lamp": g.lights = not g.lights
+		"horn":
+			if sim.horns<.72: g.sound.play(3,[.96,1.14,1.21,.8][g.train])
+			sim.horn()
+		"door": sim.doors_action()
+		"stop": sim.stop_now()
+		"speed":
+			pin = ""
+			g.change("speed")
+		"repair","speak","guard":
+			if id=="repair": sim.repair()
+			elif id=="speak": sim.announce()
+			else: sim.call_guard()
+			g.change("play")
+		"fine","check":
+			sim.resolve(id=="check")
+			g.select_mode(0)
+			g.save()
+		"retry":
+			sim.reset_after_loss()
+			g.select_mode(0)
+		_:
+			if id.begins_with("st") and id.length()==3:
+				g.from = int(id.right(1))
+				g.change("home")
+			elif id.begins_with("car"):
+				g.train = int(id.right(1))
+				g.change("home")
+			elif id.begins_with("key"):
+				var k := int(id.substr(3))
+				if k==11:
+					sim.target(float(pin) if not pin.is_empty() else 0.)
+					g.change("play")
+				elif k==9: pin = pin.left(maxi(0,pin.length()-1))
+				elif pin.length()<3: pin += str(k+1 if k!=10 else 0)
+	buttons.clear()
+	queue_redraw()
 
 func touch(id: int,p: Vector2,pressed: bool):
+	if g.dim:
+		if pressed: g.dim = false
+		return
 	if not pressed:
-		if id==joy:
-			joy = -1
-			axis = Vector2.ZERO
-		if id==throttle:
-			throttle = -1
-			gas = 0.
-			brake = 0.
-		if orbit_id==id: orbit_id = -1
+		if g.lift.active: g.lift.touch(id,p,false)
+		if throttle==id: throttle = -1
+		if glance==id: glance = -1
 		if down.has(id):
-			var action: String = down[id]
+			var a: String = down[id]
 			down.erase(id)
-			if buttons.has(action) and buttons[action].grow(10).has_point(p): act(action)
+			if buttons.has(a) and buttons[a].grow(9).has_point(p): action(a)
 		return
 	for a in buttons:
 		if buttons[a].has_point(p):
 			down[id] = a
 			return
-	if g.page=="ride":
-		if p.x<w*.45 and joy<0:
-			joy = id
-			home = pad if p.distance_to(pad)<108 else p
-			move(id,p)
-		elif p.x>w*.52 and throttle<0:
-			throttle = id
-			gas_start = p
-			swipe = false
-			move(id,p)
-	elif g.page in ["main","garage"] and p.x>side+387:
-		orbit_id = id
-		previous_x = p.x
+	if g.menu!="play" or g.s.off>0.: return
+	if g.lift.active:
+		g.lift.touch(id,p,true)
+	elif slider.grow(9.).has_point(p) and throttle<0:
+		throttle = id
+		motion(id,p)
+	elif glance<0:
+		glance = id
+		previous = p
 
-func move(id: int,p: Vector2):
-	if id==orbit_id:
-		g.orbit -= (p.x-previous_x)*.012
-		previous_x = p.x
-	elif id==joy:
-		axis = ((p-home)/72.).limit_length()
-		if absf(axis.x)<.11: axis.x = 0.
-		if absf(axis.y)<.085: axis.y = 0.
-	elif id==throttle:
-		var stopping := p.distance_to(stop)<57.
-		gas = 0. if stopping else 1.
-		brake = 1.-gas
-		if gas_start.y-p.y>54. and not swipe and not stopping:
-			swipe = true
-			g.sim.perform(axis.x)
-		if p.y>gas_start.y-19: swipe = false
+func motion(id: int,p: Vector2):
+	if g.menu!="play": return
+	if g.lift.active:
+		g.lift.move(id,p)
+	elif throttle==id:
+		var ratio := clampf((p.x-slider.position.x)/maxf(1.,slider.size.x),0.,1.)
+		g.s.target(ratio*Line.MAX_KMH[g.train])
+	elif glance==id:
+		g.look(p-previous)
+		previous = p
 
 func _input(e):
 	if e is InputEventScreenTouch: touch(e.index,e.position,e.pressed)
-	elif e is InputEventScreenDrag: move(e.index,e.position)
+	elif e is InputEventScreenDrag: motion(e.index,e.position)
 	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.device!=-1: touch(99,e.position,e.pressed)
-	elif e is InputEventMouseMotion and e.device!=-1 and e.button_mask & MOUSE_BUTTON_MASK_LEFT: move(99,e.position)
+	elif e is InputEventMouseMotion and e.device!=-1 and e.button_mask & MOUSE_BUTTON_MASK_LEFT: motion(99,e.position)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode==KEY_ESCAPE:
-			if g.page=="ride": g.pause_game()
-			elif g.page=="pause": act("continue")
-			else: act("back")
-		elif e.keycode==KEY_SPACE and g.page=="ride": g.sim.perform(axis.x)
-		elif e.keycode==KEY_C and g.page=="ride": act("camera")
-		elif e.keycode==KEY_ENTER and g.page=="main": act("start")
-
-func act(a: String):
-	match a:
-		"start","again": g.start()
-		"free","race":
-			g.mode = a=="race"
-			g.save()
-		"pause": g.pause_game()
-		"continue": g.change("ride")
-		"swap":
-			g.mode = false
-			g.start()
-		"reset":
-			g.sim.recover()
-			g.change("ride")
-		"camera":
-			g.view = (g.view+1)%3
-			g.show_ride(0.,true)
-		"settings","help","garage":
-			g.change(a)
-		"back","menu":
-			if g.page=="garage":
-				g.select_bike(int(g.get_val("machine",0)))
-			g.save()
-			g.change("main")
-		"sun":
-			g.park.lighting(not g.park.night)
-			g.save()
-		"sound":
-			g.sound.silence(not g.sound.muted)
-			g.save()
-		"fx":
-			g.fps_mode = (g.fps_mode+1)%3
-			g.quality()
-			g.save()
-		"buy": g.purchase()
-		_:
-			if a.begins_with("bike"): g.select_bike(int(a.right(1)))
-			if a.begins_with("color"):
-				g.paint[g.sim.model] = int(a.right(1))
-				g.mount()
-				g.menu_camera()
-			if a.begins_with("tune"): g.tune(int(a.right(1)))
-	buttons.clear()
-	queue_redraw()
+		if g.menu=="home" and e.keycode==KEY_ENTER: action("start")
+		elif g.menu=="play":
+			match e.keycode:
+				KEY_ESCAPE: action("pause")
+				KEY_H: action("horn")
+				KEY_SPACE: action("stop")
+				KEY_D: action("door")
+				KEY_UP: g.s.target(g.s.desired+10.)
+				KEY_DOWN: g.s.target(g.s.desired-10.)
+				KEY_C: g.select_mode((g.mode+1)%5)
+		elif g.menu=="pause" and e.keycode==KEY_ESCAPE: action("go")

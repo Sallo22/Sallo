@@ -1,5 +1,5 @@
 extends RefCounted
-# Compact vertex-colour batches for static scenery, motorcycle parts and articulated limbs.
+# Compact vertex-colour batches for static scenery, rolling stock and articulated limbs.
 var v := PackedVector3Array()
 var n := PackedVector3Array()
 var c := PackedColorArray()

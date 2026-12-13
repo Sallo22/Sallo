@@ -1,0 +1,411 @@
+extends RefCounted
+const Line = preload("res://line.gd")
+const FACES = ["Марина","Даня","Роман","Лера","Макс","Саша","Антон","Инна","Артём","Ольга","Юра","Женя"]
+const VOICES = {
+ "bend":["Ой! Меня со скамейки скинуло!","Тише на поворотах!","Это поезд или американские горки?","Помогите, у меня чемодан упал!"],
+ "brake":["Осторожнее, пожалуйста!","Кофе на куртке. Отлично…","Я чуть не упал!","Можно хоть предупредить?"],
+ "miss":["Стойте! Мне здесь выходить!","Это была моя станция!","Диспетчеру уже звонят.","Вы куда нас везёте?"],
+ "bird":["Вы это видели?!","Что так грохнуло?","Птицы прямо перед нами!"],
+ "calm":["Спасибо, так намного лучше.","Вот теперь едем спокойно.","Красивый вид сегодня!","Здорово, успеваю на встречу."],
+ "door":["Откройте! Мне надо поговорить!","Машинист, что происходит?","Я требую объяснений!"],
+ "safe":["Все целы?","Сядьте, пожалуйста!","Пригнитесь!"]
+}
+var kind := 0
+var start := 0
+var distance := 0.
+var next_mark := 0.
+var index := 0
+var last_good := 0.
+var kmh := 0.
+var desired := 0.
+var accel := 0.
+var speed := 0.
+var clock := 0.
+var auto_stop := false
+var emergency := false
+var doors := 0.
+var opening := false
+var boarding := 0.
+var closing := -1.
+var stop_count := 0
+var missed := 0
+var cash := 0
+var seats := 0
+var event := ""
+var event_time := 0.
+var speech := ""
+var talker := -1
+var previous_line := ""
+var talk_time := 0.
+var hush := 0.
+var stress := 0.
+var crowd_panic := 0.
+var knocking := false
+var walk := 0.
+var knock_time := 0.
+var guard := 0.
+var intercom := 0.
+var cabin_guest := 0
+var horns := 0.
+var bird_at := 0.
+var flew := false
+var feather := 0.
+var escaped_birds := 0
+var hits := 0
+var next_talk := 0.
+var squeal := 0.
+var wear := 0.
+var bend_risk := 0.
+var lean := 0.
+var shake := 0.
+var off := 0.
+var failed := false
+var patrol := false
+var police_gap := 0.
+var close_time := 0.
+var intercepted := false
+var probation := false
+var revokes := 0
+var peak := 0.
+var quiet_time := 0.
+var brake_was := false
+var urgent_time := 0.
+var line_serial := 0
+var rng := RandomNumberGenerator.new()
+
+func setup(train_id: int,station: int,assist: bool,seed_value:=0):
+	kind = train_id
+	start = station
+	auto_stop = assist
+	if seed_value: rng.seed = seed_value
+	else: rng.randomize()
+	distance = station*Line.GAP
+	last_good = distance
+	next_mark = distance+Line.GAP
+	index = (station+1)%6
+	seats = rng.randi_range(38,63)
+	bird_at = distance+rng.randf_range(430.,755.)
+	next_talk = rng.randf_range(13.,23.)
+	notice("Путь свободен   •   Выбери скорость",3.1)
+
+func notice(msg: String,period:=2.8):
+	event = msg
+	event_time = period
+
+func say(key: String,force:=false):
+	if not force and (talk_time>0. or hush>0.): return
+	var options: Array = VOICES[key]
+	var i := rng.randi_range(0,options.size()-1)
+	if options[i]==previous_line: i = (i+1)%options.size()
+	previous_line = options[i]
+	talker = cabin_guest if key=="door" else rng.randi_range(0,FACES.size()-1)
+	speech = FACES[talker]+"  ·  "+previous_line
+	talk_time = 3.2
+	hush = 4.7
+	line_serial += 1
+
+func left() -> float:
+	return next_mark-distance
+
+func at_stop() -> bool:
+	return absf(distance-roundf(distance/Line.GAP)*Line.GAP)<=35.
+
+func station() -> int:
+	return posmod(roundi(distance/Line.GAP),6)
+
+func can_open() -> bool:
+	return at_stop() and speed<.07 and off==0. and not intercepted
+
+func doors_action():
+	if not can_open():
+		notice("Двери доступны на остановке",1.55)
+		return
+	opening = not opening
+	closing = -1.
+	desired = 0.
+	speed = 0.
+	accel = 0.
+	kmh = 0.
+	emergency = false
+	notice("Посадка пассажиров" if opening else "Двери закрываются",1.65)
+
+func target(value: float):
+	if failed or intercepted or off>0.: return
+	if opening or doors>.01:
+		if boarding>0. and next_mark-distance<=35.:
+			notice("Заверши посадку")
+			return
+		opening = false
+		closing = -1.
+	emergency = false
+	desired = clampf(roundf(value),0.,Line.MAX_KMH[kind])
+
+func stop_now():
+	if speed>11. and not emergency:
+		stress = minf(100.,stress+13.)
+		say("brake")
+		crowd_panic = .6
+	desired = 0.
+	emergency = true
+	notice("Экстренное торможение",1.75)
+
+func call_guard():
+	guard = 8.
+	crowd_panic = 1.
+	stress = maxf(0.,stress-28.)
+	knocking = false
+	knock_time = 0.
+	say("safe",true)
+	notice("Охрана у кабины   •   Проход свободен",2.5)
+
+func announce():
+	if intercom>0.: return
+	intercom = 12.
+	knocking = false
+	knock_time = 0.
+	stress = maxf(0.,stress-23.)
+	notice("Объявление   •   Следующая — "+Line.NAMES[index])
+	say("calm",true)
+
+func horn():
+	horns = 1.28
+	if bird_at-distance<189. and bird_at>distance and not flew:
+		flew = true
+		escaped_birds += 1
+		notice("Стая сменила курс",1.9)
+
+func repair():
+	if not can_open():
+		notice("Ремонт доступен на станции после остановки")
+		return
+	wear = 0.
+	squeal = 0.
+	feather = 0.
+	bend_risk = 0.
+	notice("Состав проверен   •   Повреждения устранены")
+
+func next_station():
+	next_mark += Line.GAP
+	index = (index+1)%6
+	boarding = 0.
+
+func serve():
+	stop_count += 1
+	last_good = next_mark
+	var pay := 90+roundi(45.*clampf(1.-absf(left())/35.,0.,1.))+roundi(40.*(1.-stress/100.))
+	if probation:
+		probation = false
+		pay += 80
+	revokes = 0
+	cash += pay
+	seats = clampi(seats+rng.randi_range(-12,19),24,98)
+	notice("Посадка завершена   +%d ₽"%pay,2.9)
+	stress = maxf(0.,stress-26.)
+	knocking = false
+	wear = maxf(0.,wear-.12)
+	if patrol and speed==0.: police_gap = minf(35.,police_gap)
+	if stress<45.: say("calm")
+	next_station()
+	if auto_stop: closing = 2.4
+
+func skip():
+	missed += 1
+	stress = minf(100.,stress+43.)
+	say("miss",true)
+	if not patrol:
+		patrol = true
+		police_gap = 176.
+		close_time = 0.
+		notice("Станция пропущена   •   Выслан патруль",3.1)
+	else:
+		police_gap = minf(52.,police_gap)
+	if probation: revokes += 1
+	next_station()
+
+func resolve(inspect: bool):
+	if not intercepted: return
+	patrol = false
+	intercepted = false
+	close_time = 0.
+	probation = inspect
+	emergency = false
+	stress = minf(stress,23.)
+	knocking = false
+	if inspect:
+		notice("Проверка   •   Довези людей до следующей станции",4.)
+	else:
+		cash -= 250
+		notice("Штраф 250 ₽   •   Путь свободен")
+
+func reset_after_loss():
+	distance = last_good
+	next_mark = last_good+Line.GAP
+	index = posmod(roundi(next_mark/Line.GAP),6)
+	desired = 0.
+	kmh = 0.
+	speed = 0.
+	accel = 0.
+	off = 0.
+	shake = 0.
+	lean = 0.
+	bend_risk = 0.
+	wear = 0.
+	failed = false
+	opening = false
+	doors = 0.
+	boarding = 0.
+	closing = -1.
+	intercepted = false
+	patrol = false
+	close_time = 0.
+	probation = false
+	knocking = false
+	walk = 0.
+	guard = 0.
+	stress = 9.
+	emergency = false
+	squeal = 0.
+	feather = 0.
+	crowd_panic = 0.
+	bird_at = distance+735.
+	flew = false
+	notice("Новый состав на станции "+Line.NAMES[station()])
+
+func safe_speed(d: float) -> float:
+	var cur := absf(Line.curvature(d))
+	if cur<.00005: return Line.MAX_KMH[kind]
+	return minf(Line.MAX_KMH[kind],3.6*sqrt(6.6*Line.GRIP[kind]*(1.-.34*wear)/cur))
+
+func approach() -> float:
+	var limit: float = Line.MAX_KMH[kind]
+	for j in 17:
+		var ahead := float(j*15)
+		var v := safe_speed(distance+ahead)
+		limit = minf(limit,sqrt(v*v+2.*Line.BRAKE[kind]*.72*ahead*12.96))
+	return limit
+
+func weather(dt: float):
+	var d := bird_at-distance
+	if d<167. and d>0. and horns>0. and not flew:
+		flew = true
+		escaped_birds += 1
+	if d<9. and not flew:
+		flew = true
+		if speed>14.:
+			hits += 1
+			feather = 2.6
+			crowd_panic = 1.
+			stress = minf(100.,stress+17.)
+			wear = minf(1.,wear+.13)
+			say("bird",true)
+			notice("Удар по стеклу   •   Нужен осмотр")
+	if d< -52.:
+		bird_at = distance+rng.randf_range(1880.,3150.)
+		if Line.segment(bird_at)==4 or (Line.segment(bird_at)==3 and fposmod(bird_at,Line.GAP)>665.): bird_at += 1120.
+		flew = false
+	feather = maxf(0.,feather-dt)
+	horns = maxf(0.,horns-dt)
+
+func passengers(dt: float):
+	hush -= dt
+	talk_time -= dt
+	guard = maxf(0.,guard-dt)
+	intercom = maxf(0.,intercom-dt)
+	crowd_panic = maxf(0.,crowd_panic-dt*.42)
+	if bend_risk>.16:
+		stress += dt*6.
+		if hush<=0.: say("bend")
+	elif not patrol and absf(accel)<1.9 and not knocking: stress -= dt*.54
+	stress = clampf(stress,0.,100.)
+	if stress>36. and not knocking and intercom==0. and guard==0.:
+		cabin_guest = rng.randi_range(0,11)
+		knocking = true
+		knock_time = 0.
+	walk = move_toward(walk,1. if knocking else 0.,dt*.39)
+	if knocking and walk>=1.:
+		if knock_time==0.:
+			say("door",true)
+			notice("Стук в дверь   •   Открой связь")
+		knock_time += dt
+		if knock_time>12.:
+			knocking = false
+			guard = 6.
+			cash -= 45
+			stress = 24.
+			notice("Жалоба диспетчеру   −45 ₽",3.)
+	if clock>=next_talk:
+		if stress<30. and speed>3.: say("calm")
+		next_talk = clock+rng.randf_range(23.,44.)
+
+func step(dt: float):
+	if failed or intercepted: return
+	clock += dt
+	event_time -= dt
+	if off>0.:
+		off += dt
+		speed = move_toward(speed,0.,dt*42.)
+		distance += speed*dt
+		kmh = speed*3.6
+		shake = .067*maxf(0.,1.-off/1.94)
+		if off>=2.1:
+			failed = true
+			speed = 0.
+		return
+	doors = move_toward(doors,1. if opening else 0.,dt*.92)
+	if opening and doors>=.998 and absf(left())<=35.:
+		boarding += dt
+		if boarding>=2.75: serve()
+	elif not opening: boarding = 0.
+	if closing>=0.:
+		closing -= dt
+		if closing<0.: opening = false
+	var requested := desired/3.6
+	var limit: float = Line.BRAKE[kind]
+	if probation: requested = minf(requested,24.)
+	var locked := patrol and close_time>=2.4
+	if locked: requested = 0.
+	if auto_stop and not emergency:
+		requested = minf(requested,minf(approach()*.246,sqrt(2.*limit*.74*maxf(0.,left()-4.))))
+		if left()<6.8 and absf(left())<=35.:
+			requested = 0.
+			if speed<.07 and not opening: doors_action()
+	if doors>.001 or opening: requested = 0.
+	if emergency or locked: limit *= 1.78
+	var change := clampf((requested-speed)*2.8,-limit,Line.POWER[kind])
+	accel = move_toward(accel,change,dt*(9.3 if emergency or locked else 3.7))
+	var old_speed := speed
+	speed = clampf(speed+accel*dt,0.,Line.MAX_KMH[kind]/3.6)
+	if (old_speed-requested)*(speed-requested)<=0. or absf(speed-requested)<.024:
+		speed = requested
+		accel = 0.
+	if speed<.05 and requested==0.: speed = 0.
+	kmh = speed*3.6
+	peak = maxf(peak,kmh)
+	distance += speed*dt/sqrt(1.+pow(Line.slope(distance),2))
+	if left()< -35.: skip()
+	if patrol:
+		police_gap = maxf(0.,police_gap-dt*clampf(15.-speed*.085,8.,15.))
+		if police_gap<.1: close_time += dt
+		if close_time>=2.4 and speed<=.05:
+			intercepted = true
+			desired = 0.
+			return
+	var bend := Line.curvature(distance)
+	var force := speed*speed*absf(bend)
+	var ratio: float = force/(6.6*Line.GRIP[kind]*(1.-wear*.34))
+	if ratio>1.:
+		bend_risk += dt*(.086+.285*minf(4.,ratio-1.))
+		wear = minf(1.,wear+dt*.031)
+		squeal = minf(1.,squeal+dt*1.6)
+	else:
+		bend_risk = maxf(0.,bend_risk-dt*.124)
+		squeal = maxf(0.,squeal-dt*1.7)
+	lean = lerpf(lean,clampf(bend*speed*speed*.009,-.15,.15),dt*4.)
+	shake = .002+.019*pow(kmh/185.,1.56)+bend_risk*.042+wear*.011+feather*.009
+	if bend_risk>=1.:
+		off = .001
+		crowd_panic = 1.
+		say("safe",true)
+		return
+	weather(dt)
+	passengers(dt)
