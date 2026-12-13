@@ -65,7 +65,7 @@ func launch_screen():
 		control.hide()
 	page("СОСНЫ    ━━━    ОЗЁРНАЯ")
 	var title := Label.new()
-	title.text = "ЛИНИЯ 01"
+	title.text = "VEYRILOQ"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size",48)
 	title.add_theme_color_override("font_color",Color("64efca"))
@@ -79,7 +79,7 @@ func launch_screen():
 	start.add_theme_stylebox_override("normal",style("13786e"))
 	button("Сразу в поединок Pulse",quick_start,menu)
 	var version := Label.new()
-	version.text = "Версия 0.2.0    •    30 секунд на заезд"
+	version.text = "Версия 0.2.1    •    30 секунд на заезд"
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu.add_child(version)
 	menu.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -314,7 +314,7 @@ func buy(key: String,cost: int):
 	market()
 
 func map_page():
-	page("ЛИНИЯ 01\n\nСосны   ━━━━━   Озёрная\n  0 м                            600 м\n\nПобеды   %d   /   %d\nРекорд   %d очков" % [stat("wins"),stat("runs"),stat("best")])
+	page("VEYRILOQ\n\nСосны   ━━━━━   Озёрная\n  0 м                            600 м\n\nПобеды   %d   /   %d\nРекорд   %d очков" % [stat("wins"),stat("runs"),stat("best")])
 	button("Назад",back,menu)
 
 func _unhandled_input(event):
