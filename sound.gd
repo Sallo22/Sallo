@@ -27,6 +27,8 @@ func waveform(noise: bool) -> AudioStreamWAV:
 
 func _ready():
 	add_child(motor)
+	add_child(background)
+	add_child(chime)
 	add_child(click)
 	motor.stream = waveform(true)
 	click.stream = waveform(false)
@@ -40,3 +42,46 @@ func update(speed: float):
 func note(pitch: float):
 	click.pitch_scale = pitch
 	if DisplayServer.get_name()!="headless": click.play()
+
+var background := AudioStreamPlayer.new()
+var chime := AudioStreamPlayer.new()
+var bell_time := 0.0
+
+func ambience(mode: int,outside: bool):
+	if DisplayServer.get_name()=="headless": return
+	if background.stream==null:
+		background.stream = weather_sound()
+		background.volume_db = -34
+		background.play()
+		chime.stream = click.stream
+		chime.volume_db = -17
+	background.volume_db = (-10.0 if mode==2 else -26.0)-(0.0 if outside else 8.0)
+	background.pitch_scale = 1.0 if mode==2 else 0.39
+	bell_time -= get_process_delta_time()
+	if bell_time<0 and outside and mode==0:
+		chime.pitch_scale = [1.5,2.0,2.25].pick_random()
+		chime.play()
+		bell_time = randf_range(3.0,8.0)
+
+func weather_sound() -> AudioStreamWAV:
+	var wave := AudioStreamWAV.new()
+	wave.mix_rate = 22050
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	var bytes := PackedByteArray()
+	bytes.resize(88200*2)
+	var gust := 0.0
+	var drop := 0.0
+	var pitch := 0.0
+	for i in 88200:
+		var noise := randf_range(-1,1)
+		gust = lerpf(gust,noise,0.11)
+		if randf()<0.0016:
+			pitch = randf_range(0.25,1.08)
+			drop = randf_range(0.04,0.2)
+		drop *= 0.976
+		var value := noise*0.07+gust*0.5+drop*sin(i*pitch)
+		bytes.encode_s16(i*2,int(value*32766))
+	wave.data = bytes
+	wave.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wave.loop_end = 88200
+	return wave

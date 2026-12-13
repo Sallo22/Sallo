@@ -46,6 +46,12 @@ var sky_mode := 0
 var contact := -1
 var page_name := ""
 var seated_side := 1
+var drone := false
+var drone_offset := Vector3.ZERO
+var drone_velocity := Vector3.ZERO
+var previous_view := Vector2.ZERO
+var spring := Vector2.ZERO
+var spring_speed := Vector2.ZERO
 var challenge := false
 var challenge_count := 0
 var found := {}
@@ -216,7 +222,7 @@ func start():
 	greeting = false
 	screen.hide()
 	layout()
-	toast("Слева ходьба, справа обзор. Двери у красной полосы.",5)
+	toast("Слева ходьба    •    Справа обзор",5)
 
 func express():
 	start()
@@ -226,6 +232,9 @@ func express():
 
 func open_phone():
 	if greeting or busy: return
+	if drone:
+		land()
+		return
 	if screen.visible:
 		screen.hide()
 		return
@@ -235,6 +244,7 @@ func home():
 	clear_page("Мой маршрут")
 	caption("%d ₽     •     %d подписчиков" % [stat("cash"),stat("fans")])
 	button("Фотоальбом    /    %d из 4"%collected(),album,menu)
+	button("Камера-дрон",launch_drone,menu)
 	button("Карта и расписание",route_map,menu)
 	button("Сообщения",messages,menu)
 	button("Погода и свет",settings,menu)
@@ -275,7 +285,7 @@ func route_map():
 
 func messages():
 	clear_page("Лера    /    фотограф")
-	caption("Я успела снять один объект\nза перегон. Сможешь снять два?\n\nСосны — Речная\nБашня справа, парус слева.\nРечная — Озёрная\nВетряки справа, маяк слева.\n\nНа обратном пути стороны\nуказаны по ходу движения к озеру.",14)
+	caption("Я успела снять один объект\nза перегон. Сможешь снять два?\n\nСосны — Речная\nБашня справа, парус слева.\nРечная — Озёрная\nВетряки справа, маяк слева.\n\nСтороны указаны по ходу\nдвижения к озеру.",14)
 	if not driving: button("Принять вызов   •   80 ₽",accept,menu,true)
 	button("Назад",home,menu)
 
@@ -283,6 +293,34 @@ func accept():
 	challenge = true
 	screen.hide()
 	toast("Сними оба ориентира за один перегон")
+
+func launch_drone():
+	screen.hide()
+	previous_view = Vector2(yaw,pitch)
+	drone = true
+	drone_offset = Vector3(-12,10,19)
+	drone_velocity = Vector3.ZERO
+	yaw = -0.5
+	pitch = -0.34
+	toast("Слева полёт    •    Справа обзор",2.5)
+
+func land():
+	drone = false
+	yaw = previous_view.x
+	pitch = previous_view.y
+	stick_vector = Vector2.ZERO
+	mobile_move = -1
+	mobile_look = -1
+
+func fly(dt: float):
+	var move := Vector3(stick_vector.x,0,stick_vector.y).rotated(Vector3.UP,yaw)
+	drone_velocity = drone_velocity.lerp(move*12,1-exp(-3.4*dt))
+	drone_offset += drone_velocity*dt
+	drone_offset.x = clampf(drone_offset.x,-13,13)
+	drone_offset.z = clampf(drone_offset.z,-35,35)
+	drone_offset.y = lerpf(drone_offset.y,10.5+sin(t*1.7)*0.12,dt*1.6)
+	eye.position = drone_offset+Vector3(0,0,train_z)
+	eye.rotation = Vector3(pitch,yaw,-drone_velocity.dot(eye.basis.x)*0.007)
 
 func hide_ui():
 	screen.hide()
@@ -320,7 +358,7 @@ func view_photo(i: int):
 	photo.show()
 
 func close_photo(event):
-	if event is InputEventScreenTouch or event is InputEventMouseButton: photo.hide()
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and not event.pressed: photo.hide()
 
 func sight() -> int:
 	for i in 4:
@@ -383,7 +421,7 @@ func _unhandled_input(event):
 				mobile_move = -1
 				stick_vector = Vector2.ZERO
 			if event.index==mobile_look: mobile_look = -1
-		elif not sitting and event.position.x<get_viewport().get_visible_rect().size.x*0.4:
+		elif (not sitting or drone) and event.position.x<get_viewport().get_visible_rect().size.x*0.4:
 			mobile_move = event.index
 			drag_anchor = event.position
 		else: mobile_look = event.index
@@ -410,7 +448,7 @@ func sit():
 	sitting = true
 	seated_side = -1 if sin(yaw)>0 else 1
 	if absf(sin(yaw))<0.15: seated_side = 1
-	offset = Vector3(seated_side*1.17,1.24,-3.69)
+	offset = Vector3(seated_side*1.27,1.37,-3.65)
 	yaw = -seated_side*PI/2
 	pitch = 0
 	stick_vector = Vector2.ZERO
@@ -432,6 +470,9 @@ func depart():
 	toast("Следующая станция   •   "+Route.NAMES[station+direction])
 
 func interact():
+	if drone:
+		land()
+		return
 	if screen.visible: return
 	if platform:
 		if by_door(): board()
@@ -445,12 +486,15 @@ func interact():
 	else: sit()
 
 func secondary():
+	if drone:
+		hide_ui()
+		return
 	if screen.visible: return
 	if platform:
 		if contact>=0:
 			toast(["Лера   •   За мостом виден белый парус.","Илья   •   У окна вечером лучше всего.","Миша   •   Загляни в сообщения!"][contact%3])
 		else: route_map()
-	elif not driving and (station!=0 or stat("rides")>0):
+	elif not driving:
 		platform = true
 		sitting = false
 		offset = Vector3(3.4,1.63,0.2)
@@ -460,7 +504,7 @@ func secondary():
 		velocity = Vector3.ZERO
 	elif sitting:
 		seated_side *= -1
-		offset.x = seated_side*1.17
+		offset.x = seated_side*1.27
 		yaw = -seated_side*PI/2
 		pitch = 0
 	else: sit()
@@ -469,7 +513,7 @@ func by_door() -> bool:
 	return offset.x<4.2 and absf(offset.z)<1.9
 
 func move_player(dt: float):
-	if sitting: return
+	if sitting or drone: return
 	var axes := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	axes = (axes+stick_vector).limit_length()
 	var wish := Vector3(axes.x,0,axes.y).rotated(Vector3.UP,yaw)
@@ -491,6 +535,7 @@ func travel(dt: float):
 	speed = Route.LENGTH/(DURATION-1.6)*30*u*u*(1-u)*(1-u)
 	train_z = -Route.LENGTH*(station+direction*curve)
 	if elapsed<DURATION: return
+	if drone: land()
 	station += direction
 	if station==2 or station==0: direction *= -1
 	driving = false
@@ -508,16 +553,23 @@ func render_frame(dt: float):
 	world.tick(t,dt,train_z,not driving)
 	var v := speed/25.0
 	var bob := sin(distance_walked*8.6)*velocity.length()*0.009
-	var sway := sin(t*2.7)*v*0.024
-	var bump := sin(train_z*0.49)*v*0.009
+	var target := Vector2(sin(train_z*0.14)*0.028,0.008*sin(train_z*0.49))*v
+	var step := minf(0.033,dt)
+	spring_speed += ((target-spring)*134-spring_speed*15)*step
+	spring += spring_speed*step
+	var sway := spring.x
+	var bump := spring.y
 	if greeting:
-		eye.position = Vector3(5.6,1.55,36.4)
-		eye.rotation = Vector3(0.025,0.69+sin(t*0.14)*0.07,0)
+		eye.position = Vector3(5.2,1.55,41.0)
+		eye.rotation = Vector3(0.025,0.76+sin(t*0.14)*0.055,0)
+	elif drone:
+		fly(dt)
 	else:
 		eye.position = offset+Vector3(sway,bob+bump,train_z)
 		eye.rotation = Vector3(pitch,yaw,-sway*0.29)
-	eye.fov = lerpf(eye.fov,57 if sitting else 69,minf(dt*4,1))
+	eye.fov = lerpf(eye.fov,57 if sitting and not drone else 69,minf(dt*4,1))
 	audio.update(v)
+	audio.ambience(sky_mode,platform or drone)
 	if screen.visible: return
 	phone.show()
 	shot.show()
@@ -525,9 +577,14 @@ func render_frame(dt: float):
 	alt.show()
 	hud.show()
 	knob.position = Vector2(30,30)+stick_vector*29
-	stick.visible = not sitting
+	stick.visible = not sitting or drone
+	phone.text = "Вернуться" if drone else "Телефон"
 	contact = -1
-	if platform:
+	if drone:
+		hud.text = "ДРОН   /   %d км/ч" % roundi(speed*3.6)
+		act.text = "К пассажиру"
+		alt.text = "Без интерфейса"
+	elif platform:
 		for i in world.pedestrians.size():
 			var person: Node3D = world.pedestrians[i][0]
 			if person.position.distance_to(eye.position-Vector3.UP*1.6)<1.75: contact = i
@@ -547,11 +604,14 @@ func render_frame(dt: float):
 	else:
 		hud.text = "М3    /    "+Route.NAMES[station]
 		act.text = "Ехать  →  "+Route.NAMES[station+direction]
-		alt.text = "На платформу" if station!=0 or stat("rides")>0 else ("Сменить сторону" if sitting else "Сесть у окна")
+		alt.text = "На платформу"
 	note.visible = t<until
 
 func _process(dt: float):
-	if not greeting and screen.visible: return
+	if busy: return
+	if not greeting and screen.visible:
+		audio.update(0.0)
+		return
 	t += dt
 	if not greeting:
 		move_player(dt)

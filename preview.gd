@@ -20,6 +20,13 @@ func capture():
 	await frame("salon")
 	game.sit()
 	game.depart()
-	game.elapsed = 23.2
+	game.elapsed = 20.25
+	game.until = 0
 	await frame("window")
+	game.take_photo()
+	await process_frame
+	await process_frame
+	assert(FileAccess.file_exists("user://photo4.jpg"))
+	game.launch_drone()
+	await frame("drone")
 	quit()

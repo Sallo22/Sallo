@@ -22,6 +22,8 @@ var sun := DirectionalLight3D.new()
 var sky_mat := ShaderMaterial.new()
 
 
+var glass := ShaderMaterial.new()
+var lights := []
 var clouds := NoiseTexture2D.new()
 var ground := NoiseTexture2D.new()
 
@@ -62,8 +64,16 @@ func mesh_for(tint: String, kind: int) -> Mesh:
 	elif tint in ["99928b","757674","898378","627442",TIMBER,"475464"]:
 		mat.albedo_texture = ground
 		mat.uv1_triplanar = true
-		mat.uv1_scale = Vector3(0.7,0.7,0.7)
-	mesh.material = mat
+		mat.uv1_world_triplanar = true
+		mat.uv1_scale = Vector3(0.25,0.25,0.25)
+	if kind==1 and tint in ["405b36","688345","8c9747","476840","708444"]:
+		var leaf := ShaderMaterial.new()
+		leaf.shader = preload("res://leaves.gdshader")
+		leaf.set_shader_parameter("tint",Color(tint))
+		leaf.set_shader_parameter("noise_tex",clouds)
+		mesh.material = leaf
+	else:
+		mesh.material = mat
 	meshes[key] = mesh
 	return mesh
 
@@ -115,6 +125,8 @@ func setup():
 		tex.height = 256
 	ground.color_ramp = Gradient.new()
 	ground.color_ramp.colors = PackedColorArray([Color("aeaaa6"),Color.WHITE])
+	glass.shader = preload("res://pane.gdshader")
+	glass.set_shader_parameter("noise_tex",ground)
 	sky_mat.shader = preload("res://evening.gdshader")
 	sky_mat.set_shader_parameter("clouds",clouds)
 	var backdrop := WorldEnvironment.new()
@@ -128,7 +140,7 @@ func setup():
 	environment.fog_enabled = true
 	environment.fog_sky_affect = 0.06
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.1
+	environment.tonemap_exposure = 0.94
 	backdrop.environment = environment
 	add_child(backdrop)
 	sun.rotation_degrees = Vector3(-17,-150,0)
@@ -145,14 +157,25 @@ func setup():
 	car()
 	merge(train)
 
+func lighting(parent: Node3D, pos: Vector3):
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("ffe6bf")
+	lamp.position = pos
+	lamp.omni_range = 5.2
+	lamp.omni_attenuation = 0.94
+	parent.add_child(lamp)
+	lights.append(lamp)
+
 func weather(mode: int):
+	glass.set_shader_parameter("wetness",1.0 if mode==2 else 0.0)
+	for lamp in lights: lamp.light_energy = [0.36,2.4,1.05][mode]
 	sky_mat.set_shader_parameter("zenith",Color(["457eba","121d42","78889b"][mode]))
 	sky_mat.set_shader_parameter("rim",Color(["ffd2a1","604670","c9d6d8"][mode]))
 	sky_mat.set_shader_parameter("daylight",[1.0,0.02,0.14][mode])
-	sun.light_energy = [1.68,0.23,0.42][mode]
-	sun.light_color = Color(["ffcc92","acc8ff","d3e1ff"][mode])
-	environment.ambient_light_energy = [0.65,0.22,0.57][mode]
-	environment.fog_density = [0.0045,0.009,0.014][mode]
+	sun.light_energy = [1.04,0.13,0.32][mode]
+	sun.light_color = Color(["ffce98","acc8ff","d3e1ff"][mode])
+	environment.ambient_light_energy = [0.49,0.18,0.54][mode]
+	environment.fog_density = [0.0032,0.007,0.012][mode]
 	environment.fog_light_color = Color(["ffd6b8","34385e","b6c1cc"][mode])
 
 func tree(x: float,z: float):
@@ -200,7 +223,10 @@ func landscape(k: int):
 			for j in 90:
 				piece(Vector3(side*rng.randf_range(8,78),-1.932,z+rng.randf_range(-72,72)),Vector3(0.12,0.02,rng.randf_range(0.3,3.8)),"a3bdc1")
 		else:
-			for j in 27: tree(side*rng.randf_range(15,35),z+rng.randf_range(-72,72))
+			for j in 34:
+				var pz := z+rng.randf_range(-72,72)
+				if absf(pz+170)>13 and absf(pz+918)>16:
+					tree(side*rng.randf_range(15,35),pz)
 		if k in [-1,0,1,4,5,6]:
 			for j in 4: house(side*rng.randf_range(42,72),z+j*33-54)
 		else:
@@ -253,6 +279,7 @@ func platform(id: int):
 	for j in 36: piece(Vector3(2.45+j*0.25,4.65,z-4),Vector3(0.21,0.1,39),TIMBER)
 	for j in range(-3,3):
 		var pos := Vector3(8.7,0,z+7*j)
+		lighting(self,pos+Vector3(-3.65,4.12,0))
 		piece(pos+Vector3.UP*2.35,Vector3(0.27,4.7,0.32),INK)
 		piece(pos+Vector3(-1.3,3.8,0),Vector3(3.2,0.18,0.18),INK,0,Vector3(0,0,-0.46))
 		piece(pos+Vector3(-2,4.5,0),Vector3(9,0.15,0.28),STEEL)
@@ -314,11 +341,14 @@ func person(parent: Node3D,i: int) -> Node3D:
 	mobile(root,Vector3(0,1.724,-0.023),Vector3(0.31,0.22,0.33),hair,1)
 	for s in [-1,1]: mobile(root,Vector3(0.055*s,1.63,0.149),Vector3(0.028,0.018,0.02),INK,1)
 	if i%2==0:
-		mobile(root,Vector3(0,1.22,-0.2),Vector3(0.411,0.5,0.23),"3e4047",1)
+		mobile(root,Vector3(0,1.2,-0.2),Vector3(0.359,0.455,0.19),"37394a")
+		mobile(root,Vector3(0,1.12,-0.308),Vector3(0.32,0.19,0.06),"536077")
+		for side in [-1,1]: mobile(root,Vector3(side*0.155,1.37,0),Vector3(0.039,0.23,0.38),"333d4b")
 		mobile(root,Vector3(0,1.75,0.09),Vector3(0.31,0.048,0.35),jacket,1)
 	return root
 
 func car():
+	for j in [-7,0,7]: lighting(train,Vector3(0,2.65,j))
 	for coach in range(-1,2):
 		var z := coach*22.4
 		piece(Vector3(0,-0.215,z),Vector3(3.35,0.43,22),INK)
@@ -351,6 +381,14 @@ func car():
 				for edge in [0.41,0.51,0.61,0.71]:
 					piece(p+Vector3.UP*edge,Vector3(0.166,0.022,1.998),"abb1ae")
 				if coach==0:
+					var window := MeshInstance3D.new()
+					var plane := QuadMesh.new()
+					plane.size = Vector2(1.68,1.21)
+					plane.material = glass
+					window.mesh = plane
+					window.rotation.y = PI/2
+					window.position = p+Vector3(0,1.66,-0.1)
+					train.add_child(window)
 					var seat := Vector3(s*0.977,0,i*1.84)
 					piece(seat+Vector3.UP*0.26,Vector3(0.63,0.52,0.28),STEEL)
 					for offset in [-0.258,0.258]:
@@ -399,4 +437,4 @@ func tick(t: float, dt: float, z: float, open: bool):
 		var swing := sin(phase*4.4)
 		human.position = Vector3(data[2],absf(swing)*0.043,data[1]+absf(phase-56)-28)
 		human.rotation.y = lerp_angle(human.rotation.y,PI if phase<56 else 0.0,minf(dt*8,1))
-		for j in 4: human.get_child(j).rotation.x = swing*[0.43,-0.43,-0.33,0.33][j]
+		for j in 4: human.get_child(j).rotation.x = swing*[0.34,-0.34,-0.33,0.33][j]
