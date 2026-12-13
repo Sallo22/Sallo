@@ -22,6 +22,7 @@ func capture():
 	game.pitch = 0.032
 	await frame("station")
 	game.t = 5.18
+	game.crowd.next_talk = 99
 	game.offset = Vector3(19.2,1.63,3.98)
 	game.yaw = PI/2
 	await frame("gate")
@@ -40,6 +41,8 @@ func capture():
 	game.patrol.state = 0
 	game.patrol.incident = false
 	game.crowd.subtitle_end = 0
+	game.t += 2.0
+	game.crowd.punch_time = -1
 	game.offset = Vector3(20.8,1.63,2.45)
 	game.yaw = 1.18
 	await frame("patrol")
@@ -54,15 +57,16 @@ func capture():
 	await frame("driver")
 	game.console.get_remote()
 	await frame("cabin")
+	game.crowd.subtitle_end = 0
 	game.console.stats()
 	await frame("stats")
 	game.screen.hide()
 	game.console.exit_cab()
 	game.console.set_operator(false)
-	game.choose_train(1)
+	game.choose_train(4)
 	game.launch_drone()
-	game.drone_offset = Vector3(-4.3,1.56,43.58)
-	game.yaw = -0.48
+	game.drone_offset = Vector3(-4.78,1.56,42.85)
+	game.yaw = -0.568
 	game.pitch = 0.02
 	await frame("express")
 	game.land()
@@ -82,4 +86,7 @@ func capture():
 	await process_frame
 	await process_frame
 	assert(FileAccess.file_exists("user://photo4.jpg"))
+	game.queue_free()
+	await process_frame
+	await process_frame
 	quit()

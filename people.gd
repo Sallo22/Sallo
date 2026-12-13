@@ -142,6 +142,18 @@ func body_mesh(f: Form):
 	else:
 		f.oval(Vector3(0,0.493,-0.108),Vector3(0.153,0.089,0.094),coat)
 
+	if not role and variant%4==0:
+		var scarf: String = ["ca885b","e7c89a","af4840","608b98"][variant/4]
+		f.shape(Vector3.ZERO,[[0.506,0.101,0.111],[0.529,0.136,0.124],[0.557,0.132,0.116],[0.568,0.145,0.122],[0.598,0.081,0.075]],scarf,Vector3(0,0,0.087),18)
+		f.oval(Vector3(-0.066,0.409,0.155),Vector3(0.055,0.155,0.018),scarf,Vector3(-0.271,0,-0.117))
+	elif not role and variant%4==1:
+		f.shape(Vector3.ZERO,[[0.17,0.186,0.154],[0.20,0.189,0.159],[0.21,0.194,0.157]],IVORY)
+		f.shape(Vector3.ZERO,[[0.214,0.196,0.159],[0.23,0.199,0.162]],"273440")
+	elif not role and variant%4==2:
+		f.oval(Vector3(0.032,0.315,0.154),Vector3(0.027,0.328,0.015),"222b38",Vector3(0,0,-0.566))
+		f.shape(Vector3(-0.065,0.18,0.168),[[-0.081,0.085,0.049],[-0.062,0.14,0.06],[0.063,0.14,0.055],[0.086,0.112,0.041]],"27333b",Vector3(0,0,-0.219),14,0.47)
+		f.oval(Vector3(-0.063,0.209,0.225),Vector3(0.062,0.007,0.006),IVORY,Vector3(0,0,-0.219))
+
 const STEEL_COLOR = "96938d"
 func face_mesh(f: Form):
 	f.shape(Vector3.ZERO,[[0.012,0.025,0.027,0.04],[0.026,0.057,0.069,0.025],[0.065,0.079,0.088,0.011],[0.115,0.091,0.104],[0.16,0.09,0.11,-0.002],[0.202,0.089,0.11,-0.007],[0.24,0.069,0.088,-0.008],[0.256,0.036,0.059],[0.26,0.005,0.01]],skin,Vector3.ZERO,18)
@@ -164,7 +176,17 @@ func face_mesh(f: Form):
 	if role==1 or (role==0 and variant%3==0):
 		f.oval(Vector3(0,0.112,-0.09),Vector3(0.091,0.163,0.071),hair)
 		for s in [-1,1]: f.oval(Vector3(s*0.088,0.117,-0.023),Vector3(0.022,0.105,0.06),hair)
-	if role in [1,2,3,5] or (role==0 and variant%3==1):
+	if not role and variant in [3,5,8,13]:
+		f.oval(Vector3(0,0.144,0.114),Vector3(0.025,0.0025,0.003),BLACK)
+		for s in [-1,1]:
+			var x: float = s*0.04
+			for i in 12:
+				var angle := TAU*i/12.0
+				f.oval(Vector3(x+0.029*cos(angle),0.139+0.021*sin(angle),0.113),Vector3(0.002,0.009,0.002),BLACK,Vector3(0,0,angle),6)
+			f.oval(Vector3(s*0.081,0.145,0.052),Vector3(0.003,0.003,0.066),BLACK,Vector3(0,-0.217*s,0))
+	if not role and variant in [0,5,9]:
+		f.shape(Vector3.ZERO,[[0.153,0.101,0.131],[0.169,0.112,0.133],[0.203,0.114,0.132],[0.209,0.107,0.123],[0.265,0.105,0.104],[0.306,0.076,0.072],[0.32,0.008,0.007]],"363b4b" if variant!=9 else "ae613d", Vector3.ZERO,18)
+	elif role in [1,2,3,5] or (role==0 and variant%3==1):
 		var fabric := coat if role!=3 else "13213a"
 		f.shape(Vector3.ZERO,[[0.184,0.106,0.123],[0.22,0.109,0.126],[0.265,0.126,0.135],[0.291,0.101,0.109],[0.301,0.002,0.002]],fabric)
 		f.oval(Vector3(0,0.193,0.104),Vector3(0.099,0.013,0.078),BLACK,Vector3(0.13,0,0))

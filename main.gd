@@ -53,7 +53,6 @@ var silent := false
 var busy := false
 var until := 0.0
 var sky_mode := 0
-var contact := -1
 var page_name := ""
 var seated_side := 1
 var drone := false
@@ -756,7 +755,6 @@ func render_frame(dt: float):
 	deck.mobile_box.visible = deck.live
 	act.position = get_viewport().get_visible_rect().size-Vector2(255,91)
 	phone.text = "Вернуться" if drone else "Телефон"
-	contact = -1
 	if deck.live:
 		hud.text = "Полюс М    •    %d км/ч"%roundi(speed*3.6)
 		phone.text = "В салон"
@@ -770,9 +768,6 @@ func render_frame(dt: float):
 		act.text = "К пассажиру"
 		alt.text = "Без интерфейса"
 	elif platform:
-		for i in world.pedestrians.size():
-			var person: Node3D = world.pedestrians[i][0]
-			if person.position.distance_to(eye.position-Vector3.UP*1.6)<1.75: contact = i
 		hud.text = "%s   •   %d ₽   /   %s"%[Route.NAMES[station],stat("cash"),patrol.status()]
 		if patrol.shift_near(): act.text = "Проверить табло"
 		elif patrol.near_desk(): act.text = "Касса"
@@ -795,7 +790,7 @@ func render_frame(dt: float):
 	console.step(dt)
 	crowd.frame(dt)
 	hit_button.visible = crowd.active and not sitting and not console.operator
-	speak.visible = crowd.active and is_instance_valid(crowd.target) and not console.operator and not sitting
+	speak.visible = crowd.active and is_instance_valid(crowd.target) and not console.operator and not sitting and not console.in_cab
 	if crowd.hearts<100 and not deck.live: hud.text += "    •    HP %d"%crowd.hearts
 
 func _process(dt: float):
@@ -803,10 +798,11 @@ func _process(dt: float):
 	if not greeting and screen.visible:
 		if console.dashboard and page_name=="В пути":
 			if driving:
+				t += dt
 				travel(dt)
-				world.tick(t,dt,train_z,not driving)
 				if not driving: screen.hide()
-				console.step(dt)
+				if screen.visible: console.step(dt)
+				render_frame(dt)
 			console.refresh()
 			return
 		audio.update(0.0)

@@ -51,7 +51,7 @@ func setup(session):
 		voice_ids = DisplayServer.tts_get_voices_for_language("ru")
 	for s in [-1,1]:
 		var form := Form.new()
-		form.shape(Vector3.ZERO,[[-0.48,0.084,0.093],[-0.26,0.091,0.086],[-0.12,0.084,0.078],[-0.08,0.073,0.074],[-0.05,0.078,0.073],[-0.025,0.055,0.056]],"233044",Vector3.ZERO,18)
+		form.shape(Vector3.ZERO,[[-0.91,0.113,0.111],[-0.48,0.084,0.093],[-0.26,0.091,0.086],[-0.12,0.084,0.078],[-0.08,0.073,0.074],[-0.05,0.078,0.073],[-0.025,0.055,0.056]],"233044",Vector3.ZERO,18)
 		form.shape(Vector3.ZERO,[[-0.076,0.078,0.076],[-0.055,0.079,0.079]],"debe87")
 		form.shape(Vector3.ZERO,[[-0.049,0.054,0.052],[0.023,0.057,0.052],[0.089,0.071,0.058],[0.126,0.066,0.044],[0.139,0.012,0.018]],"bf8565")
 		for knuckle in 4:
@@ -85,6 +85,33 @@ func blocked(a: Vector3,b: Vector3) -> bool:
 	for wall in [11.15,26.0]:
 		if (a.x-wall)*(b.x-wall)<0 and absf(a.z-game.train_z-4)>2.38: return true
 	return false
+
+func separate_walkers():
+	# Animation is sampled in the local space of each carriage or building.
+	# Resolve close pairs on the floor plane before choosing a conversation partner.
+	var occupied := [game.eye.global_position]
+	for npc in nearby:
+		if npc.role!=0 or npc.seated or npc.wave>0 or npc.response>0 or npc.fallen>0:
+			occupied.append(npc.global_position)
+	for npc in nearby:
+		if npc.role!=0 or npc.seated or npc.wave>0 or npc.response>0 or npc.fallen>0: continue
+		var point: Vector3 = npc.global_position
+		var floor_point := Vector2(point.x,point.z)
+		for j in occupied.size():
+			var other: Vector3 = occupied[j]
+			var delta := floor_point-Vector2(other.x,other.z)
+			var radius := 0.81 if j==0 else 0.565
+			if delta.length_squared()>=radius*radius: continue
+			if delta.length_squared()<0.00001: delta = Vector2.RIGHT
+			if not game.platform:
+				var side := 1.0 if delta.y>=0 else -1.0
+				floor_point.y = other.z+side*sqrt(maxf(0,radius*radius-delta.x*delta.x))
+			else:
+				floor_point += delta.normalized()*(radius-delta.length())
+		point.x = floor_point.x
+		point.z = floor_point.y
+		npc.global_position = point
+		occupied.append(point)
 
 func scan():
 	target = null
@@ -121,7 +148,7 @@ func talk():
 		game.patrol.cashier()
 		return
 	if p.role==5:
-		game.console.get_remote()
+		say(p,"Здесь можно взять управление. Садись справа.",true)
 		return
 	if p.role==1 and game.patrol.state==1:
 		game.patrol.dialogue()
@@ -235,6 +262,7 @@ func frame(dt: float):
 		return
 	refresh_people()
 	for npc in nearby: npc.react(dt,game)
+	separate_walkers()
 	scan()
 	motion(dt)
 	var width: float = game.get_viewport().get_visible_rect().size.x
@@ -254,10 +282,10 @@ func frame(dt: float):
 		if target.health<100: mark.text += "   •   "+str(maxi(0,target.health))
 		mark.size = Vector2(260,30)
 		mark.position = Vector2(width*0.5-130,109)
-	mark.visible = is_instance_valid(target) and not game.sitting
+	mark.visible = is_instance_valid(target) and not game.sitting and game.t>=subtitle_end and not game.note.visible
 	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.size = Vector2(width-352,50)
-	words.position = Vector2(176,game.get_viewport().get_visible_rect().size.y-214)
+	words.size = Vector2(width-444,50)
+	words.position = Vector2(222,105 if game.note.visible else 62)
 	words.visible = game.t<subtitle_end
 	if hurt>0: game.eye.rotation.z += sin(hurt*15)*0.075
 	if hearts==0: game.eye.position.y -= 0.63

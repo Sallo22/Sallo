@@ -146,6 +146,14 @@ func animate(t: float,dt: float,visitor: Vector3,opened: bool):
 		var phase := fposmod(t*(1.13+(i%3)*0.32)+(i/3)*6.12+i%3,31.0)
 		var x := 10.77+absf(phase-15.5)
 		var lane: float = [2.42,5.58,0.84][i%3]
+		# Two streams follow opposite sides of a lane before splitting into the hall.
+		var spacing := smoothstep(0.7,1.52,absf(x-GATE))
+		lane += (1.0 if phase>15.5 else -1.0)*(0.238+0.12*spacing)
+		if i%3==1:
+			lane += 1.14*smoothstep(14.03,15.37,x)*(1.0-smoothstep(21.3,25.22,x))
+		elif i%3==2:
+			lane -= 1.04*smoothstep(14.38,16.3,x)*(1.0-smoothstep(20.3,24.38,x))
+		if x>23.44: lane = lerpf(lane,LANE+(lane-LANE)*0.55,smoothstep(23.44,25.78,x))
 		if x<12.5 and i%3==2: lane += 1.68*(12.5-x)/1.77
 		npc.position = Vector3(x,0,lane)
 		if npc.wave<=0 and npc.response<=0 and npc.fallen<=0:
@@ -155,7 +163,7 @@ func animate(t: float,dt: float,visitor: Vector3,opened: bool):
 		if npc.wave>0 or npc.fallen>0 or npc.response>0:
 			npc.pose(dt,0)
 			continue
-		npc.pose(dt,1.9 if hurried else 1.06)
+		npc.pose(dt,2.4 if npc.fright>0 else (1.9 if hurried else 1.06))
 		if jump>0:
 			npc.position.y += jump*1.13
 			npc.legs[0].rotation.x = -jump*1.4

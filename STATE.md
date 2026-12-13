@@ -4,3 +4,5 @@ Godot 4.4.1 release, iOS 16+, arm64, com.sallo22.veyriloq. The build number is t
 The route uses local negative Z for outbound travel. At an endpoint the train rotates by π and the camera and boarding side follow the new direction. Train IDs 0–5 are stable save keys. ID 2 has the fictional magnetic deck. Cars use centers −22.4, 0, 22.4 m. Passenger coordinates are local to the train. Station coordinates are local to each terminal. The dynamic set includes 38 people at a station, 28 passengers in three cars and one driver.
 
 The renderer test launches the same main scene as the export. Gameplay can also be exercised headless. No external models or network services required. iOS speech uses installed Russian voices when available.
+
+Hand-input, station transfer, direction change and return checks passed on Godot 4.7.2 headless. Gameplay preview uses Godot 4.4.1 on Linux. Signing and a hardware iPhone run are still required. Version 0.5 build 20 SHA-256 was 6475cb4ccce6454129c4ba4923e08622d99d760a3c2b4be2f1376fb3fe42c717 before the pedestrian separation and subtitle adjustments.

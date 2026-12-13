@@ -153,7 +153,7 @@ func step(dt: float):
 		game.roof.hide()
 		game.route_button.hide()
 		game.act.text = "Взять пульт" if not remote else ("Автопилот" if operator else "Вести поезд")
-		game.alt.text = "Машинист"
+		game.alt.text = "Спросить"
 		game.alt.show()
 	if operator and not game.deck.live and not game.drone and not game.platform:
 		var remain: float = absf(game.train_z+(game.station+game.direction)*game.Route.LENGTH)
