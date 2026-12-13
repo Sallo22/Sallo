@@ -31,6 +31,8 @@ var response := 0.0
 var fallen := 0.0
 var chat_left := 0.0
 var stagger := Vector3.ZERO
+var anchor := Vector3.ZERO
+var pinned := false
 var bruise: MeshInstance3D
 var jaw: MeshInstance3D
 var looking := false
@@ -228,6 +230,15 @@ func react(dt: float,game):
 	elif not stagger.is_zero_approx():
 		stagger = stagger.move_toward(Vector3.ZERO,dt*2.4)
 	if role==0 and not seated:
+		if fallen>0 or response>0 or wave>0:
+			if not pinned:
+				pinned = true
+				anchor = position + stagger
+				anchor.y = 0.01
+			stagger = anchor-position
+		elif pinned:
+			pinned = false
+			stagger = anchor-position
 		position += stagger
 		if game.platform:
 			var here: float = game.train_z if get_parent()==game.world else 0.0
@@ -235,4 +246,4 @@ func react(dt: float,game):
 			var center: float = here if bound>10 else 4.0
 			position.z = clampf(position.z,center-bound,center+bound)
 		else:
-			position.z = clampf(position.z,-9.6,9.6)
+			position.z = clampf(position.z,-29.3,31.0)

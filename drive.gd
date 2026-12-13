@@ -54,8 +54,8 @@ func toggle():
 	if game.sitting: game.stand()
 	memory = game.offset
 	saved_angles = Vector2(game.yaw,game.pitch)
-	game.offset = Vector3(0.35,1.58,-30.32)
-	game.yaw = 0.27
+	game.offset = Vector3(0.35*game.direction,1.69,-30.32*game.direction)
+	game.yaw = 0.27+(PI if game.direction<0 else 0.0)
 	game.pitch = -0.11
 	game.velocity = Vector3.ZERO
 	in_cab = true
@@ -74,9 +74,9 @@ func get_remote():
 	if not remote:
 		remote = true
 		game.crowd.say(game.world.driver,"Бери пульт. Линия свободна.",true)
-		game.yaw = 0.04
-		game.pitch = -0.18
-		game.offset = Vector3(0.39,1.58,-31.32)
+		game.yaw = 0.04+(PI if game.direction<0 else 0.0)
+		game.pitch = -0.134
+		game.offset = Vector3(0.39*game.direction,1.945,-31.04*game.direction)
 		game.world.remote_prop.visible = false
 	set_operator(true)
 
@@ -111,7 +111,7 @@ func faster():
 	throttle = mini(throttle+20,limit())
 
 func limit() -> int:
-	return [110,220,158][game.train_type]
+	return [110,220,158,92,190,126][game.train_type]
 
 func stop():
 	throttle = 0

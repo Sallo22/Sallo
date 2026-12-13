@@ -71,7 +71,7 @@ func _ready():
 	add_child(eye)
 	world.setup()
 	patrol.setup(self)
-	choose_train(clampi(stat("kind"),0,2))
+	choose_train(clampi(stat("kind"),0,Fleet.NAMES.size()-1))
 	eye.far = 370
 	eye.near = 0.045
 	eye.fov = 70
@@ -271,10 +271,9 @@ func choose_train(kind: int):
 func show_trains():
 	if driving or deck.live or drone: return
 	clear_page("Выбор состава")
-	caption("Следующая   •   "+Route.NAMES[station+direction],15)
-	for i in 3:
-		button(Fleet.NAMES[i]+"     /     %d с"%Fleet.SECONDS[i],pick.bind(i),menu,i==train_type)
-	caption("Пригород и Стрела   •   салон\nПолюс М   •   салон и магнитная крыша",14)
+	for i in Fleet.NAMES.size():
+		var label: String = Fleet.NAMES[i]+"   /   "+Fleet.CATEGORY[i]+"   /   %d с"%Fleet.SECONDS[i]
+		button(label,pick.bind(i),menu,i==train_type)
 	button("Назад",back_from_fleet,menu)
 
 func pick(kind: int):
@@ -314,6 +313,7 @@ func roof_action():
 		toast("Возврат в салон")
 		return
 	if train_type!=2 or platform or drone: return
+	if console.operator: console.set_operator(false)
 	if not driving and not patrol.paid and patrol.state==patrol.Phase.CALM:
 		patrol.gate()
 		return
@@ -625,14 +625,7 @@ func secondary():
 		return
 	if deck.live: return
 	if platform:
-		if contact>=0:
-			var human = world.pedestrians[contact][0]
-			human.wave = 1.6
-			var d: Vector3 = eye.position-human.position
-			human.rotation.y = atan2(d.x,d.z)
-			if patrol.state!=0: toast("Пассажир   •   Там вас ищут!")
-			else: toast(["Лера   •   Билеты продают в зале.","Илья   •   Стрела идёт быстрее всех.","Миша   •   Сегодня ходит Полюс М."][contact%3])
-		elif offset.x>12: route_map()
+		if offset.x>12: route_map()
 		else: show_trains()
 	elif not driving:
 		console.operator = false
@@ -672,7 +665,7 @@ func move_player(dt: float):
 			return
 	else:
 		next.x = clampf(next.x,-0.27,0.27)
-		next.z = clampf(next.z,-29.95,32.53)
+		next.z = direction*clampf(next.z*direction,-29.95,32.53)
 	var old := offset
 	offset = next
 	if platform: patrol.position_changed(old)
@@ -713,8 +706,9 @@ func arrive():
 
 func render_frame(dt: float):
 	world.lifting = deck.live and deck.lift<0.92
-	world.local_z = offset.z
-	world.cab_view = console.in_cab or (not platform and not drone and not deck.live and offset.z< -25.0)
+	world.facing = direction
+	world.local_z = offset.z*direction
+	world.cab_view = console.in_cab or (not platform and not drone and not deck.live and offset.z*direction< -25.0)
 	world.lane_speed = speed
 	world.remote_open = console.doors_open
 	world.tick(t,dt,train_z,not driving or (console.doors_open and train_type==2))
@@ -786,7 +780,7 @@ func render_frame(dt: float):
 		elif offset.x>14.6: act.text = "К платформе" if patrol.paid else "Билеты"
 		elif offset.x>8.2: act.text = "К платформе"
 		else: act.text = "Войти в вагон" if by_door() else "К дверям   %d м"%ceili(Vector2(offset.x-2,offset.z).length())
-		alt.text = "Поговорить" if contact>=0 else ("Маршрут" if offset.x>12 else "Выбрать поезд")
+		alt.text = "Маршрут" if offset.x>12 else "Выбрать поезд"
 		rain.emitting = sky_mode==2 and offset.x>27.5
 	elif driving:
 		hud.text = "→  %s    •    %d км/ч    •    %d с"%[Route.NAMES[station+direction],roundi(speed*3.6),ceili(duration-elapsed)]

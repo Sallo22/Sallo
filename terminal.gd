@@ -148,9 +148,13 @@ func animate(t: float,dt: float,visitor: Vector3,opened: bool):
 		var lane: float = [2.42,5.58,0.84][i%3]
 		if x<12.5 and i%3==2: lane += 1.68*(12.5-x)/1.77
 		npc.position = Vector3(x,0,lane)
-		npc.rotation.y = lerp_angle(npc.rotation.y,PI/2 if phase>15.5 else -PI/2,minf(1,dt*7))
+		if npc.wave<=0 and npc.response<=0 and npc.fallen<=0:
+			npc.rotation.y = lerp_angle(npc.rotation.y,PI/2 if phase>15.5 else -PI/2,minf(1,dt*7))
 		var hurried: bool = i%5==1
 		var jump := maxf(0.0,1.0-pow((x-GATE)/1.4,2.0)) if hurried else 0.0
+		if npc.wave>0 or npc.fallen>0 or npc.response>0:
+			npc.pose(dt,0)
+			continue
 		npc.pose(dt,1.9 if hurried else 1.06)
 		if jump>0:
 			npc.position.y += jump*1.13

@@ -1,10 +1,11 @@
 extends RefCounted
 const Form = preload("res://surface.gd")
-const NAMES = ["Пригород","Стрела","Полюс М"]
-const SECONDS = [62.0,41.0,49.0]
-const HULL = ["d9dbd8","dbe6f2","2d4254"]
-const PAINT = ["c52f30","144fa3","12bba5"]
-const SEATS = ["364b65","2d6788","296760"]
+const NAMES = ["Пригород","Стрела","Полюс М","Янтарь","Линия 7","Нева"]
+const CATEGORY = ["электричка","экспресс","крыша","ретро","скоростной","городской"]
+const SECONDS = [62.0,36.0,49.0,73.0,39.0,57.0]
+const HULL = ["d9dbd8","dbe6f2","2d4254","285045","f2e9df","345284"]
+const PAINT = ["c52f30","144fa3","12bba5","e1b45c","c22137","c9d6d3"]
+const SEATS = ["364b65","2d6788","296760","8e593d","833445","345389"]
 
 static func attach(parent: Node3D,shape: Form,location: Vector3,angles: Vector3):
 	var skin := MeshInstance3D.new()
@@ -15,17 +16,25 @@ static func attach(parent: Node3D,shape: Form,location: Vector3,angles: Vector3)
 	skin.rotation = angles
 
 static func cab(w,kind: int):
-	var length: float = [1.16,6.35,2.4][kind]
-	var curve: float = [0.39,0.68,0.52][kind]
+	var length: float = [1.16,6.35,2.4,0.78,4.79,1.52][kind]
+	var curve: float = [0.39,0.68,0.52,0.32,0.73,0.47][kind]
 	var nose := Form.new()
-	var tint: String = HULL[kind] if kind==1 else PAINT[kind]
+	var tint: String = HULL[kind] if kind in [1,3,4,5] else PAINT[kind]
 	# Lathed longitudinal sections allow the aerodynamic cab to taper smoothly.
 	nose.shape(Vector3.ZERO,[[-0.22,1.66,1.77],[0,1.66,1.77],[length*0.26,1.62,1.71,0.045],[length*0.62,1.44,1.24,0.34],[length*0.92,1.18,0.78,0.66],[length,0.86,0.58,0.68],[length*1.022,0.02,0.02,0.55]],tint,Vector3.ZERO,32,curve)
 	nose.shape(Vector3.ZERO,[[0.03,1.59,0.6,-0.864],[0.2*length,1.6,0.718,-0.866],[0.51*length,1.56,0.595,-0.77],[0.78*length,1.38,0.42,-0.57],[0.866*length,1.21,0.17,-0.4],[0.87*length,0.04,0.02,-0.4]],"122636",Vector3.ZERO,34,0.54)
 	nose.shape(Vector3.ZERO,[[0.01,1.54,0.46,1.34],[length*0.6,1.47,0.346,1.31],[length*0.99,1.08,0.25,1.16],[length*1.02,0.25,0.1,1.15]],"24313c",Vector3.ZERO,24,0.45)
 	for s in [-1,1]:
 		var place := Vector3(0,1.37,s*33.4)
-		if kind==1:
+		var parent: Node3D = w.node(w.train,Vector3.ZERO)
+		if s<0: parent.add_to_group("forward_shell")
+		if kind==3:
+			w.piece(place+Vector3(0,1.52,s*0.16),Vector3(0.61,0.54,0.52),"12262d",1)
+			w.piece(place+Vector3(0,1.52,s*0.352),Vector3(0.34,0.34,0.21),w.LIGHT,1)
+			for j in 5: w.piece(place+Vector3(0,-0.71-j*0.093,s*length),Vector3(1.48-j*0.05,0.039,0.163),"142d32")
+		if kind==5:
+			w.piece(place+Vector3(0,0.57,s*length*0.86),Vector3(0.088,1.08,0.18),PAINT[kind])
+		if kind in [1,4]:
 			for side in [-1,1]:
 				for i in 15:
 					var f := i/15.0
@@ -33,14 +42,15 @@ static func cab(w,kind: int):
 					w.piece(place+Vector3(side_x,-0.57-0.13*f,s*f*length),Vector3(0.087,0.18,0.49),PAINT[kind],0,Vector3(0,-s*side*0.17*f,0))
 		attach(w.train,nose,place,Vector3(PI/2,0 if s==1 else PI,0))
 		for edge in [-1,1]:
-			var lamp := place+Vector3(edge*(0.77 if kind==1 else 0.986),-0.432,s*length*0.981)
+			var lamp := place+Vector3(edge*(0.77 if kind in [1,4] else 0.986),-0.432,s*length*0.981)
 			w.piece(lamp,Vector3(0.644,0.337,0.24),"202630",1)
-			if kind==0:
+			if kind in [0,3]:
 				for side in [-1,1]: w.piece(lamp+Vector3(side*0.115,0,s*0.115),Vector3(0.144,0.148,0.077),w.LIGHT,1)
 			else:
 				w.piece(lamp+Vector3(0,0,s*0.12),Vector3(0.476,0.073,0.082),w.LIGHT,1,Vector3(0,0,edge*0.23))
 		w.piece(place+Vector3(0,-1.15,s*length),Vector3(1.05,0.25,0.38),"182632")
-		if s==1: w.label(w.train,NAMES[kind].to_upper(),place+Vector3(0,-0.46,s*length*1.05),0.0,0.136)
+		w.merge(parent)
+		w.label(parent,NAMES[kind].to_upper(),place+Vector3(0,-0.39,s*(length*1.04+0.035)),0.0 if s==1 else PI,0.149)
 
 static func wire_gear(w):
 	# A fixed decorative silhouette, with no collision or interaction targets.

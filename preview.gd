@@ -5,7 +5,8 @@ func _initialize():
 
 func frame(title: String):
 	game.until = 0
-	for i in 5: await process_frame
+	print("Render ", title)
+	for i in 2: await process_frame
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
 	if img.save_jpg(OS.get_environment("RUNNER_TEMP")+"/"+title+".jpg",0.92)!=OK:
@@ -20,6 +21,10 @@ func capture():
 	game.offset = Vector3(22.6,1.63,3.8)
 	game.pitch = 0.032
 	await frame("station")
+	game.t = 5.18
+	game.offset = Vector3(19.2,1.63,3.98)
+	game.yaw = PI/2
+	await frame("gate")
 	game.offset = Vector3(17.7,1.63,5.08)
 	game.yaw = 1.65
 	game.pitch = -0.15
@@ -30,6 +35,7 @@ func capture():
 	game.crowd.talk()
 	await frame("speech")
 	game.crowd.punch()
+	game.crowd.punch_time = 0.125
 	await frame("motion")
 	game.patrol.state = 0
 	game.patrol.incident = false
@@ -42,16 +48,20 @@ func capture():
 	game.yaw = 1.09
 	await frame("platform")
 	game.board()
+	game.t = 9.0
 	await frame("salon")
 	game.console.toggle()
 	await frame("driver")
 	game.console.get_remote()
 	await frame("cabin")
+	game.console.stats()
+	await frame("stats")
+	game.screen.hide()
 	game.console.exit_cab()
 	game.console.set_operator(false)
 	game.choose_train(1)
 	game.launch_drone()
-	game.drone_offset = Vector3(-5.3,1.56,44.88)
+	game.drone_offset = Vector3(-4.3,1.56,43.58)
 	game.yaw = -0.48
 	game.pitch = 0.02
 	await frame("express")

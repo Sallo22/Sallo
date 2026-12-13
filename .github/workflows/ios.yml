@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Render gameplay
         run: |
           cd "$RUNNER_TEMP"
@@ -16,7 +16,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           engine="$RUNNER_TEMP/Godot_v4.4.1-stable_linux.x86_64"
           "$engine" --headless --import
-          timeout 160 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1152x540 --fixed-fps 30 --script res://preview.gd
+          timeout 365 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1152x540 --fixed-fps 30 --script res://preview.gd
           test -s "$RUNNER_TEMP/station.jpg"
       - uses: actions/upload-artifact@v4
         with:
@@ -26,7 +26,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Godot 4.4.1
         run: |
           cd "$RUNNER_TEMP"
@@ -66,7 +66,7 @@ jobs:
     needs: [ios, frames]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true

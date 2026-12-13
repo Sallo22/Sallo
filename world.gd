@@ -12,6 +12,7 @@ var remote_prop: Node3D
 var local_z := 0.0
 var remote_open := false
 var cab_view := false
+var facing := 1
 var lane_speed := 0.0
 var station_scene := true
 var express: Node3D
@@ -196,6 +197,7 @@ func set_train(kind: int):
 	doors.clear()
 	overhead.visible = kind!=2
 	car()
+	merge(train)
 	Fleet.cab(self,kind)
 	Fleet.cockpit(self)
 	for mid in [-11.2,11.2]: Fleet.bridge(self,mid)
@@ -431,6 +433,10 @@ func car():
 				piece(p+Vector3(0,1.64,0.82),Vector3(0.16,1.29,0.36),INK)
 				piece(p+Vector3(0,1.64,-0.93),Vector3(0.16,1.29,0.14),INK)
 				piece(p+Vector3(0,2.03,-0.08),Vector3(0.1,0.03,1.56),STEEL)
+				if model==4:
+					piece(p+Vector3.UP*2.675,Vector3(0.163,0.24,2.0),Fleet.PAINT[model])
+				if model==3 or model==5:
+					piece(p+Vector3.UP*0.876,Vector3(0.176,0.068,2.0),Fleet.PAINT[model])
 				for edge in [0.41,0.51,0.61,0.71]:
 					piece(p+Vector3.UP*edge,Vector3(0.166,0.022,1.998),"abb1ae")
 				if coach!=-1 or i>=-4:
@@ -442,13 +448,16 @@ func car():
 					window.rotation.y = PI/2
 					window.position = p+Vector3(0,1.66,-0.1)
 					train.add_child(window)
-					var seat := Vector3(s*0.977,0,i*1.84)
+					var seat := Vector3(s*0.977,0,z+i*1.84)
 					piece(seat+Vector3.UP*0.26,Vector3(0.63,0.52,0.28),STEEL)
 					for offset in [-0.258,0.258]:
 						var base := seat+Vector3(offset,0,0)
 						piece(base+Vector3.UP*0.51,Vector3(0.497,0.156,0.56),Fleet.SEATS[model])
 						piece(base+Vector3(0,0.96,0.26*signi(i)),Vector3(0.493,0.92,0.135),Fleet.SEATS[model],0,Vector3(0.09*signi(i),0,0))
-						piece(base+Vector3(0,1.35,0.29*signi(i)),Vector3(0.44,0.19,0.17),"668599")
+						piece(base+Vector3(0,1.35,0.29*signi(i)),Vector3(0.46,0.245,0.214),"668599" if model in [0,2,5] else "c5b493",1)
+						piece(base+Vector3(0,0.557,0),Vector3(0.509,0.133,0.586),Fleet.SEATS[model],1)
+						for edge in [-1,1]:
+							piece(base+Vector3(edge*0.192,0.988,signi(i)*0.20),Vector3(0.105,0.837,0.129),Fleet.SEATS[model],1,Vector3(0.09*signi(i),0,0))
 					piece(seat+Vector3(-s*0.53,0.738,0),Vector3(0.068,0.08,0.58),STEEL)
 			for j in [-8,8]:
 				piece(Vector3(x*0.79,-0.48,z+j),Vector3(0.31,0.66,3.7),"252930")
@@ -481,8 +490,9 @@ func car():
 
 func tick(t: float, dt: float, z: float, open: bool):
 	train.position.z = z
+	train.rotation.y = PI if facing<0 else 0.0
 	for d in doors:
-		var desired: float = d[2]+d[1]*(1.53 if open and d[3]>0 else 0.5)
+		var desired: float = d[2]+d[1]*(1.53 if open and d[3]==facing else 0.5)
 		d[0].position.z = move_toward(d[0].position.z,desired,dt*1.55)
 	for rotor in blades: rotor.rotation.x = t*0.48
 	for data in pedestrians:
@@ -492,6 +502,6 @@ func tick(t: float, dt: float, z: float, open: bool):
 		var phase: float = fposmod(t*data[3]+data[4],112)
 		var swing := sin(phase*4.4)
 		human.position = Vector3(data[2],0.004-absf(swing)*0.02,data[1]+absf(phase-56)-28)
-		if human.wave<=0: human.rotation.y = lerp_angle(human.rotation.y,PI if phase<56 else 0.0,minf(dt*8,1))
+		if human.wave<=0 and human.response<=0 and human.fallen<=0: human.rotation.y = lerp_angle(human.rotation.y,PI if phase<56 else 0.0,minf(dt*8,1))
 		if human.fallen>0 or human.wave>0: human.pose(dt,0)
 		else: human.pose(dt,data[3])

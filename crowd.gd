@@ -47,7 +47,7 @@ func setup(session):
 		item.add_theme_constant_override("outline_size",6)
 		item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		item.hide()
-	if DisplayServer.get_name()!="headless":
+	if OS.has_feature("ios") and DisplayServer.get_name()!="headless":
 		voice_ids = DisplayServer.tts_get_voices_for_language("ru")
 	for s in [-1,1]:
 		var form := Form.new()
@@ -241,9 +241,13 @@ func frame(dt: float):
 	if game.t>next_talk:
 		if is_instance_valid(target):
 			say(target,LINES[target.role].pick_random())
-		elif not nearby.is_empty():
-			var person: Person = nearby.pick_random()
-			if person.global_position.distance_to(game.eye.global_position)<7.5: say(person,LINES[person.role].pick_random())
+		else:
+			var audible := []
+			for p in nearby:
+				if p.fallen<=0 and p.global_position.distance_to(game.eye.global_position)<6.5: audible.append(p)
+			if not audible.is_empty():
+				var person: Person = audible.pick_random()
+				say(person,LINES[person.role].pick_random())
 		next_talk = game.t+randf_range(5.5,8.0)
 	if is_instance_valid(target):
 		mark.text = Person.ROLES[target.role] if target.role>0 else NAMES[target.variant]
@@ -251,8 +255,9 @@ func frame(dt: float):
 		mark.size = Vector2(260,30)
 		mark.position = Vector2(width*0.5-130,109)
 	mark.visible = is_instance_valid(target) and not game.sitting
-	words.size = Vector2(width-410,45)
-	words.position = Vector2(205,game.get_viewport().get_visible_rect().size.y-70)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.size = Vector2(width-352,50)
+	words.position = Vector2(176,game.get_viewport().get_visible_rect().size.y-214)
 	words.visible = game.t<subtitle_end
 	if hurt>0: game.eye.rotation.z += sin(hurt*15)*0.075
 	if hearts==0: game.eye.position.y -= 0.63

@@ -1,0 +1,6 @@
+# Veyriloq 0.5
+Godot 4.4.1 release, iOS 16+, arm64, com.sallo22.veyriloq. The build number is the GitHub Actions run. IPA has no development or distribution signature.
+
+The route uses local negative Z for outbound travel. At an endpoint the train rotates by π and the camera and boarding side follow the new direction. Train IDs 0–5 are stable save keys. ID 2 has the fictional magnetic deck. Cars use centers −22.4, 0, 22.4 m. Passenger coordinates are local to the train. Station coordinates are local to each terminal. The dynamic set includes 38 people at a station, 28 passengers in three cars and one driver.
+
+The renderer test launches the same main scene as the export. Gameplay can also be exercised headless. No external models or network services required. iOS speech uses installed Russian voices when available.
