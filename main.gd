@@ -24,25 +24,20 @@ var record := 0
 var best := 0.
 var run_paid := 0
 var yaw_cam := 0.
-var pos_cam := Vector3.ZERO
 var orbit := 0.
 var delta_bank := 0.
 var playtime := 0.
 var first := true
 var tip := ""
 var tip_time := 0.
-var last_input := 0.
 var time := 0.
 var new_best := false
 var ghost_frames := []
 var trace := []
 var ghost: Bike
 var ghost_time := 0.
-var last_speed := 0.
 var frames_slow := 0.
-var smooth := 0.
 var low := false
-var paused_app := false
 
 func _ready():
 	store.load(SETTINGS)
@@ -117,7 +112,6 @@ func quality():
 	vp.msaa_3d = Viewport.MSAA_2X if fps_mode==2 else Viewport.MSAA_DISABLED
 	park.sun.shadow_enabled = not low
 	frames_slow = 0.
-	smooth = 0.
 
 func mount():
 	if is_instance_valid(rig):
@@ -133,6 +127,9 @@ func change(next: String):
 	tip_time = 0.
 	page = next
 	if page in ["main","garage","help","settings"]:
+		sim.clear_pose()
+		sim.steer = 0.
+		park.gate.hide()
 		if is_instance_valid(ghost): ghost.hide()
 		menu_camera()
 	if page=="ride":
@@ -176,6 +173,7 @@ func tune(i: int):
 	say("Улучшение установлено")
 
 func start():
+	orbit = 0.
 	if not owns[sim.model]: return
 	sim.reset(mode)
 	trace.clear()
@@ -253,10 +251,11 @@ func show_ride(dt: float,snap:=false):
 	if view==1:
 		cam.fov = 78.+vel*6.
 		cam.position = rig.body.to_global(Vector3(0,1.571,.174))
-		cam.rotation = Vector3(-.246+clampf(sim.pitch*.43+sim.angle_base*.73,-.34,.53)+shake,sim.yaw+sim.spin,sim.lean*.42)
+		cam.rotation = Vector3(-.321+clampf(sim.pitch*.465+sim.angle_base*.73,-.34,.53)+shake,sim.yaw+sim.spin,sim.lean*.42)
 	else:
 		var chase := view==0
-		var goal := aim-forward*(3.92+vel*.76)+Vector3.UP*(1.97+vel*.4) if chase else aim-forward*1.62+side*4.44+Vector3.UP*1.38
+		var pull := smoothstep(.1,.98,sim.pitch)
+		var goal := aim-forward*(3.92+vel*.76)+side*1.25*pull+Vector3.UP*(1.97+vel*.4) if chase else aim-forward*1.62+side*4.44+Vector3.UP*1.38
 		var distance := goal-aim
 		var scale_cam := 1.
 		for i in [0,2]:

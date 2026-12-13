@@ -13,16 +13,16 @@ float noise2(vec2 uv) {
 void sky(){
 	vec3 dir=normalize(EYEDIR);
 	float h=max(0.,dir.y);
-	vec3 sun=normalize(vec3(-.57,.304,-.94));
+	vec3 sun=normalize(vec3(-.46,.246,-.94));
 	float q=max(0.,dot(dir,sun));
-	vec3 lower=mix(vec3(1.,.754,.543),vec3(.173,.21,.405),night);
+	vec3 lower=mix(vec3(.984,.624,.413),vec3(.173,.21,.405),night);
 	vec3 upper=mix(vec3(.228,.494,.679),vec3(.016,.039,.127),night);
 	vec3 col=mix(lower,upper,1.-exp(-h*4.4));
 	vec2 uv=dir.xz/(h+.082)*vec2(1.43,4.2);
 	float cloud=noise2(uv)*.58+noise2(uv*2.35)*.27+noise2(uv*4.91)*.15;
 	col=mix(col,mix(vec3(1.,.848,.706),vec3(.28,.225,.412),night),smoothstep(.48,.81,cloud)*.68*smoothstep(.04,.25,h));
-	col+=vec3(.56,.325,.125)*pow(q,7.)*(1.-night);
-	col+=vec3(.82,.6,.35)*pow(q,142.)*(1.-night);
+	col+=vec3(.39,.207,.086)*pow(q,7.)*(1.-night);
+	col+=vec3(.61,.30,.15)*pow(q,142.)*(1.-night);
 	col=mix(col,vec3(2.,1.81,1.52),smoothstep(.99934,.99947,q)*(1.-night));
 	col+=night*vec3(.73)*step(.9993,grain(floor(dir.xz/(h+.11)*600.)))*smoothstep(.0,.32,h);
 	COLOR=col;

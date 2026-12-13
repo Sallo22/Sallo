@@ -57,6 +57,10 @@ func capture():
 	await frame("jump")
 	g.pause_game()
 	await frame("pause")
+	g.wallet = 280
+	g.hud.act("garage")
+	g.hud.act("bike1")
+	g.hud.act("buy")
 	g.park.lighting(true)
 	g.view = 1
 	g.start()
@@ -65,6 +69,9 @@ func capture():
 	g.hud.act("camera")
 	advance(19,Vector2(0,.65))
 	await frame("volt")
+	g.sound.silence(true)
+	for a in g.sound.get_children(): a.stop()
+	await process_frame
 	g.queue_free()
 	await process_frame
 	await process_frame

@@ -52,7 +52,6 @@ var altitude := 0.
 var angle_base := 0.
 var travel := 0.
 var marks := 0
-var free_mode := true
 var last_gate := 0.
 
 func reset(race: bool):
@@ -83,6 +82,7 @@ func clear_pose():
 	air_time = 0.
 	trick = 0.
 	trick_done = false
+	trick_next = 0
 	spin = 0.
 	omega = 0.
 	pitch = 0.

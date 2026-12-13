@@ -16,9 +16,70 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           engine="$RUNNER_TEMP/Godot_v4.4.1-stable_linux.x86_64"
           "$engine" --headless --import
-          timeout 408 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1256x580 --fixed-fps 30 --script res://preview.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/test" timeout 80 "$engine" --headless --fixed-fps 30 --script res://tests/driving.gd 2>&1 | tee "$RUNNER_TEMP/driving.log"
+          grep '^PASS' "$RUNNER_TEMP/driving.log"
+          if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/driving.log"; then exit 1; fi
+          set -o pipefail
+          timeout 408 xvfb-run -a "$engine" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1256x580 --fixed-fps 30 --script res://preview.gd 2>&1 | tee "$RUNNER_TEMP/preview.log"
+          if grep -E 'SCRIPT ERROR|SHADER ERROR|^ERROR:' "$RUNNER_TEMP/preview.log"; then exit 1; fi
+          test -s "$RUNNER_TEMP/volt.jpg"
           test -s "$RUNNER_TEMP/start.jpg"
       - uses: actions/upload-artifact@v4
         with:
           name: scenes
           path: ${{ runner.temp }}/*.jpg
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Godot 4.4.1
+        run: |
+          cd "$RUNNER_TEMP"
+          root=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+          curl --retry 3 -fLsS "$root/Godot_v4.4.1-stable_macos.universal.zip" -o editor.zip
+          unzip -q editor.zip
+          curl --retry 3 -fLsS "$root/Godot_v4.4.1-stable_export_templates.tpz" -o templates.zip
+          dest="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
+          mkdir -p "$dest"
+          unzip -jq templates.zip templates/ios.zip -d "$dest"
+          echo "$RUNNER_TEMP/Godot.app/Contents/MacOS" >> "$GITHUB_PATH"
+      - name: Test and export
+        run: |
+          Godot --headless --import
+          Godot --headless --quit-after 5 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep -q 'SCRIPT ERROR' "$RUNNER_TEMP/test.log"; then exit 1; fi
+          mkdir -p "$RUNNER_TEMP/out"
+          Godot --headless --export-release iOS "$RUNNER_TEMP/out/Kren.xcodeproj"
+      - name: Build unsigned application
+        run: |
+          cd "$RUNNER_TEMP/out"
+          xcodebuild -project Kren.xcodeproj -scheme Kren -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/bin" build
+          mkdir Payload
+          cp -R "$RUNNER_TEMP/bin/Kren.app" Payload/
+          test -s Payload/Kren.app/Kren
+          plutil -replace CFBundleDisplayName -string "Kren" Payload/Kren.app/Info.plist
+          plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" Payload/Kren.app/Info.plist
+          plutil -lint Payload/Kren.app/Info.plist
+          zip -qr "$GITHUB_WORKSPACE/Kren.ipa" Payload
+          unzip -tq "$GITHUB_WORKSPACE/Kren.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kren-iOS-unsigned
+          path: Kren.ipa
+          if-no-files-found: error
+  publish:
+    needs: [ios, frames]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish iPhone download
+        if: github.ref == 'refs/heads/kren'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "kren-1.0.$GITHUB_RUN_NUMBER" Kren.ipa *.jpg --target "$GITHUB_SHA" --title "Kren 1.0.$GITHUB_RUN_NUMBER" --notes "Крен • Мотопарк «Порт 17» • iOS 16+ • Для установки IPA нужна подпись iOS. Кадры сняты в Godot на Linux."
+          gh release view "kren-1.0.$GITHUB_RUN_NUMBER" --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'

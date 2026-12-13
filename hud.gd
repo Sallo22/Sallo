@@ -29,11 +29,7 @@ var h := 480.
 var pad := Vector2.ZERO
 var power := Vector2.ZERO
 var stop := Vector2.ZERO
-var key := -1
-var hold_spot := Vector2.ZERO
 var styles := {}
-var cursors := {}
-var pointer_over := ""
 
 func setup(session):
 	g = session
@@ -123,7 +119,11 @@ func _draw():
 		button("free","Свободный",side,y+201,163,48,not g.mode,16)
 		button("race","Заезд   90 с",side+171,y+201,158,48,g.mode,16)
 		label("Рекорд    %d очков"%g.record if g.mode else "Лучшее вилли    %d м"%floori(g.best),side,y+276,15,HINT)
-		button("start","ЕХАТЬ                                         ›",side,y+297,329,61,true,21)
+		button("start","",side,y+297,329,61,true,21)
+		label("ЕХАТЬ",side+21,y+335,21,INK,0,true)
+		var arrow := Vector2(side+299,y+327)
+		for j in 2:
+			draw_polyline(PackedVector2Array([arrow+Vector2(-11*j,-7),arrow+Vector2(7-11*j,0),arrow+Vector2(-11*j,7)]),INK,3.,true)
 		button("garage","Гараж",side,y+369,161,51,false,17)
 		button("help","Управление",side+169,y+369,160,51,false,16)
 		label("НАСТРОЙКИ",side+3,y+452,13,HINT,0,true)
@@ -210,7 +210,7 @@ func in_game():
 	for i in 2: rect(side+20+i*11,35,6,19,MILK,2)
 	hit("pause",side-4,17,65,56)
 	rect(w-side-105,22,105,45,GLASS,16)
-	label(["Сзади","Глаза","Сбоку"][g.view],w-side-52,50,16,MILK,1,true)
+	label(["Сзади","От лица","Сбоку"][g.view],w-side-52,50,16,MILK,1,true)
 	hit("camera",w-side-110,16,115,56)
 	if sim.timed:
 		var offset: Vector2 = sim.checkpoint()-Vector2(sim.pos.x,sim.pos.z)
@@ -249,6 +249,7 @@ func in_game():
 	if sim.air or sim.pitch>.34: label("ТРЮК",power.x,power.y-111,14,LIME,1,true,true)
 
 func release():
+	buttons.clear()
 	joy = -1
 	throttle = -1
 	orbit_id = -1

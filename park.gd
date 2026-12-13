@@ -9,6 +9,7 @@ const T := Color("318482")
 const S := Color("899399")
 var sun := DirectionalLight3D.new()
 var env := Environment.new()
+var buildings := ShaderMaterial.new()
 var sky_mat := ShaderMaterial.new()
 var mat := ShaderMaterial.new()
 var gate := Node3D.new()
@@ -49,6 +50,7 @@ func setup():
 	surface()
 	fence()
 	docks()
+	buildings.shader = preload("res://skyline.gdshader")
 	city()
 	lamps.flush(self,2,false)
 	add_child(gate)
@@ -64,15 +66,16 @@ func setup():
 func lighting(evening: bool):
 	night = evening
 	sky_mat.set_shader_parameter("night",float(night))
+	buildings.set_shader_parameter("night",float(night))
 	mat.set_shader_parameter("night",float(night))
-	env.ambient_light_color = Color("9ab7fa" if night else "c3d6ec")
-	env.ambient_light_energy = .66 if night else .93
-	env.tonemap_exposure = 1.14 if night else 1.13
-	env.fog_light_color = Color("3c457a" if night else "ecd6bb")
-	env.fog_density = .0069 if night else .0041
-	env.fog_light_energy = .73 if night else 1.14
+	env.ambient_light_color = Color("9ab7fa" if night else "c6dcff")
+	env.ambient_light_energy = .66 if night else .754
+	env.tonemap_exposure = 1.14 if night else .96
+	env.fog_light_color = Color("3c457a" if night else "b09083")
+	env.fog_density = .0069 if night else .0029
+	env.fog_light_energy = .73 if night else .80
 	sun.light_color = Color("b4d2ff" if night else "ffdbaf")
-	sun.light_energy = .72 if night else 1.73
+	sun.light_energy = .72 if night else 1.37
 
 func surface():
 	var noise := FastNoiseLite.new()
@@ -220,17 +223,18 @@ func city():
 		for j in 13:
 			var angle := TAU*(ring*13+j)/78.
 			var dist := rng.randf_range(148.,223.)
-			var h := rng.randf_range(21.,84.)
+			var h := rng.randf_range(14.,54.)
+			if j%3==0: h *= 1.46
 			var p := Vector3(sin(angle)*dist,0.,cos(angle)*dist)
 			var w := rng.randf_range(13.,23.)
 			var color: Color = [Color("667883"),Color("c3aea3"),Color("667187"),Color("596b78")][j%4]
 			f.box(p+Vector3.UP*h*.5,Vector3(w,h,w),color)
 			f.box(p+Vector3.UP*h,Vector3(w*.58,4.,w*.69),color.darkened(.23))
-			for k in int(h/5.):
-				f.box(p+Vector3.UP*(k*5.+1.8),Vector3(w+.24,1.9,w+.24),color.darkened(.41))
-				if (j+k)%3==0:
-					lamps.box(p+Vector3(-signf(p.x)*w*.512,k*5.+1.8,-signf(p.z)*.2*w),Vector3(.14,.97,w*.25),Color("eac086"))
-		f.flush(self,0,false)
+			if j%2==0:
+				f.box(p+Vector3.UP*(h+6.),Vector3(.28,11.,.28),D)
+				lamps.box(p+Vector3.UP*(h+11.5),Vector3(.43,.58,.43),A)
+		var skyline := f.flush(self,0,false)
+		skyline.material_override = buildings
 
 func marker(sim):
 	gate.visible = sim.timed
