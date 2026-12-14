@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   device:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: ios/Stunt07

@@ -1,5 +1,8 @@
 name: Veyriloq iPhone
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches-ignore: ['feat/stunt07-city-*']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
