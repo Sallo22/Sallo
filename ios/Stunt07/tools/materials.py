@@ -16,6 +16,7 @@ def pack(key):
     print(key, size, flush=True)
 
 if __name__ == '__main__':
+    Path('Resources').mkdir(exist_ok=True)
     files = json.loads(Path('materials.lock.json').read_text())
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         list(pool.map(pack,files))
