@@ -1,0 +1,66 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>STUNT 07 / CITY</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;color:white;background:#20242a;font:700 14px -apple-system,Arial,sans-serif;overflow:hidden}
+canvas{position:absolute;inset:0;z-index:-1}
+:root{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--b:max(14px,env(safe-area-inset-bottom));--hot:#ff5122}
+button,select{border:1px solid #ffffff4d;color:white;background:#111720c9;min-height:44px;min-width:44px;border-radius:13px;font:inherit;padding:0 12px}
+button:active,.down,.selected{background:#ff632d!important}
+.hot{background:linear-gradient(115deg,#ff702c,#f33412);border-color:#ff9968;font-weight:900}
+#garage{height:100vh;padding:14px var(--r) var(--b) var(--l);background:linear-gradient(90deg,#0d1017ed,transparent 45%,transparent 66%,#0d101797);display:flex;flex-direction:column;justify-content:space-between}
+h1{font:italic 1000 36px/.95 Arial;margin:4px 0 8px;letter-spacing:-2px}em{color:#ff632c}
+small{font-size:11px;letter-spacing:2px;color:#ffb18e}
+#settings{position:absolute;right:var(--r);top:14px}
+#choices{display:grid;width:min(30vw,240px);gap:5px}
+select{text-overflow:ellipsis;width:100%}
+#actions{display:flex;gap:6px;align-items:end;justify-content:space-between}
+#free{font-size:18px;height:53px;padding:0 26px}
+#actions div{display:flex;gap:5px}
+.panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#101720f5;border:1px solid #ffffff38;padding:12px;border-radius:20px;text-align:center;width:min(490px,80vw);max-height:96vh;overflow:auto;touch-action:pan-y}
+.panel *{touch-action:pan-y}
+#fields{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:8px}
+label{font-size:11px;color:#ffa17e;min-width:0}label select{margin-top:3px}
+#hud{position:absolute;inset:0;pointer-events:none}
+#hud button,#grid{pointer-events:auto}
+#left,#right,#tools,#readout,#balance,#tip,#extra{position:absolute;display:flex;gap:7px}
+#left,#right{bottom:calc(var(--b) + var(--pad));transform:scale(var(--scale))}
+#left{left:calc(var(--l) + var(--pad));transform-origin:left bottom}
+#right{right:calc(var(--r) + var(--pad));display:grid;grid-template-columns:1fr 1fr;transform-origin:right bottom}
+#left button,#right button{border-radius:20px;box-shadow:0 4px 10px #0002;background-color:#131924a6;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+#left button{font:400 36px Arial;width:clamp(60px,9vw,88px);height:70px}
+#right button{min-width:clamp(72px,10vw,101px);height:52px;padding:0 7px}
+#right button:nth-last-child(-n+2){height:70px}
+#gas{font-size:20px}
+#tools{right:var(--r);top:10px;font-size:21px}
+#readout{left:var(--l);top:10px;background:#141a22cc;padding:8px 14px;border-radius:14px;display:block;font-size:12px;line-height:1.55}
+b{font:italic 900 29px Arial}
+#balance,#tip{top:10px;left:50%;transform:translateX(-50%);background:#101620cc;padding:6px 12px;border-radius:11px;display:block;text-align:center;white-space:nowrap;font-size:12px}
+#tip{top:66px;background:#ce451c}
+#track{height:5px;background:linear-gradient(90deg,#aaa,#ffc173 40%,#91edc0 60%,#ff4822);margin-top:6px;width:152px;border-radius:3px;position:relative}
+#marker{position:absolute;height:11px;width:4px;top:-3px;background:white;border-radius:4px}
+#extra{left:var(--l);bottom:calc(var(--b) + 99px)}
+#grid{width:326px;padding:7px;top:48%;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#grid button{font-size:12px;padding:2px}
+#grid button[data-reason]:after{content:attr(data-reason);display:block;font-size:9px;color:#ffad89}
+[hidden]{display:none!important}
+@media(max-width:740px){#actions button{padding:0 8px;font-size:12px}#free{font-size:15px!important}#grid{width:288px}#right button{font-size:12px}#choices{width:200px}}
+</style>
+<body>
+<section id="garage">
+<header><small>07　/　CITY　 •　 ГАРАЖ</small><h1>STUNT <em>07</em></h1><span id="spec"></span></header>
+<button id="settings">Экипировка　⚙</button>
+<div id="choices"></div>
+<footer id="actions"><div><button id="timed">На очки · 60 с</button><button id="train">Тренировка</button><button id="play">Повтор</button></div><button id="free" class="hot">Свободный заезд　→</button></footer>
+</section>
+<section class="panel" id="custom" hidden><div id="fields"></div><button id="reset">Сброс</button> <button id="apply" class="hot">Применить</button></section>
+<section id="hud" hidden>
+<div id="readout"></div>
+<div id="balance"><span id="name"></span><div id="track"><i id="marker"></i></div></div>
+<div id="tools"><button id="cam" aria-label="Камера"><svg width="24" height="19" viewBox="0 0 24 19" fill="none" stroke="white" stroke-width="2"><path d="M2 5H7L9 2H15L17 5H22V17H2Z"/><circle cx="12" cy="10" r="4"/></svg></button><button id="pause" aria-label="Пауза">Ⅱ</button></div>
+<div id="left"><button id="lt">‹</button><button id="rt">›</button></div>
+<div id="right"><button id="lift">Подъём</button><button id="tricks">Трюки</button><button id="brake">Тормоз</button><button class="hot" id="gas">Газ</button></div>
+<div id="extra"><button id="sit">Сесть</button><button id="fav"></button></div>
+<div id="grid" class="panel" hidden></div><div id="tip" hidden></div>
+</section>
+<section id="stop" class="panel" hidden><h2 id="result"></h2><button id="resume" class="hot">Продолжить</button> <button id="restart">Заново</button> <button id="home">Гараж</button></section>
