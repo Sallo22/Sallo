@@ -16,7 +16,7 @@
     game.navigationDelegate = self;
     self.view = game;
     NSURL *url = [NSBundle.mainBundle URLForResource:@"index" withExtension:@"html"];
-    [game loadFileURL:url allowingReadAccessToURL:url];
+    [game loadFileURL:url allowingReadAccessToURL:[url URLByDeletingLastPathComponent]];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView { [webView reload]; }
 @end

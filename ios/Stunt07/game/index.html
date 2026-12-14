@@ -303,15 +303,336 @@
         width: 200px;
       }
     }
+    :root {
+      --accent: #ff5724;
+      --panel: #11151bf2;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    }
+    button,
+    select {
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #garage {
+      background:
+        linear-gradient(90deg, #090d14 0%, #090d14eb 24%, transparent 55%),
+        linear-gradient(0deg, #070c1599, transparent 23%);
+      padding: 5vh calc(var(--r) + 10px) var(--b) calc(var(--l) + 12px);
+    }
+    #garage h1 {
+      font-size: clamp(35px, 6.2vw, 58px);
+      letter-spacing: -0.08em;
+      margin: 4px 0 0;
+      font-weight: 1000;
+    }
+    #garage small {
+      display: flex;
+      font-size: 10px;
+      align-items: center;
+      color: #ddd;
+      letter-spacing: 3.4px;
+    }
+    #garage small:before {
+      content: "";
+      width: 30px;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--accent) 0 6px,
+        transparent 6px 9px
+      );
+      height: 10px;
+      transform: skewX(-20deg);
+      margin-right: 5px;
+    }
+    #settings {
+      top: 4vh;
+      right: calc(var(--r) + 10px);
+      background: #121621cb;
+    }
+    #choices {
+      width: clamp(230px, 32vw, 334px);
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 8px;
+    }
+    #choices label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      color: #a6afbd;
+    }
+    #choices label:first-child,
+    #spec {
+      grid-column: span 2;
+    }
+    #choices select {
+      font-size: 13px;
+      border-radius: 6px;
+      border-color: #ffffff30;
+      background-color: #222836b0;
+      color: white;
+      margin-top: 6px;
+      padding: 0 6px;
+    }
+    #choices #opt-id {
+      font-size: clamp(17px, 2.4vw, 25px);
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: -0.5px;
+      border: none;
+      border-bottom: 1px solid #ffffff44;
+      background: none;
+      border-radius: 0;
+      padding: 0;
+      margin: 0;
+    }
+    #spec {
+      font-size: 12px;
+      color: #ff945b;
+      padding-bottom: 7px;
+    }
+    #actions {
+      align-items: center;
+    }
+    #actions button {
+      background: #151922eb;
+      border: 1px solid #ffffff36;
+    }
+    #actions #free {
+      font-size: 16px;
+      box-shadow: 0 4px 18px #ee400443;
+      background: linear-gradient(115deg, #ff7029, #f7390b);
+      border: 1px solid #ff9561;
+    }
+    #hud {
+      background: linear-gradient(180deg, #0d182833, transparent 19%);
+    }
+    #tools button,
+    #extra button,
+    #right button,
+    #left button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      background: #0d1621b8;
+      border: 1px solid #ffffff61;
+      border-radius: 14px;
+      box-shadow:
+        0 3px 7px #0002,
+        inset 0 1px 0 #ffffff20;
+    }
+    #right button {
+      flex-direction: column;
+      gap: 2px;
+      height: 58px;
+      font-size: 12px;
+      min-width: clamp(67px, 9vw, 100px);
+    }
+    #right svg {
+      width: 26px;
+      height: 23px;
+    }
+    #right #gas {
+      background: linear-gradient(140deg, #ff7738, #ff3c0c);
+      border-color: #ffb38b;
+      box-shadow: 0 2px 14px #e139144a;
+      font-size: 16px;
+    }
+    #right #gas.down {
+      transform: translateY(2px);
+      box-shadow:
+        0 0 0 3px #ffb08d88,
+        inset 0 0 12px #fff4;
+    }
+    #left button {
+      width: clamp(56px, 8.5vw, 94px);
+      height: 64px;
+      border-radius: 50%;
+    }
+    #extra {
+      bottom: calc(var(--b) + var(--pad) + 82px);
+    }
+    #extra button {
+      font-size: 12px;
+      padding: 0 10px;
+      border-radius: 12px;
+    }
+    #tools button {
+      background: #111826db;
+      border-radius: 50%;
+    }
+    #readout {
+      background: linear-gradient(110deg, #0b111bee, #172130bc);
+      border-radius: 8px;
+      border-left: 3px solid var(--accent);
+      line-height: 1.2;
+      padding: 6px 11px 8px;
+      min-width: 130px;
+    }
+    #readout b {
+      font-size: 34px;
+      letter-spacing: -1.8px;
+    }
+    #readout i {
+      display: inline-block;
+      background: var(--accent);
+      margin-left: 7px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    #readout span {
+      display: block;
+      color: #ffb37d;
+      font-size: 11px;
+      margin: 3px 0;
+    }
+    #readout small {
+      color: #ddd;
+      letter-spacing: 0;
+      font-size: 11px;
+    }
+    #balance {
+      top: 10px;
+      padding: 7px 14px;
+      background: #0c1320db;
+      border-radius: 7px;
+    }
+    #balance:empty {
+      display: none;
+    }
+    #balance.idle {
+      display: none;
+    }
+    #track {
+      background: linear-gradient(
+        90deg,
+        #929eae 0 38%,
+        #42d6a5 38% 69%,
+        #ffc259 69% 84%,
+        #ff4f25 84%
+      );
+      height: 6px;
+      width: 144px;
+    }
+    #tip {
+      top: 60px;
+      font-size: 13px;
+    }
+    #grid {
+      top: 49%;
+      grid-template-columns: repeat(3, 1fr);
+      width: min(42vw, 345px);
+      background: #101622f5;
+    }
+    #grid button {
+      font-size: 12px;
+    }
+    #grid button[data-reason]:not([data-reason=""]) {
+      color: #9ba0ab;
+    }
+    #grid button:last-child {
+      grid-column: span 3;
+    }
+    #fields {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    #custom {
+      width: min(540px, 85vw);
+    }
+    #custom select {
+      font-size: 12px;
+      padding: 0 4px;
+    }
+    @media (max-width: 740px) {
+      #actions #free {
+        font-size: 13px;
+        padding: 0 14px;
+      }
+      #garage {
+        padding-left: var(--l);
+        padding-right: var(--r);
+      }
+      #extra button {
+        font-size: 11px;
+        padding: 0 7px;
+      }
+      #choices select {
+        font-size: 12px;
+      }
+      #actions div {
+        gap: 3px;
+      }
+      #right button {
+        font-size: 11px;
+      }
+    }
+    #gas {
+      position: relative;
+      overflow: hidden;
+    }
+    #gas:after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: var(--pedal, 0%);
+      height: 5px;
+      background: #ffe5a0;
+    }
+    #gas.warn {
+      outline: 3px solid #ff2719;
+    }
+    #balance {
+      font-variant-numeric: tabular-nums;
+    }
+    #tools button svg,
+    #right svg {
+      pointer-events: none;
+    }
+    @media (max-height: 380px) {
+      #actions #free {
+        height: 46px;
+      }
+      #garage {
+        padding-top: 10px;
+      }
+      #fields {
+        gap: 4px;
+      }
+      #choices {
+        gap: 5px;
+      }
+    }
+    #grid {
+      left: var(--l);
+      top: 10px;
+      transform: none;
+      width: min(36vw, 300px);
+    }
+    #hud:has(#grid:not([hidden])) #readout,
+    #hud:has(#grid:not([hidden])) #extra {
+      display: none;
+    }
+    @media (max-width: 740px) {
+      #grid {
+        width: 261px;
+      }
+      #grid button {
+        font-size: 11px;
+      }
+    }
   </style>
   <body>
     <section id="garage">
       <header>
-        <small>07　/　CITY　 •　 ГАРАЖ</small>
+        <small>CITY　/　ГАРАЖ</small>
         <h1>STUNT <em>07</em></h1>
-        <span id="spec"></span>
       </header>
-      <button id="settings">Экипировка　⚙</button>
+      <button id="settings">Экипировка　＋</button>
       <div id="choices"></div>
       <footer id="actions">
         <div>
@@ -319,7 +640,7 @@
           ><button id="train">Тренировка</button
           ><button id="play">Повтор</button>
         </div>
-        <button id="free" class="hot">Свободный заезд　→</button>
+        <button id="free" class="hot">Свободный заезд　↗</button>
       </footer>
     </section>
     <section class="panel" id="custom" hidden>
@@ -352,11 +673,95 @@
           </svg>
         </button>
       </div>
-      <div id="left"><button id="lt">‹</button><button id="rt">›</button></div>
+      <div id="left">
+        <button id="lt">
+          <svg
+            width="26"
+            height="26"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M15 4l-8 8 8 8" />
+          </svg></button
+        ><button id="rt">
+          <svg
+            width="26"
+            height="26"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M9 4l8 8-8 8" />
+          </svg>
+        </button>
+      </div>
       <div id="right">
-        <button id="lift">Подъём</button><button id="tricks">Трюки</button
-        ><button id="brake">Тормоз</button
-        ><button class="hot" id="gas">Газ</button>
+        <button id="lift">
+          <svg
+            width="26"
+            height="26"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M3 19h8M5 14l6-3 5-7m-5 0h5v5M7 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0"
+            /></svg
+          >Подъём</button
+        ><button id="tricks">
+          <svg
+            width="26"
+            height="26"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M12 2l2.9 6.3L22 9l-5.3 4.8 1.6 7.2-6.3-3.7L5.7 21l1.6-7.2L2 9l7.1-.7Z"
+            /></svg
+          >Трюки</button
+        ><button id="brake">
+          <svg
+            width="26"
+            height="26"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M4 7Q0 12 4 17M20 7q4 5 0 10M12 5a7 7 0 1 0 .01 0M12 9v4M12 16h.01"
+            /></svg
+          >Тормоз</button
+        ><button class="hot" id="gas">
+          <svg
+            width="26"
+            height="26"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 13l8-6 8 6M4 20l8-6 8 6" /></svg
+          >Газ
+        </button>
       </div>
       <div id="extra">
         <button id="sit">Сесть</button><button id="fav"></button>

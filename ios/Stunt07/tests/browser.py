@@ -42,7 +42,11 @@ with sync_playwright() as pw:
  click('restart');check(!qa.s.v,'restart')
  click('pause');click('home');click('play');frames(20);check(qa.s.t>0,'replay')
  click('pause');click('home');click('timed');frames(7202);check(!$('stop').hidden&&$('resume').hidden,'timer')
- click('restart');ptr('gas',1);window.dispatchEvent(new Event('blur'));check(!qa.input.gas&&!$('stop').hidden,'blur')
+ click('restart');ptr('gas',1);frames(240)
+ const move=y=>$('gas').dispatchEvent(new PointerEvent('pointermove',{pointerId:1,clientY:y}))
+ move(28);check(qa.input.throttle<.6&&qa.input.throttle>0,'analogue')
+ move(-45);frames(36);check(qa.s.pitch>0,'flick')
+ window.dispatchEvent(new Event('blur'));check(!qa.input.gas&&!$('stop').hidden,'blur')
  return {start,end}
  }"""))
  b.close()

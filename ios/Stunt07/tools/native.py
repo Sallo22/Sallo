@@ -32,7 +32,8 @@ exports:
     (app/'index.html').write_bytes(Path('Resources/index.html').read_bytes())
     for i in [2,3]:
         Image.open('Assets.xcassets/AppIcon.appiconset/Icon.png').resize((60*i,60*i)).save(app/f'Icon60@{i}x.png')
-    info=dict(CFBundleExecutable='Stunt07',CFBundleName='Stunt07',CFBundleDisplayName='STUNT 07',CFBundlePackageType='APPL',CFBundleIdentifier='com.sallo22.stunt07.city',CFBundleInfoDictionaryVersion='6.0',CFBundleVersion='1',CFBundleShortVersionString='1.0',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1],UIRequiredDeviceCapabilities=['arm64'],CFBundleSupportedPlatforms=['iPhoneOS'],UILaunchScreen={},UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=['Icon60'])))
+    info=dict(CFBundleExecutable='Stunt07',CFBundleName='Stunt07',CFBundleDisplayName='STUNT 07',CFBundlePackageType='APPL',CFBundleIdentifier='com.sallo22.stunt07.city',CFBundleInfoDictionaryVersion='6.0',CFBundleVersion='3',CFBundleShortVersionString='1.2',LSRequiresIPhoneOS=True,MinimumOSVersion='16.0',UIDeviceFamily=[1],UIRequiredDeviceCapabilities=['arm64'],CFBundleSupportedPlatforms=['iPhoneOS'],UILaunchScreen={},UISupportedInterfaceOrientations=['UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=['Icon60'])))
     (app/'Info.plist').write_bytes(plistlib.dumps(info,fmt=plistlib.FMT_BINARY))
-    with zipfile.ZipFile('STUNT07-unsigned.ipa','w',zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile('STUNT07-unsigned.ipa','w',zipfile.ZIP_DEFLATED,compresslevel=2) as z:
         for f in app.iterdir():z.write(f,f.relative_to(root))
+        for asset in Path('Resources').glob('*.js'):z.write(asset,'Payload/Stunt07.app/'+asset.name)

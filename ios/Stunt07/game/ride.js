@@ -82,6 +82,11 @@ export function fresh(b, park = 0) {
     dir: 0,
     lean: 0,
     steer: 0,
+    rollRate: 0,
+    slip: 0,
+    mark: null,
+    impact: 0,
+    balanceTime: 0,
     air: false,
     pitch: 0,
     w: 0,
@@ -121,14 +126,14 @@ export function fresh(b, park = 0) {
 export function reason(s, n) {
   if (s.fall) return "Восстановление";
   if (n && s.v < 2) return "Сначала разгонись";
-  if (n === 1 && (s.air || s.pitch || s.w)) return "Нужны два колеса на дороге";
+  if (n === 1 && (s.air || s.pitch || s.w)) return "Оба колеса на земле";
   if (n === 11 && (!s.air || s.vy < -3)) return "Только в прыжке";
   return "";
 }
 export function choose(s, n) {
   if (reason(s, n)) return false;
   if (!n && s.pitch) s.lowering = true;
-  if (n === 1) s.w = 2.1 + 0.2 / s.b.l;
+  if (n === 1) s.w = 1.94 + Math.min(0.38, s.v * 0.036) + 0.13 / s.b.l;
   else if (!n) s.arm = s.leg = 0;
   else if (n <= 4) {
     s.arm = n;
@@ -143,12 +148,12 @@ export function obstacles(park) {
   let list = [
     [0, -40, 112, 0.15],
     [0, 2100, 112, 0.15],
-    [-56, 1030, 0.15, 2140],
+    [park === 2 ? -56 : -9, 1030, park === 2 ? 0.15 : 0.6, 2140],
     [56, 1030, 0.15, 2140],
   ];
   if (park !== 2)
     for (let z = 9; z < 2050; z += 36)
-      list.push([-9, z, 2, 3], [21, z, 2, 3], [-25, z + 6, 3, 12]);
+      list.push([5.5, z, 2, 3], [24, z, 2, 3], [32, z + 6, 3, 12]);
   return list;
 }
 const maps = [0, 1, 2].map(obstacles);
@@ -212,6 +217,9 @@ export function step(s, i = {}) {
         s.battery +
         s.steer +
         s.spin +
+        s.slip +
+        s.rollRate +
+        s.impact +
         s.omega +
         s.rotor,
     ) ||
@@ -223,6 +231,8 @@ export function step(s, i = {}) {
     if ((s.fall -= dt) <= 0)
       Object.assign(s, fresh(b, park), {
         t: s.t,
+        ...(s.mark || {}),
+        mark: s.mark,
         score: s.score,
         dist: s.dist,
         wheelie: s.wheelie,
@@ -231,6 +241,19 @@ export function step(s, i = {}) {
         battery: s.battery,
       });
     return;
+  }
+  s.impact = Math.max(0, s.impact - dt * 3);
+  // Reserve only flat sections with a clear path for the first few metres.
+  if (!s.air && !s.pitch && s.v > 4 && Math.round(s.t * 120) % 120 === 0) {
+    const sn = Math.sin(s.dir),
+      cs = Math.cos(s.dir);
+    if (
+      sweep(park, s.x, s.z, s.x + sn * 8, s.z + cs * 8, 1) === 1 &&
+      ground(s.x, s.z, park) === 0 &&
+      ground(s.x + sn * b.l, s.z + cs * b.l, park) === 0 &&
+      Math.abs(s.x - 10) > 3.6
+    )
+      s.mark = { x: s.x, z: s.z, dir: s.dir };
   }
   if (s.v < 1 || (s.leg === 11 && (!s.air || s.vy < -4))) choose(s, 0);
   const p = s.pose;
@@ -246,8 +269,12 @@ export function step(s, i = {}) {
         75 * (0.48 - 0.22 * p[11] - 0.07 * p[6] + 0.09 * p[10])) /
       m;
   let height = (b.m * 0.44 + 75 * (b.h + 0.19 + 0.22 * p[5])) / m;
-  let grip = b.grip * (park !== 2 && s.x > 28 ? 0.59 : 1);
-  s.gas += ((i.gas && !i.brake ? 1 : 0) - s.gas) * dt * (b.ev ? 18 : 8);
+  let grip = (s.traction ?? 1) * b.grip * (park !== 2 && s.x > 28 ? 0.59 : 1);
+  s.gas +=
+    ((i.gas && !i.brake ? Math.min(1, Math.max(0, i.throttle ?? 1)) : 0) -
+      s.gas) *
+    dt *
+    (b.ev ? 18 : 8);
   s.pressure += ((i.brake ? 1 : 0) - s.pressure) * dt * 18;
   let top = b.max / 3.6,
     k = s.v / top,
@@ -256,7 +283,12 @@ export function step(s, i = {}) {
       c *
       s.v *
       s.v *
-      (1 + 0.22 * p[4] + 0.16 * p[5] + 0.1 * p[7] + 0.05 * (p[2] + p[3]));
+      (1 +
+        0.14 * Math.abs(s.slip) +
+        0.22 * p[4] +
+        0.16 * p[5] +
+        0.1 * p[7] +
+        0.05 * (p[2] + p[3]));
   // Normalized open circuit voltage, thermal states in Celsius.
   let power = 1;
   if (b.ev) {
@@ -302,6 +334,7 @@ export function step(s, i = {}) {
     ? 0
     : Math.min(grip * 8, i.brake ? 0 : drive) -
       0.21 -
+      Math.max(0, 1 - (s.traction ?? 1)) * 0.84 -
       drag -
       regen -
       b.brake * s.pressure * grip -
@@ -312,22 +345,30 @@ export function step(s, i = {}) {
       Math.min(100, s.battery + dt * s.v * (regen * 0.004 - s.gas * 0.009)),
     );
   s.v = Math.max(0, s.v + accel * dt);
-  s.steer +=
-    (((Number(!!i.right) - Number(!!i.left)) * (1 - p[4]) - s.steer) * dt * 9) /
-    (1 + s.v * 0.027);
-  let yaw =
+  const targetSteer = (Number(!!i.right) - Number(!!i.left)) * (1 - p[4]);
+  const response = (12 - 2 * (p[2] + p[3])) / (1 + s.v * 0.024);
+  s.steer += (targetSteer - s.steer) * dt * response;
+  const yaw =
     s.steer *
-    Math.min((s.v * 0.42) / b.l, (12 * grip) / (s.v + 4)) *
-    (s.pitch ? 0.62 : 1);
-  if (!s.air) s.dir += yaw * dt;
-  s.lean +=
-    (Math.atan((yaw * s.v) / 9.81) * 0.78 +
-      0.07 * (p[8] - p[9] + p[2] - p[3]) -
-      s.lean) *
-    dt *
-    7;
-  let sn = Math.sin(s.dir),
-    cs = Math.cos(s.dir),
+    Math.min((s.v * 0.44) / b.l, (15 * grip) / (s.v + 4)) *
+    (s.pitch ? 0.64 : 1);
+  if (!s.air) {
+    const laterality = Math.abs(yaw) * s.v;
+    const traction =
+      grip * 10.8 * Math.sqrt(Math.max(0.12, 1 - (accel / (12 * grip)) ** 2));
+    const skid = Math.max(0, laterality - traction);
+    s.slip +=
+      (-Math.sign(yaw) * Math.min(0.48, skid * 0.071) - s.slip) *
+      dt *
+      (skid ? 5 : 7);
+    s.dir += yaw * dt;
+  }
+  const bank =
+    Math.atan2(yaw * s.v, 9.81) * 0.78 + 0.07 * (p[8] - p[9] + p[2] - p[3]);
+  s.rollRate += ((bank - s.lean) * (10500 / m) - s.rollRate * 13) * dt;
+  s.lean += s.rollRate * dt;
+  let sn = Math.sin(s.dir + s.slip),
+    cs = Math.cos(s.dir + s.slip),
     ds = s.v * dt * (s.air ? 1 : Math.cos(s.slope)),
     X = s.x + sn * ds,
     Z = s.z + cs * ds;
@@ -336,8 +377,8 @@ export function step(s, i = {}) {
     s.v = s.bank = s.w = s.gas = 0;
   }
   for (let offset of [0, b.l * 0.5, b.l]) {
-    let a = offset * sn,
-      d = offset * cs;
+    let a = offset * Math.sin(s.dir),
+      d = offset * Math.cos(s.dir);
     if (sweep(park, s.x + a, s.z + d, X + a, Z + d, 0.34) < 1) {
       crash();
       return;
@@ -359,6 +400,7 @@ export function step(s, i = {}) {
     if (s.y <= floor) {
       s.air = false;
       s.jumps++;
+      s.impact = Math.min(1, -s.vy * 0.1);
       s.ds = s.df = -s.vy * 0.24;
       if (s.vy < -14 || p[11] > 0.6) crash();
       s.vy = 0;
@@ -378,10 +420,14 @@ export function step(s, i = {}) {
       front < floor ? 0.1 : b.l,
     );
   }
-  if (s.w || s.pitch) {
+  if (!s.air && (s.w || s.pitch)) {
+    s.balanceTime += dt;
+    const aim = 0.65 + 0.11 * (b.l - 1.2) - p[5] * 0.04;
+    const help = Math.max(0, 1 - s.balanceTime / 4);
     let torque =
       (s.lowering ? -4 : 0) +
-      2.65 * s.gas -
+      2.65 * s.gas +
+      help * s.gas * ((aim - s.pitch) * 2.1 - 0.72) -
       2.24 -
       5 * s.pressure +
       0.74 * s.pitch +
@@ -398,7 +444,9 @@ export function step(s, i = {}) {
       return;
     }
     if (s.pitch <= 0 || s.v < 0.7) {
+      s.impact = Math.min(0.64, Math.abs(s.w) * 0.34);
       s.df = Math.abs(s.w) * 0.32;
+      s.balanceTime = 0;
       s.lowering = false;
       s.pitch = s.w = 0;
     }

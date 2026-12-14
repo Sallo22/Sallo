@@ -5,3 +5,5 @@ Payload/
 Assets.xcassets/
 DerivedData/
 SHA256SUMS
+*.ipa
+SimDerived/
