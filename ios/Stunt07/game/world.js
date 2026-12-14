@@ -1,3 +1,4 @@
+import { pave, surfaces } from "./materials.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { obstacles } from "./ride.js";
@@ -93,10 +94,12 @@ export function dispose(o) {
     if (m.isInstancedMesh) m.dispose();
     m.geometry?.dispose();
     m.material?.map?.dispose();
+    m.material?.normalMap?.dispose();
+    m.material?.roughnessMap?.dispose();
     m.material?.dispose();
   });
 }
-export function world(scene, park, time) {
+export function world(scene, park, time, surfaceIndex, eco) {
   const root = group(scene),
     port = group(root),
     studio = group(root);
@@ -209,7 +212,7 @@ gl_FragColor=vec4(c,1.);
     m.castShadow = false;
     return m;
   }
-  flat(
+  const road = flat(
     port,
     new T.MeshStandardMaterial({ map: surface, roughness: 0.83 }),
     0,
@@ -408,6 +411,41 @@ gl_FragColor=vec4(c,1.);
     );
     m.rotation.x = -1.57;
     m.castShadow = false;
+  }
+  if (surfaces[surfaceIndex]) {
+    const lines = paint(512, 512, (g) => {
+      g.fillStyle = "#ece7cfbd";
+      for (let x of [146, 365]) g.fillRect(x, 70, 4, 116);
+      g.fillStyle = "#201e1824";
+      g.fillRect(0, 0, 512, 1);
+      g.strokeStyle = "#17131235";
+      g.lineWidth = 2;
+      for (let r of [296, 340, 345]) {
+        g.beginPath();
+        g.arc(22, 45, r, 0.15, 1.68);
+        g.stroke();
+      }
+    });
+    lines.wrapS = lines.wrapT = T.RepeatWrapping;
+    lines.repeat.copy(surface.repeat);
+    const overlay = flat(
+      port,
+      new T.MeshStandardMaterial({
+        map: lines,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+      0,
+      0,
+      -1030,
+      112,
+      2144,
+    );
+    overlay.visible = false;
+    pave(root, road, ring, overlay, surfaceIndex, eco);
   }
   let wall = paint(1024, 512, (g) => {
     g.fillStyle = "#19212c";

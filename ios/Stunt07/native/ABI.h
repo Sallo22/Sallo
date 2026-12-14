@@ -15,6 +15,9 @@ __attribute__((objc_root_class))
 + (instancetype)alloc;
 + (Class)class;
 @end
+@interface NSURL:NSObject
+- (NSURL*)URLByDeletingLastPathComponent;
+@end
 @interface UIResponder:NSObject @end
 @interface UIView:UIResponder @end
 @interface UIViewController:UIResponder

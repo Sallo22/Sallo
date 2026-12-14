@@ -15,7 +15,9 @@ import {
 import { bind, input, clear } from "./input.js";
 import { unlock, audio } from "./sound.js";
 const $ = (id) => document.getElementById(id);
+import { surfaces } from "./materials.js";
 const defaults = {
+  pavement: 0,
   id: "pit125",
   park: 0,
   time: 0,
@@ -92,16 +94,17 @@ function setup(reload = true) {
     dispose(rig.root);
     dispose(rig.contact);
   }
-  if (reload && city?.key !== o.park + "-" + o.time) {
+  if (reload && city?.key !== [o.park, o.time, o.pavement, o.eco].join("-")) {
     if (city) {
       city.root.traverse((m) => m.shadow?.dispose());
       dispose(city.root);
     }
-    city = world(scene, o.park, o.time);
-    city.key = o.park + "-" + o.time;
+    city = world(scene, o.park, o.time, o.pavement, o.eco);
+    city.key = [o.park, o.time, o.pavement, o.eco].join("-");
   }
   let b = bikes.find((b) => b.id === o.id) || bikes[1];
   s = fresh(b, o.park);
+  s.traction = surfaces[o.pavement]?.[2] ?? 1;
   before = { ...s };
   rig = model(scene, b, o);
   $("spec").textContent =
@@ -155,7 +158,7 @@ function field(key, title, values, labels, target = "fields") {
   );
   el.onchange = () => {
     o[key] = values[el.selectedIndex];
-    setup(["park", "time"].includes(key));
+    setup(["park", "time", "pavement", "eco"].includes(key));
     if (target === "choices") save("options", o);
   };
   label.append(el);
@@ -182,6 +185,13 @@ function fields() {
     "choices",
   );
   field("time", "", [0, 1, 2], ["День", "Закат", "Вечер"], "choices");
+  if (surfaces.length)
+    field(
+      "pavement",
+      "Покрытие",
+      surfaces.map((_, i) => i),
+      surfaces.map(([, name, g]) => name + " · " + Math.round(g * 100) + "%"),
+    );
   field("rider", "Райдер", [0, 1], ["Макс · 178", "Дэн · 189"]);
   for (let [k, v] of Object.entries({
     top: "Худи",

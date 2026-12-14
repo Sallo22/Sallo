@@ -4,7 +4,7 @@ out=P('Resources')
 out.mkdir(exist_ok=True)
 sha=subprocess.check_output(['git','rev-parse','HEAD']).decode().strip()
 js=subprocess.check_output(['node_modules/.bin/esbuild','game/game.js','--bundle','--minify','--target=safari16']).decode()
-(out/'index.html').write_text(P('game/index.html').read_text().split('</body>')[0]+'<!-- '+sha+' -->\n<script>'+js.replace('</script','<\\/script')+'</script><!--'+P('node_modules/three/LICENSE').read_text()+'--></body></html>')
+(out/'index.html').write_text(P('game/index.html').read_text().split('</body>')[0]+('<script>window.offlineRoads=true</script>' if list(out.glob('*.js')) else '')+'<!-- '+sha+' -->\n<script>'+js.replace('</script','<\\/script')+'</script><!--'+P('node_modules/three/LICENSE').read_text()+'--></body></html>')
 # Slanted 07 monogram
 def chunk(t,b):
  return struct.pack('>I',len(b))+t+b+struct.pack('>I',zlib.crc32(t+b))

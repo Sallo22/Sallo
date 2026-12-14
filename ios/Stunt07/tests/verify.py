@@ -34,3 +34,16 @@ assert 0x80000028 in commands and 0x19 in commands
 assert b'gas' in html and 'Подъём'.encode() in html
 if os.path.isfile('Resources/index.html'):
  assert open('Resources/index.html','rb').read()==html
+if b'window.offlineRoads=true' in html:
+ import json,hashlib,base64
+ files=json.load(open('materials.lock.json'))
+ roads=json.load(open('game/roads.json'))
+ assert set(files)=={r[0]+'_'+s for r in roads for s in ['Diffuse','nor_gl','Rough']}
+ for key,(_,digest,size) in files.items():
+  js=z.read(p+key+'.js')
+  assert js.startswith(b'window.roadJPEG("') and js.endswith(b'");')
+  jpeg=base64.b64decode(js.split(b'"')[1],validate=True)
+  assert len(jpeg)==size and hashlib.sha256(jpeg).hexdigest()==digest
+ print('Verified offline maps',len(files))
+elif os.environ.get('GITHUB_ACTIONS'):
+ raise AssertionError('missing offline materials')

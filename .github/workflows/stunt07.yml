@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm ci && npm test && npm run build
+      - run: npm ci && npm test && python3 tools/materials.py && npm run build
       - run: |
           export HOMEBREW_NO_AUTO_UPDATE=1
           which xcodegen || brew install xcodegen

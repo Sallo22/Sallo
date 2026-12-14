@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm ci && npm test && npm run build
+      - run: npm ci && npm test && python3 tools/materials.py && npm run build
       - run: |
           docker run --rm -v "$PWD:/app" -w /app debian:trixie-slim sh -ec '
             apt-get update -qq

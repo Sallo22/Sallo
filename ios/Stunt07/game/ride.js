@@ -269,7 +269,7 @@ export function step(s, i = {}) {
         75 * (0.48 - 0.22 * p[11] - 0.07 * p[6] + 0.09 * p[10])) /
       m;
   let height = (b.m * 0.44 + 75 * (b.h + 0.19 + 0.22 * p[5])) / m;
-  let grip = b.grip * (park !== 2 && s.x > 28 ? 0.59 : 1);
+  let grip = (s.traction ?? 1) * b.grip * (park !== 2 && s.x > 28 ? 0.59 : 1);
   s.gas +=
     ((i.gas && !i.brake ? Math.min(1, Math.max(0, i.throttle ?? 1)) : 0) -
       s.gas) *
@@ -334,6 +334,7 @@ export function step(s, i = {}) {
     ? 0
     : Math.min(grip * 8, i.brake ? 0 : drive) -
       0.21 -
+      Math.max(0, 1 - (s.traction ?? 1)) * 0.84 -
       drag -
       regen -
       b.brake * s.pressure * grip -

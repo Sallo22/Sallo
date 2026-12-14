@@ -198,3 +198,21 @@ run(high, 60, { right: true, brake: true });
 assert(high.dir > 0 && high.slip < 0 && high.lean > 0);
 run(high, 240);
 assert(Math.abs(high.slip) < 0.001 && Math.abs(high.lean) < 0.001);
+
+// F0601, F0605 — identical initial speed and braking for every material.
+const { readFileSync } = await import('node:fs');
+const roads = JSON.parse(readFileSync(new URL('../game/roads.json',import.meta.url)));
+const stops = new Map();
+for (const [id,,traction] of roads) {
+  const bike = fresh(bikes[1], 2);
+  Object.assign(bike, {traction, v:60/3.6});
+  run(bike, 1200, {brake:true});
+  assert.equal(bike.v,0);
+  assert(bike.z>0 && bike.z<55);
+  stops.set(id,bike.z);
+}
+assert(stops.get('clean_asphalt') < stops.get('worn_asphalt'));
+assert(stops.get('concrete_floor_01') > stops.get('clean_asphalt'));
+assert(stops.get('gravel_road') > stops.get('concrete_floor_01'));
+assert(stops.get('asphalt_snow') > stops.get('gravel_road'));
+if(process.env.STUNT_STOP)console.table(Object.fromEntries(stops));

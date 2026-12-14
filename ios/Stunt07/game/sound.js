@@ -4,6 +4,7 @@ let ctx,
   electric,
   air,
   landing,
+  rolling,
   previous = 0;
 function tone(type) {
   const osc = ctx.createOscillator(),
@@ -52,6 +53,7 @@ export function unlock() {
     electric = tone("sine");
     air = noise(900);
     landing = noise(180);
+    rolling = noise(355);
   }
   ctx.resume();
 }
@@ -71,6 +73,12 @@ export function audio(s) {
     (ev ? electric : combustion).osc.frequency,
     s.b.hz * (ev ? 0.24 + s.rotor * 2 + s.regen * 0.16 : s.rotor),
     0.035,
+  );
+  const grit = Math.max(0, 1 - (s.traction ?? 1));
+  set(rolling.filter.frequency, 155 + s.v * 16 + grit * 1300);
+  set(
+    rolling.gain.gain,
+    s.air ? 0 : Math.min(1, s.v / 8) * (0.023 + grit * 0.17),
   );
   set(air.filter.frequency, 420 + 28 * s.v + Math.abs(s.slip || 0) * 4700);
   set(air.gain.gain, Math.min(0.2, s.v * 0.003 + Math.abs(s.slip || 0) * 0.22));
