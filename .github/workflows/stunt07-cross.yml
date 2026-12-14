@@ -1,0 +1,56 @@
+name: STUNT 07 • experimental Linux package
+on:
+  push:
+    branches: [feat/stunt07-city-76f2]
+    paths: [.github/workflows/stunt07-cross.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ios/Stunt07
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci && npm test && npm run build
+      - run: |
+          docker run --rm -v "$PWD:/app" -w /app debian:trixie-slim sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends clang-19 lld-19 python3-pil
+            python3 tools/native.py
+          '
+          unzip -tq STUNT07-unsigned.ipa
+          python3 tests/verify.py STUNT07-unsigned.ipa
+          sha256sum STUNT07-unsigned.ipa > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STUNT07-cross
+          path: |
+            ios/Stunt07/STUNT07-unsigned.ipa
+            ios/Stunt07/SHA256SUMS
+          if-no-files-found: error
+  publish:
+    needs: package
+    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/feat/stunt07-city-76f2'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: STUNT07-cross
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          tag="stunt07-cross-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" STUNT07-unsigned.ipa SHA256SUMS -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "STUNT 07 / CITY • Linux preview ${GITHUB_SHA:0:12}" --notes "Экспериментальная кросс-сборка для iOS 16+ arm64 через Clang и LLD на Linux. Требует подписи. Запуск на iPhone не проверен."
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p STUNT07-unsigned.ipa -D downloaded
+          cmp STUNT07-unsigned.ipa downloaded/STUNT07-unsigned.ipa
