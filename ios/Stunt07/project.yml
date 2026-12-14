@@ -1,0 +1,24 @@
+name: Stunt07
+targets:
+  Stunt07:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [native/Main.m, Resources/index.html, Assets.xcassets]
+    dependencies:
+      - sdk: WebKit.framework
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.sallo22.stunt07.city
+      TARGETED_DEVICE_FAMILY: "1"
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      CLANG_ENABLE_OBJC_ARC: YES
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: STUNT 07
+        CFBundleVersion: "1"
+        CFBundleShortVersionString: "1.0"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    scheme:
+      gatherCoverageData: false

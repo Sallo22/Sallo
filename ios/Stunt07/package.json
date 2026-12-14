@@ -1,0 +1,23 @@
+{
+  "name": "stunt07",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node tests/run.js",
+    "build": "python3 tools/pack_web.py",
+    "start": "python3 -m http.server 8080 -d Resources"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "prettier": "3.5.3",
+    "three": "0.175.0"
+  }
+}

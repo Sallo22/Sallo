@@ -1,0 +1,56 @@
+name: STUNT 07
+on:
+  push:
+    branches: [main, 'feat/stunt07-city-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: macos-15-intel
+    defaults:
+      run:
+        working-directory: ios/Stunt07
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm test && npm run build
+      - run: |
+          which xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -list
+          xcodebuild -quiet -scheme Stunt07 -configuration Release -destination generic/platform=iOS -sdk iphoneos -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          mkdir Payload
+          cp -R DerivedData/Build/Products/Release-iphoneos/Stunt07.app Payload/
+          zip -qr STUNT07-unsigned.ipa Payload
+          unzip -tq STUNT07-unsigned.ipa
+          python3 tests/verify.py STUNT07-unsigned.ipa
+          shasum -a 256 STUNT07-unsigned.ipa > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STUNT07
+          path: |
+            ios/Stunt07/*.ipa
+            ios/Stunt07/SHA256SUMS
+          if-no-files-found: error
+  prerelease:
+    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/main'
+    needs: device
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: STUNT07
+      - name: Publish verified unsigned build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          tag="stunt07-city-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" STUNT07-unsigned.ipa SHA256SUMS -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "STUNT 07 / CITY • ${GITHUB_SHA:0:12}" --notes "iOS 16+, arm64. Сборка Xcode без подписи. Перед установкой требуется подпись. Запуск на устройстве не проверен."
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p STUNT07-unsigned.ipa -D downloaded
+          cmp STUNT07-unsigned.ipa downloaded/STUNT07-unsigned.ipa

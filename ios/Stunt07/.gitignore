@@ -1,0 +1,7 @@
+node_modules/
+Resources/
+*.xcodeproj/
+Payload/
+Assets.xcassets/
+DerivedData/
+SHA256SUMS
