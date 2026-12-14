@@ -12,12 +12,13 @@ jobs:
       run:
         working-directory: ios/Stunt07
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci && npm test && npm run build
       - run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1
           which xcodegen || brew install xcodegen
           xcodegen generate
           xcodebuild -list
@@ -28,21 +29,30 @@ jobs:
           unzip -tq STUNT07-unsigned.ipa
           python3 tests/verify.py STUNT07-unsigned.ipa
           shasum -a 256 STUNT07-unsigned.ipa > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: STUNT07
           path: |
             ios/Stunt07/*.ipa
             ios/Stunt07/SHA256SUMS
           if-no-files-found: error
+      - name: Launch separate simulator build if available
+        timeout-minutes: 5
+        continue-on-error: true
+        run: bash tools/simulator.sh
+      - uses: actions/upload-artifact@v6
+        if: always() && hashFiles('ios/Stunt07/garage.png') != ''
+        with:
+          name: simulator-screen
+          path: ios/Stunt07/garage.png
   prerelease:
-    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Sallo22/Sallo' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/stunt07-city-docks')
     needs: device
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: STUNT07
       - name: Publish verified unsigned build

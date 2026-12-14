@@ -30,7 +30,7 @@ const defaults = {
   number: "07",
   scale: 1,
   pad: 0,
-  height: 1.45,
+  height: 1.28,
   distance: 2.85,
   fav: 4,
   eco: 0,
@@ -64,7 +64,7 @@ let mode = "",
   s,
   rig,
   city,
-  angle = 1.03,
+  angle = 1.94,
   follow = 0,
   before,
   tick = clock(),
@@ -145,6 +145,8 @@ let colors = [
 function field(key, title, values, labels, target = "fields") {
   let label = document.createElement("label"),
     el = document.createElement("select");
+  if (target === "choices")
+    title = { id: "Мотоцикл", park: "Площадка", time: "Свет" }[key];
   label.textContent = title;
   el.id = "opt-" + key;
   el.ariaLabel = title;
@@ -169,6 +171,9 @@ function fields() {
     bikes.map((b) => b.name),
     "choices",
   );
+  let spec = document.createElement("span");
+  spec.id = "spec";
+  $("choices").append(spec);
   field(
     "park",
     "",
@@ -240,7 +245,7 @@ function start(m) {
   follow = 0;
   frames = [];
   tick = clock();
-  if (m === "play") o = { ...replay.options };
+  if (m === "play") o = { ...defaults, ...replay.options };
   setup(m === "play");
   $("garage").hidden =
     $("stop").hidden =
@@ -249,7 +254,9 @@ function start(m) {
       true;
   $("hud").hidden = false;
   for (let k of ["left", "right", "extra"]) $(k).hidden = m === "play";
-  if (m === "train") hint("Разгонись и коснись «Подъём»");
+  if (m === "train") hint("Газ ↑ подъём　·　Потяни вниз, чтобы ослабить газ");
+  if (m === "free" && !read("learned"))
+    hint("Удерживай газ　·　Коснись «Подъём»");
 }
 for (let m of ["free", "timed", "train", "play"]) $(m).onclick = () => start(m);
 function stop(done = false) {
@@ -296,6 +303,7 @@ renderer.domElement.addEventListener("webglcontextrestored", resize);
 function select(n) {
   if (!mode || paused || mode === "play") return;
   if (!choose(s, n)) hint(reason(s, n));
+  else if (n === 1) save("learned", true);
   $("grid").hidden = true;
 }
 for (let [id, k] of Object.entries({
@@ -304,7 +312,7 @@ for (let [id, k] of Object.entries({
   brake: "brake",
   gas: "gas",
 }))
-  bind($(id), k);
+  bind($(id), k, null, null, () => select(1));
 bind($("lift"), "lift", () => select(1));
 $("sit").onclick = () => select(0);
 $("fav").onclick = () => select(o.fav);
@@ -324,6 +332,7 @@ bind(
   "tricks",
   () => {
     $("grid").hidden = !$("grid").hidden;
+    $("tip").hidden = true;
   },
   (el) => {
     if (el?.dataset.n) select(+el.dataset.n);
@@ -345,7 +354,30 @@ function advance() {
       stop(true);
       return;
     }
-    s = { ...replay.frames[n], b: s.b };
+    const current = replay.frames[n],
+      next = replay.frames[n + 1] || current;
+    const alpha = ((ctr - 1) % 6) / 6;
+    s = {
+      ...current,
+      b: s.b,
+      pose: current.pose.map((v, k) => v + (next.pose[k] - v) * alpha),
+    };
+    for (let k of [
+      "x",
+      "y",
+      "z",
+      "dir",
+      "front",
+      "rear",
+      "steer",
+      "pitch",
+      "lean",
+      "fork",
+      "shock",
+      "slope",
+    ])
+      s[k] = current[k] + (next[k] - current[k]) * alpha;
+    if (n === 0) before = { ...s };
     return;
   }
   ctr = 0;
@@ -354,11 +386,16 @@ function advance() {
     clear();
     frames = [];
   } else if (Math.round(s.t * 120) % 6 === 0) {
-    let { b, used, ...snapshot } = s;
+    let { b, used, mark, ...snapshot } = s;
     frames.push({ ...snapshot, pose: s.pose.slice() });
     if (frames.length > 400) frames.shift();
   }
   if (s.score > before.score) {
+    hint("Чисто!  +" + (s.score - before.score));
+    if (frames.at(-1)?.score !== s.score) {
+      const { b, used, mark, ...rest } = s;
+      frames.push({ ...rest, pose: s.pose.slice() });
+    }
     if (mode !== "train") {
       records[o.id] = Math.max(records[o.id] || 0, s.score);
       save("records", records);
@@ -377,25 +414,25 @@ function render(t) {
     resize();
   }
   let a = mode && !paused ? tick(d, advance) : 1;
-  let state = { ...s };
-  if (mode && mode !== "play" && !paused)
+  let state = { impact: 0, slip: 0, ...s };
+  if (mode && !paused && !before.fall && !s.fall)
     for (let k of ["x", "y", "z", "dir", "pitch", "lean", "front", "rear"])
       state[k] = before[k] + (s[k] - before[k]) * a;
   let { x, y, z, dir, pose: p } = state;
   rig.update(state, eye);
-  city.update(state);
-  camera.fov = eye ? 81 : mode ? 48 : 39;
+  city.update(state, !mode);
+  camera.fov = eye ? 78 : mode ? 47 + 4 * Math.min(1, s.v / 36) : 39;
   camera.updateProjectionMatrix();
   if (!mode) {
-    let center = V(x, 0.89, -z - 0.52);
+    let center = V(x, 0.86, -z - 0.52);
     camera.position
       .copy(center)
-      .add(V(3.84 * Math.sin(angle), 0.47, 3.84 * Math.cos(angle)));
+      .add(V(3.72 * Math.sin(angle), 0.265, 3.72 * Math.cos(angle)));
     camera.lookAt(center);
     camera.setViewOffset(
       innerWidth,
       innerHeight,
-      -innerWidth * 0.097,
+      -innerWidth * 0.098,
       0,
       innerWidth,
       innerHeight,
@@ -404,31 +441,37 @@ function render(t) {
     camera.clearViewOffset();
     follow += (dir - follow) * Math.min(1, d * 10);
     if (eye) {
-      camera.position.copy(rig.head.localToWorld(V(0, 0.01, 0.042)));
+      camera.position.copy(rig.head.localToWorld(V(0, -0.045, 0.012)));
       let handle = rig.bars.localToWorld(V(0, 0.07, 0)),
         delta = handle.sub(camera.position);
       let down = Math.atan2(-delta.y, Math.hypot(delta.x, delta.z));
       camera.rotation.set(
-        -Math.max(-0.1, down - 0.49),
+        -Math.max(-0.1, down - 0.425),
         -dir,
-        -s.lean * 0.18,
+        -s.lean * 0.12,
         "YXZ",
       );
     } else {
-      let D = o.distance + 0.42 * p[5] + 0.57 * p[11] + s.pitch * 0.54;
+      let D =
+        o.distance +
+        0.42 * p[5] +
+        0.57 * p[11] +
+        s.pitch * 0.54 +
+        Math.min(0.16, s.v * 0.004);
+      if (before.fall && !s.fall) follow = dir;
       let dx = -Math.sin(follow) * D,
         dz = Math.cos(follow) * D;
       let fraction = sweep(o.park, x, z, x + dx, z - dz, 0.19);
       camera.position.set(
         x + dx * fraction,
-        y + o.height + (1 - fraction) * 1.6,
+        y + o.height + (1 - fraction) * 1.6 - 0.074 * state.impact,
         -z + dz * fraction,
       );
       camera.lookAt(x, y + 0.87 + p[5] * 0.105 + s.pitch * 0.137, -z);
     }
     audio(paused || mode === "play" ? null : s);
     let title = s.fall
-      ? "Возврат на старт"
+      ? "Восстановление"
       : s.combo
           .split("+")
           .filter(Boolean)
@@ -436,16 +479,29 @@ function render(t) {
           .join(" + ") || ["Набережная", "Рампы", "Полигон"][o.park];
     $("name").textContent = title;
     $("marker").style.left = Math.min(98, s.pitch * 84) + "%";
-    let info =
-      (eye
-        ? ""
-        : "<b>" +
-          speed(s) +
-          "</b> км/ч　" +
-          (s.b.ev
-            ? "S " + Math.round(s.battery) + "%"
-            : "G" + Math.min(5, 1 + Math.floor((s.v * 18) / s.b.max))) +
-          "<br>") +
+    $("balance").classList.toggle("idle", !s.combo && !s.fall && !s.air);
+    $("track").hidden = !s.pitch;
+    if (s.air && !s.combo) $("name").textContent = "В воздухе";
+    if (s.pitch > 0.1 && !s.fall)
+      $("name").textContent = title + "  " + s.wheelie.toFixed(1) + " м";
+    $("gas").style.setProperty("--pedal", s.gas * 100 + "%");
+    $("gas").classList.toggle("warn", s.pitch > 0.94);
+    $("fav").classList.toggle(
+      "selected",
+      o.fav === s.arm || o.fav === s.leg || (o.fav === 1 && s.pitch > 0.1),
+    );
+    const panel = s.b.ev
+      ? "S · " + Math.round(s.battery) + "%"
+      : "G" + Math.min(5, 1 + Math.floor((s.v * 18) / s.b.max));
+    const mission =
+      s.wheelie < 20
+        ? "Вили　" + Math.floor(s.wheelie) + " / 20 м"
+        : s.jumps < 3
+          ? "Прыжки　" + s.jumps + " / 3"
+          : "✓ Задания";
+    const info =
+      (eye ? "" : "<b>" + speed(s) + "</b> км/ч<i>" + panel + "</i>") +
+      "<span>" +
       (mode === "timed"
         ? Math.ceil(60 - s.t) + " с　"
         : mode === "play"
@@ -453,13 +509,10 @@ function render(t) {
           : "") +
       "★ " +
       s.score +
-      (s.bank ? " +" + Math.round(s.bank) : "") +
-      "<br>" +
-      (s.wheelie < 20
-        ? "Вили " + Math.floor(s.wheelie) + " / 20 м"
-        : s.jumps < 3
-          ? "Прыжки " + s.jumps + " / 3"
-          : "✓ Задания");
+      (s.bank ? "　+" + Math.round(s.bank) : "") +
+      "</span><small>" +
+      mission +
+      "</small>";
     if ($("readout").innerHTML !== info) $("readout").innerHTML = info;
     if (!$("grid").hidden)
       names.forEach((_, n) => {

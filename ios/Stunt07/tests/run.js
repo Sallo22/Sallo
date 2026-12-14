@@ -176,3 +176,25 @@ assert(s.v < coast.v);
 let station = fresh(bikes[1]);
 run(station, 240);
 assert(station.z === 0 && station.x === 0);
+// Port checkpoints, analogue input, cornering and clean recovery
+let agile = fresh(bikes[1], 0);
+run(agile, 360, gas);
+assert(agile.mark?.z > 5);
+let z0 = agile.mark.z;
+agile.x = 5.5;
+agile.z = 7;
+agile.v = 15;
+step(agile, gas);
+assert(agile.fall);
+run(agile, 150);
+assert(!agile.fall && agile.z === z0 && agile.x === 0);
+let low = fresh(bikes[1], 2),
+  high = structuredClone(low);
+run(low, 240, { gas: true, throttle: 0.4 });
+run(high, 240, gas);
+assert(low.v < high.v && low.v > 0);
+high.v = 24;
+run(high, 60, { right: true, brake: true });
+assert(high.dir > 0 && high.slip < 0 && high.lean > 0);
+run(high, 240);
+assert(Math.abs(high.slip) < 0.001 && Math.abs(high.lean) < 0.001);

@@ -1,3 +1,36 @@
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+// Batch only rigid subassemblies with the same finish. Posed limbs and displays stay live.
+function batch(node) {
+  const buckets = new Map();
+  for (const m of node.children) {
+    if (
+      !m.isMesh ||
+      m.material.map ||
+      m.children.length ||
+      !m.material.isMeshStandardMaterial
+    )
+      continue;
+    const c = m.material,
+      key = [c.color.getHex(), c.roughness, c.metalness].join("/");
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(m);
+  }
+  for (let list of buckets.values()) {
+    if (list.length < 2) continue;
+    let parts = list.map((m) => {
+      m.updateMatrix();
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+      return g.applyMatrix4(m.matrix);
+    });
+    const merged = mergeGeometries(parts);
+    mesh(node, merged, list[0].material);
+    list.forEach((m) => {
+      m.removeFromParent();
+      m.geometry.dispose();
+    });
+    parts.forEach((g) => g.dispose());
+  }
+}
 import * as T from "three";
 import {
   V,
@@ -25,6 +58,43 @@ export function model(scene, b, o) {
       metalness: 0.48,
     });
   let { top, pants, gloves, helmet, rims, shoes, body } = o;
+
+  // Side profiles use local longitudinal and vertical coordinates.
+  function fairing(parent, c, x, depth, points, edge = 0.005) {
+    const shape = new T.Shape(points.map(([z, y]) => new T.Vector2(-z, y)));
+    const g = new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelSegments: 2,
+      steps: 1,
+      bevelThickness: edge,
+      bevelSize: edge,
+    });
+    g.rotateY(Math.PI / 2);
+    return mesh(parent, g, c, x - depth * 0.5);
+  }
+  const graphite = new T.MeshStandardMaterial({
+    color: 0x303743,
+    metalness: 0.36,
+    roughness: 0.36,
+  });
+  const lacquer = new T.MeshStandardMaterial({
+    color: body,
+    roughness: 0.29,
+    metalness: 0.14,
+  });
+  function pipe(parent, color, size, points) {
+    return mesh(
+      parent,
+      new T.TubeGeometry(
+        new T.CatmullRomCurve3(points.map((q) => V(...q))),
+        22,
+        size,
+        8,
+      ),
+      color,
+    );
+  }
+
   let wheels = [r, f].map((radius, j) => {
     let a = group(root, 0, radius, -l * j),
       t = b.id === "sm" ? 0.078 : 0.058;
@@ -32,7 +102,19 @@ export function model(scene, b, o) {
       mesh(a, new T.TorusGeometry(R, tube, 10, 52), c).rotation.y = Math.PI / 2;
     }
     hoop(rubber, radius - t, t);
-    hoop(rims, radius - 2 * t, 0.018);
+    hoop(graphite, radius - 2 * t, 0.021);
+    hoop(rims, radius - 2 * t + 0.009, 0.014);
+    for (let sign of [-1, 1]) {
+      let hoop = mesh(
+        a,
+        new T.TorusGeometry(radius - 2 * t + 0.013, 0.005, 6, 40),
+        alloy,
+        sign * 0.017,
+        0,
+        0,
+      );
+      hoop.rotation.y = 1.57;
+    }
     hoop(alloy, 0.096, 0.011);
     bar(a, alloy, 0.038, [-0.115, 0, 0], [0.115, 0, 0]);
     for (let i = 0; i < 32; i++) {
@@ -53,7 +135,7 @@ export function model(scene, b, o) {
           (i % 2 ? 1 : -1) * 0.012,
           u * (radius - 0.009),
           v * (radius - 0.009),
-          0.104,
+          0.082,
           0.026,
           0.037,
         ).rotation.x = -theta;
@@ -64,7 +146,30 @@ export function model(scene, b, o) {
   });
   for (let side of [-1, 1]) {
     let x = side * 0.095;
-    bar(frame, alloy, 0.032, [x, r, 0], [x, 0.44, -0.61]);
+    fairing(frame, graphite, x, 0.036, [
+      [0.036, r - 0.026],
+      [-0.04, r - 0.036],
+      [-0.64, 0.384],
+      [-0.61, 0.491],
+      [-0.34, 0.425],
+      [0.036, r + 0.028],
+    ]);
+    bar(frame, alloy, 0.013, [x * 1.22, r, 0], [x * 1.22, 0.435, -0.57]);
+    for (let [z, y] of [
+      [0, r],
+      [-0.61, 0.44],
+    ])
+      bar(frame, alloy, 0.027, [x, y, z], [x * 1.42, y, z]);
+    bar(frame, body, 0.034, [x, f + 0.052, -l + 0.019], [x, 0.56, -l + 0.09]);
+    bar(
+      frame,
+      graphite,
+      0.036,
+      [x, 0.61, -l + 0.122],
+      [x, h + 0.165, -l + 0.211],
+    );
+    for (let y of [h + 0.1, h + 0.16])
+      bar(frame, alloy, 0.041, [x, y, -l + 0.191], [x, y + 0.018, -l + 0.199]);
     bar(
       frame,
       body,
@@ -112,39 +217,149 @@ export function model(scene, b, o) {
     bar(frame, alloy, 0.142, [-0.14, 0.456, -0.61], [0.14, 0.456, -0.61]);
     for (let y = 0.46; y < h - 0.06; y += 0.03)
       box(frame, 0x45464a, 0, y, -0.77, 0.254, 0.02, 0.17);
-    bar(frame, alloy, 0.071, [0.15, h - 0.15, -0.39], [0.15, h - 0.043, 0.19]);
-    bar(frame, black, 0.047, [0.15, h - 0.043, 0.19], [0.15, h - 0.039, 0.204]);
+    pipe(frame, 0x80654e, 0.023, [
+      [0.09, 0.49, -0.8],
+      [0.135, 0.391, -0.857],
+      [0.146, 0.34, -0.67],
+      [0.13, h - 0.155, -0.39],
+    ]);
+    let base = V(0.147, h - 0.16, -0.37),
+      end = V(0.147, h - 0.036, 0.21);
+    for (let [a, z, r1, r2, c] of [
+      [0, 0.22, 0.022, 0.054, graphite],
+      [0.21, 0.86, 0.06, 0.06, alloy],
+      [0.28, 0.32, 0.063, 0.063, graphite],
+      [0.74, 0.78, 0.063, 0.063, graphite],
+      [0.86, 0.97, 0.061, 0.041, graphite],
+      [0.971, 1, 0.04, 0.04, alloy],
+      [1, 1.005, 0.03, 0.03, black],
+    ]) {
+      let at = (k) => base.clone().lerp(end, k).toArray();
+      bar(frame, c, r1, at(a), at(z), r2);
+    }
   }
+  const tail = ev ? 0.156 : 0.23;
+  fairing(
+    frame,
+    lacquer,
+    0,
+    0.169,
+    [
+      [tail, h + 0.038],
+      [tail - 0.014, h + 0.061],
+      [-0.21, h + 0.034],
+      [-0.83, h + 0.077],
+      [-0.78, h - 0.075],
+      [-0.22, h - 0.057],
+    ],
+    0.012,
+  );
+  fairing(
+    frame,
+    black,
+    0,
+    0.168,
+    [
+      [0.027, h + 0.057],
+      [-0.15, h + 0.089],
+      [-0.48, h + 0.066],
+      [-l + 0.35, h + 0.124],
+      [-l + 0.33, h + 0.024],
+      [-0.18, h + 0.011],
+    ],
+    0.014,
+  );
+  fairing(
+    frame,
+    lacquer,
+    0,
+    0.218,
+    [
+      [-l + 0.18, h + 0.126],
+      [-l + 0.39, h + 0.118],
+      [-0.57, h + 0.026],
+      [-0.58, h - 0.066],
+      [-l + 0.32, h - 0.14],
+    ],
+    0.017,
+  );
+  for (let side of [-1, 1]) {
+    const x = 0.125 * side;
+    fairing(frame, graphite, x, 0.012, [
+      [-0.085, h + 0.021],
+      [-0.394, h + 0.039],
+      [-0.606, h - 0.041],
+      [-0.375, h - 0.148],
+      [-0.19, h - 0.073],
+    ]);
+    fairing(frame, lacquer, x * 1.07, 0.009, [
+      [-l + 0.162, h + 0.106],
+      [-l + 0.317, h + 0.137],
+      [-l + 0.575, h + 0.026],
+      [-l + 0.347, h - 0.173],
+      [-l + 0.204, h - 0.068],
+    ]);
+    fairing(
+      frame,
+      white,
+      x * 1.15,
+      0.003,
+      [
+        [-l + 0.176, h + 0.084],
+        [-l + 0.325, h + 0.118],
+        [-l + 0.499, h + 0.026],
+        [-l + 0.304, h + 0.086],
+      ],
+      0.001,
+    );
+    fairing(
+      frame,
+      black,
+      x * 1.15,
+      0.003,
+      [
+        [-l + 0.197, h + 0.065],
+        [-l + 0.301, h + 0.071],
+        [-l + 0.458, h + 0.01],
+        [-l + 0.275, h + 0.022],
+      ],
+      0.001,
+    );
+    let num = label(frame, o.number, x * 1.08, h - 0.039, -0.295, 0.28, 0.132);
+    num.rotation.y = (side * Math.PI) / 2;
+    bar(frame, graphite, 0.103, [x, 0.43, -0.606], [x * 1.25, 0.43, -0.606]);
+    bar(frame, alloy, 0.057, [x * 1.25, 0.43, -0.606], [x * 1.3, 0.43, -0.606]);
+    for (let j = 0; j < 7; j++) {
+      let y = 0.43 + 0.081 * Math.cos(j * 0.898),
+        z = -0.606 + 0.081 * Math.sin(j * 0.898);
+      bar(frame, alloy, 0.008, [x * 1.25, y, z], [x * 1.3, y, z]);
+    }
+  }
+  fairing(frame, lacquer, 0, 0.146, [
+    [-l + 0.25, h - 0.085],
+    [-l, h - 0.051],
+    [-l - 0.33, h + 0.006],
+    [-l - 0.365, h - 0.016],
+    [-l - 0.04, h - 0.106],
+    [-l + 0.21, h - 0.13],
+  ]);
+  box(frame, black, 0, h - 0.021, tail, 0.177, 0.104, 0.033, 0.014);
+  label(frame, o.number, 0, h - 0.023, tail + 0.018, 0.301, 0.104);
   box(
     frame,
-    body,
+    new T.MeshBasicMaterial({ color: 0xff3211 }),
     0,
-    h - 0.02,
-    -0.31,
-    ev ? 0.18 : 0.228,
-    0.104,
-    ev ? 0.86 : 1.04,
-    0.048,
-  ).rotation.x = 0.109;
-  box(frame, black, 0, h + 0.033, -0.44, 0.207, 0.097, 0.72, 0.041);
-  box(
-    frame,
-    body,
-    0,
-    h - 0.03,
-    -l + 0.36,
-    0.288,
-    0.29,
-    0.41,
-    0.068,
-  ).rotation.x = -0.32;
-  box(frame, body, 0, h - 0.174, -l, 0.156, 0.044, 0.58, 0.021);
-  box(frame, black, 0, h - 0.06, 0.218, 0.181, 0.1, 0.036, 0.012);
-  label(frame, o.number, 0, h - 0.06, 0.239, 0.31, 0.106);
+    h + 0.037,
+    tail + 0.01,
+    0.145,
+    0.013,
+    0.024,
+  );
+
   const bars = group(frame, 0, h + 0.245, -l + 0.235);
   let dash = paint(512, 192, () => {}),
     last = "";
-  let screen = group(bars, 0, 0.08, -0.097);
+  let screen = group(bars, 0, 0.115, -0.101);
   screen.rotation.x = -0.65;
   box(screen, black, 0, 0, 0, 0.246, 0.109, 0.04, 0.018);
   mesh(
@@ -172,13 +387,45 @@ export function model(scene, b, o) {
       );
     box(bars, black, x(0.086), -0.038, 0, 0.048, 0.077, 0.066, 0.01);
     oval(bars, alloy, x(0.086), 0.003, 0, 0.011, 0.008, 0.011);
-    bar(bars, alloy, 0.008, [x(0.235), 0.072, 0], [x(0.415), 0.075, -0.084]);
+
+    pipe(bars, alloy, 0.007, [
+      [x(0.223), 0.066, 0],
+      [x(0.247), 0.077, -0.076],
+      [x(0.384), 0.081, -0.09],
+      [x(0.445), 0.084, -0.074],
+    ]);
+    oval(bars, alloy, x(0.445), 0.084, -0.074, 0.011, 0.011, 0.011);
+    for (let t of [0.151, 0.232, 0.262]) {
+      bar(bars, graphite, 0.031, [x(t), 0.068, 0], [x(t + 0.021), 0.068, 0]);
+      bar(bars, alloy, 0.007, [x(t + 0.01), 0.089, 0], [x(t + 0.01), 0.105, 0]);
+    }
+    box(bars, black, x(0.226), 0.092, 0.003, 0.054, 0.047, 0.061, 0.007);
+    box(
+      bars,
+      side > 0 ? red : 0x6d7785,
+      x(0.226),
+      0.115,
+      0.009,
+      0.031,
+      0.011,
+      0.032,
+      0.004,
+    );
+    for (let j = 0; j < 4; j++)
+      bar(
+        bars,
+        graphite,
+        0.023,
+        [x(0.38 + j * 0.012), 0.068, 0],
+        [x(0.384 + j * 0.012), 0.068, 0],
+      );
+
     mesh(
       bars,
       new T.TubeGeometry(
         new T.CatmullRomCurve3([
           V(x(0.25), 0.068, 0),
-          V(x(0.17), 0.162, -0.06),
+          V(x(0.158), side > 0 ? 0.19 : 0.146, -0.063),
           V(x(0.05), 0.13, -0.17),
           V(0, -0.2, -0.18),
         ]),
@@ -214,17 +461,46 @@ export function model(scene, b, o) {
     top,
   );
   torso.scale.z = 0.72;
-  label(
-    trunk,
-    "Palm Angels",
-    0,
-    0.323,
-    0.171,
-    0.395,
-    0.116,
-    "#ffffff",
-    "bold 83px Georgia",
+
+  const logo = paint(512, 128, (g) => {
+    g.fillStyle = "white";
+    g.font = "bold 83px Georgia";
+    g.textAlign = "center";
+    g.fillText("Palm Angels", 256, 88, 498);
+  });
+  const back = new T.CylinderGeometry(
+    0.235,
+    0.231,
+    0.118,
+    36,
+    1,
+    true,
+    -0.94,
+    1.88,
   );
+  let print = mesh(
+    trunk,
+    back,
+    new T.MeshBasicMaterial({
+      map: logo,
+      transparent: true,
+      depthWrite: false,
+    }),
+    0,
+    0.327,
+    0,
+  );
+  print.scale.z = 0.724;
+  for (let j = 0; j < 4; j++) {
+    let y = 0.097 + j * 0.025;
+    pipe(trunk, top, 0.009, [
+      [-0.154, y, 0.094],
+      [-0.07, y + 0.012, 0.145],
+      [0.036, y, 0.151],
+      [0.157, y + 0.033, 0.104],
+    ]);
+  }
+
   oval(trunk, top, 0, 0.477, 0.108, 0.188, 0.102, 0.107);
   let hood = mesh(
     trunk,
@@ -236,26 +512,86 @@ export function model(scene, b, o) {
   );
   hood.rotation.x = 1.18;
   let head = group(trunk, 0, 0.686, -0.047);
-  oval(head, black, 0, -0.02, 0, 0.15, 0.166, 0.18);
-  oval(head, helmet, 0, 0.03, 0.004, 0.161, 0.155, 0.19);
-  box(head, helmet, 0, -0.084, -0.085, 0.296, 0.11, 0.286, 0.05);
-  box(head, black, 0, 0.002, -0.133, 0.319, 0.092, 0.146, 0.043);
-  box(head, helmet, 0, 0.083, -0.142, 0.337, 0.025, 0.27, 0.012).rotation.x =
-    -0.1;
-  for (let y of [-0.046, -0.024])
-    oval(head, y < -0.04 ? red : black, 0, y, 0.024, 0.153, 0.015, 0.165);
-  for (let j of [-1, 1])
-    box(
+
+  oval(head, graphite, 0, -0.015, 0, 0.149, 0.158, 0.181);
+  oval(head, helmet, 0, 0.035, 0.008, 0.158, 0.151, 0.185);
+  oval(head, black, 0, 0.004, -0.128, 0.162, 0.083, 0.086);
+  for (let sign of [-1, 1]) {
+    let X = (x) => sign * x;
+    fairing(
       head,
-      black,
-      j * 0.069,
-      0.079,
-      0.157,
-      0.046,
-      0.026,
-      0.025,
-      0.009,
-    ).rotation.x = 0.45;
+      helmet,
+      X(0.121),
+      0.031,
+      [
+        [0.102, 0.021],
+        [0.068, -0.095],
+        [-0.196, -0.125],
+        [-0.235, -0.07],
+        [-0.143, -0.06],
+        [-0.056, -0.026],
+        [-0.04, 0.081],
+      ],
+      0.008,
+    );
+    fairing(head, graphite, X(0.145), 0.009, [
+      [0.065, 0.017],
+      [0.038, -0.049],
+      [-0.166, -0.107],
+      [-0.1, -0.068],
+      [-0.028, -0.012],
+    ]);
+    fairing(head, black, X(0.154), 0.008, [
+      [0.049, 0.012],
+      [-0.034, 0.021],
+      [-0.096, 0.101],
+      [-0.158, 0.085],
+      [-0.114, 0.011],
+      [-0.102, -0.024],
+      [-0.001, -0.029],
+    ]);
+    bar(
+      head,
+      alloy,
+      0.016,
+      [X(0.145), 0.041, -0.052],
+      [X(0.165), 0.041, -0.052],
+    );
+    pipe(head, graphite, 0.014, [
+      [X(0.114), 0.091, -0.118],
+      [X(0.076), 0.157, -0.061],
+      [X(0.056), 0.168, 0.069],
+      [X(0.043), 0.121, 0.158],
+    ]);
+    pipe(head, red, 0.006, [
+      [X(0.104), 0.082, 0.139],
+      [X(0.064), 0.055, 0.178],
+      [0, 0.044, 0.194],
+    ]);
+    pipe(head, graphite, 0.012, [
+      [X(0.101), 0.05, 0.148],
+      [X(0.059), 0.017, 0.18],
+      [0, 0.006, 0.19],
+    ]);
+  }
+  box(head, helmet, 0, -0.096, -0.192, 0.229, 0.074, 0.091, 0.028);
+  box(head, graphite, 0, -0.084, -0.236, 0.141, 0.044, 0.017, 0.007);
+  fairing(
+    head,
+    helmet,
+    0,
+    0.305,
+    [
+      [-0.048, 0.127],
+      [-0.12, 0.148],
+      [-0.276, 0.098],
+      [-0.278, 0.086],
+      [-0.105, 0.111],
+    ],
+    0.007,
+  );
+  box(head, graphite, 0, 0.024, 0.193, 0.055, 0.022, 0.006, 0.003);
+
   function limb(c, r1, r2, stripes) {
     let node = group(frame);
     let cloth = mesh(
@@ -364,7 +700,23 @@ export function model(scene, b, o) {
       oval(finger, gloves, 0, -0.043, -0.021, 0.013, 0.024, 0.015);
     }
     oval(hand, gloves, -side * 0.042, -0.015, 0.026, 0.021, 0.017, 0.041);
-    box(hand, white, 0, 0.055, 0.021, 0.058, 0.004, 0.015);
+
+    box(hand, graphite, 0, 0.049, 0.016, 0.105, 0.018, 0.062, 0.009);
+    for (let j = 0; j < 4; j++)
+      oval(hand, black, (j - 1.5) * 0.024, 0.058, -0.003, 0.011, 0.007, 0.015);
+    for (let j = 0; j < 3; j++)
+      box(
+        hand,
+        white,
+        (j - 1) * 0.018,
+        0.059,
+        0.03,
+        0.008,
+        0.002,
+        0.023,
+      ).rotation.y = -0.45;
+    box(hand, red, 0, 0.042, 0.058, 0.068, 0.015, 0.013, 0.006);
+
     box(shoe, shoes, 0, 0.05, -0.05, 0.131, 0.126, 0.248, 0.053);
     box(shoe, white, 0, 0, -0.05, 0.137, 0.037, 0.253, 0.018);
     return (s, p, hip) => {
@@ -381,9 +733,17 @@ export function model(scene, b, o) {
       let elbow = shoulder
         .clone()
         .lerp(target, 0.5)
-        .add(V(side * 0.18, -0.116, 0.13).multiplyScalar(1 - free * 0.85));
+        .add(
+          V(
+            side * 0.145,
+            -0.082 + (s.impact || 0) * 0.05,
+            0.095,
+          ).multiplyScalar(1 - free * 0.85),
+        );
+      target.y += free * 0.04 * Math.sin(s.t * 4);
       arm(shoulder, elbow, target);
       hand.position.copy(target);
+
       hand.rotation.set(
         side > 0 ? -s.gas * 0.43 : 0,
         bars.rotation.y,
@@ -394,6 +754,7 @@ export function model(scene, b, o) {
         foot = V(side * 0.175, 0.369, -0.53),
         knee = V(side * 0.202, h - 0.16, -0.805);
       let kneel = side === 1 ? p[6] : 0;
+      knee.y -= (s.impact || 0) * 0.05;
       knee.y += kneel * 0.29 + p[5] * 0.078;
       foot.lerp(V(0.105, h + 0.19, 0.063), kneel);
       knee.lerp(V(0.075, h + 0.153, -0.406), kneel);
@@ -408,6 +769,7 @@ export function model(scene, b, o) {
             (0.825 * p[11] - 0.84 * p[10] - 0.19 * Math.abs(can)) / stretch,
         );
         foot.lerp(end, stretch);
+        if (can * side < 0) foot.y += 0.46 * Math.sin(Math.PI * stretch);
         knee.lerp(
           start
             .clone()
@@ -422,6 +784,7 @@ export function model(scene, b, o) {
       shoe.rotation.x = p[11] * 1.3 + p[10] * 0.65;
     };
   });
+  for (let n of [...wheels, head, bars, frame]) batch(n);
   let contact = mesh(
     scene,
     new T.PlaneGeometry(0.84, 2.4),
@@ -440,6 +803,18 @@ export function model(scene, b, o) {
   contact.rotation.order = "YXZ";
   contact.rotation.x = -Math.PI / 2;
   contact.castShadow = false;
+  let pads = [0, l].map((z) => {
+    let pad = mesh(
+      contact,
+      new T.PlaneGeometry(0.31, 0.52),
+      contact.material,
+      0,
+      z - 0.42,
+      0.002,
+    );
+    pad.castShadow = false;
+    return pad;
+  });
   return {
     root,
     contact,
@@ -463,15 +838,24 @@ export function model(scene, b, o) {
       bars.rotation.y = -s.steer * 0.27;
       trunk.visible = !eye;
       let hip = V(
-        0.07 * (p[9] - p[8]),
-        h + 0.167 + 0.216 * p[5] + 0.135 * p[6] + 0.156 * p[11],
+        0.048 * s.lean + 0.07 * (p[9] - p[8]),
+        h +
+          0.154 -
+          (s.impact || 0) * 0.036 +
+          0.216 * p[5] +
+          0.135 * p[6] +
+          0.156 * p[11],
         -0.407 + 0.072 * s.pitch + 0.384 * p[11] - 0.082 * p[5],
       );
       trunk.position.copy(hip);
       trunk.rotation.x =
-        -0.215 - 0.12 * s.pressure - 1.1 * p[11] + s.pitch * 0.28;
-      head.rotation.x = 0.18 - s.pitch * 0.42;
+        -0.276 - 0.12 * s.pressure - 1.1 * p[11] + s.pitch * 0.28;
+      trunk.rotation.z =
+        s.lean * 0.18 + 0.025 * Math.sin(s.t * 3) * Math.min(1, s.v / 20);
+      head.rotation.y = -s.steer * 0.24;
+      head.rotation.x = 0.226 - s.pitch * 0.42;
       limbs.forEach((fn) => fn(s, p, hip));
+      pads[1].visible = s.pitch < 0.04;
       contact.visible = !s.air && !s.slope;
       contact.position.set(
         s.x + 0.42 * Math.sin(s.dir),

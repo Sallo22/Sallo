@@ -1,7 +1,7 @@
 name: STUNT 07 • experimental Linux package
 on:
   push:
-    branches: [main]
+    branches: [main, feat/stunt07-city-docks]
     paths: ['ios/Stunt07/**', '.github/workflows/stunt07-cross.yml']
   workflow_dispatch:
 permissions:
@@ -29,7 +29,7 @@ jobs:
           unzip -tq STUNT07-unsigned.ipa
           python3 tests/verify.py STUNT07-unsigned.ipa
           sha256sum STUNT07-unsigned.ipa > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: STUNT07-cross
           path: |
@@ -38,12 +38,12 @@ jobs:
           if-no-files-found: error
   publish:
     needs: package
-    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Sallo22/Sallo' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/stunt07-city-docks')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: STUNT07-cross
       - env:
