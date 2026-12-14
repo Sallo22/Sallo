@@ -27,3 +27,10 @@ if signed:
 html=z.read(p+'index.html')
 assert len(html)>400000 and b'webgl2' in html and subprocess.check_output(['git','rev-parse','HEAD']).strip() in html
 print('Verified arm64 iOS 16',len(html))
+assert info['CFBundleSupportedPlatforms']==['iPhoneOS']
+assert any(x.endswith(('.car','.png')) for x in z.namelist())
+assert all(lib in b for lib in (b'/UIKit.framework/UIKit',b'/WebKit.framework/WebKit',b'/libobjc.A.dylib'))
+assert 0x80000028 in commands and 0x19 in commands
+assert b'gas' in html and 'Подъём'.encode() in html
+if os.path.isfile('Resources/index.html'):
+ assert open('Resources/index.html','rb').read()==html

@@ -1,5 +1,9 @@
+#ifdef STUNT_CROSS
+#import "ABI.h"
+#else
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
+#endif
 @interface Ride : UIViewController <WKNavigationDelegate>
 @end
 @implementation Ride
