@@ -1,7 +1,7 @@
 name: STUNT 07
 on:
   push:
-    branches: ['feat/stunt07-city-*']
+    branches: [main, 'feat/stunt07-city-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
             ios/Stunt07/SHA256SUMS
           if-no-files-found: error
   prerelease:
-    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/feat/stunt07-city-76f2'
+    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/main'
     needs: device
     permissions:
       contents: write

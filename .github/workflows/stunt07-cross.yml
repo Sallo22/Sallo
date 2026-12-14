@@ -1,8 +1,8 @@
 name: STUNT 07 • experimental Linux package
 on:
   push:
-    branches: [feat/stunt07-city-76f2]
-    paths: [.github/workflows/stunt07-cross.yml]
+    branches: [main]
+    paths: ['ios/Stunt07/**', '.github/workflows/stunt07-cross.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,7 +38,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: package
-    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/feat/stunt07-city-76f2'
+    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
