@@ -35,3 +35,22 @@ jobs:
             ios/Stunt07/*.ipa
             ios/Stunt07/SHA256SUMS
           if-no-files-found: error
+  prerelease:
+    if: github.repository == 'Sallo22/Sallo' && github.ref == 'refs/heads/feat/stunt07-city-76f2'
+    needs: device
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: STUNT07
+      - name: Publish verified unsigned build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS
+          tag="stunt07-city-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" STUNT07-unsigned.ipa SHA256SUMS -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "STUNT 07 / CITY • ${GITHUB_SHA:0:12}" --notes "iOS 16+, arm64. Сборка Xcode без подписи. Перед установкой требуется подпись. Запуск на устройстве не проверен."
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p STUNT07-unsigned.ipa -D downloaded
+          cmp STUNT07-unsigned.ipa downloaded/STUNT07-unsigned.ipa
