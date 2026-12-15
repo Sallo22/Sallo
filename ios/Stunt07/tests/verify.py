@@ -35,7 +35,8 @@ assert b'gas' in html and 'Подъём'.encode() in html
 if os.path.isfile('Resources/index.html'):
  assert open('Resources/index.html','rb').read()==html
 if b'window.offlineRoads=true' in html:
- import json,hashlib,base64
+ import json,hashlib,base64,io
+ from PIL import Image
  files=json.load(open('materials.lock.json'))
  roads=json.load(open('game/roads.json'))
  assert set(files)=={r[0]+'_'+s for r in roads for s in ['Diffuse','nor_gl','Rough']}
@@ -43,7 +44,13 @@ if b'window.offlineRoads=true' in html:
   js=z.read(p+key+'.js')
   assert js.startswith(b'window.roadJPEG("') and js.endswith(b'");')
   jpeg=base64.b64decode(js.split(b'"')[1],validate=True)
-  assert len(jpeg)==size and hashlib.sha256(jpeg).hexdigest()==digest
+  assert js==open('Resources/'+key+'.js','rb').read(), key
+  assert 0<len(jpeg)<size, key
+  with Image.open(io.BytesIO(jpeg)) as im:
+   limit=2048 if key.endswith('_Diffuse') else 1024
+   assert im.format=='JPEG' and max(im.size)<=limit, key
+   im.load()
+ assert sum(z.getinfo(p+k+'.js').file_size for k in files)<120_000_000
  print('Verified offline maps',len(files))
 elif os.environ.get('GITHUB_ACTIONS'):
  raise AssertionError('missing offline materials')
