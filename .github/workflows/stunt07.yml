@@ -46,7 +46,7 @@ jobs:
           name: simulator-screen
           path: ios/Stunt07/garage.png
   prerelease:
-    if: github.repository == 'Sallo22/Sallo' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/stunt07-city-docks')
+    if: github.repository == 'Sallo22/Sallo' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/stunt07-city-docks' || github.ref == 'refs/heads/feat/stunt07-city-optimized')
     needs: device
     permissions:
       contents: write
