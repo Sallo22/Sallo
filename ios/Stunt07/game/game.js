@@ -56,8 +56,11 @@ let o = { ...defaults, ...read("options") },
   replay = read("film");
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(48, 1, 0.025, 420),
-  renderer = new T.WebGLRenderer({ antialias: true });
+  renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 document.body.append(renderer.domElement);
+renderer.outputColorSpace = T.SRGBColorSpace;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 let mode = "",
@@ -79,7 +82,7 @@ let mode = "",
 function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(o.eco ? 1 : Math.min(devicePixelRatio, quality));
+  renderer.setPixelRatio(o.eco ? 1 : Math.min(devicePixelRatio, quality, 2));
   renderer.setSize(innerWidth, innerHeight);
 }
 window.onresize = resize;
